@@ -222,9 +222,16 @@ def make_openwork_jewel_relief(name, crop_im, width, height, depth, z0, mats,
     else:
         tex_im_col = tex_im
     c_img = _load_packed_image(f"tex_{name}_col", tex_im_col, "sRGB", use_jpeg=True)
-    n_img = _load_normal_image(f"tex_{name}_nrm", tex_im.convert("L"), strength=2.6)
+    gray_l = tex_im.convert("L")
+    n_img = _load_normal_image(f"tex_{name}_nrm", gray_l, strength=2.7)
+    g_arr = np.asarray(gray_l, dtype=np.float32) / 255.0
+    r_lo = max(0.10, roughness - 0.14)
+    r_hi = min(0.74, roughness + 0.28)
+    r_arr = np.clip(r_hi - g_arr * (r_hi - r_lo), 0.08, 0.82)
+    r_pil = Image.fromarray((r_arr * 255.0).astype(np.uint8), mode="L").resize((256, 256), Image.LANCZOS)
+    r_img = _load_packed_image(f"tex_{name}_rgh", r_pil, "Non-Color", use_jpeg=True)
     m_face = _make_bsdf_mat(f"FM_{name}_Face", metallic=metallic, roughness=roughness,
-                            color_img=c_img, normal_img=n_img, normal_strength=0.82)
+                            color_img=c_img, rough_img=r_img, normal_img=n_img, normal_strength=0.86)
     m_side = mats[side_mat_key]
 
     # Sample crop onto (nx, ny) cell grid for geometry silhouette & relief height
