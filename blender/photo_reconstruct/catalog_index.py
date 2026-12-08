@@ -33,9 +33,9 @@ def classify_material_profile(room, sku, name, desc):
         return "concrete"
     if s == "MM-004":
         return "concrete_metal_mix"
-    if s in ("D332", "D333", "D304", "D512-O", "DA100-BL", "DA130-G", "DA150-W") or room == "color":
+    if s in ("D332", "D333", "D304", "D512-O", "DA100-BL", "DA130-G") or room == "color":
         return "lacquer_gloss"
-    if s in ("D100-W",) or "ceramic" in text or "porcelain" in text:
+    if s in ("D100-W", "DA150-W") or "ceramic" in text or "porcelain" in text:
         return "ceramic_white"
     if s in ("M03A", "M03B"):
         return "tall_stone_pedestal_metal"
