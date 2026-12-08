@@ -10,7 +10,7 @@ import {
   getSculptureMaterials,
   fitGroupToDimensions,
   buildStarOfDavid,
-} from './common.js?v=20261208-08';
+} from './common.js?v=20261208-09';
 
 export function buildJewelleryModel(product) {
   const mats = getSculptureMaterials(product);

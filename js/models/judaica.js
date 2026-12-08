@@ -11,7 +11,7 @@ import {
   buildGraniteBlockBase,
   fitGroupToDimensions,
   buildStarOfDavid,
-} from './common.js?v=20261208-08';
+} from './common.js?v=20261208-09';
 
 /* ============================================================================
    4. STYLIZED FRANK MEISLER HUMAN FIGURES (Jewish Figures & Klezmer Musicians)
