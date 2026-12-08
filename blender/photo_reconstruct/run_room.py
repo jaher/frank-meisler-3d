@@ -44,7 +44,7 @@ def main():
         if args.skip_existing and os.path.exists(os.path.join(t["work_dir"], "DONE.json")) and os.path.exists(t["out_glb"]):
             try:
                 import json as _json
-                if _json.load(open(os.path.join(t["work_dir"], "DONE.json"))).get("pipeline") == "v2_hd":
+                if _json.load(open(os.path.join(t["work_dir"], "DONE.json"))).get("pipeline") == "v3_sculpt":
                     continue
             except Exception:
                 pass

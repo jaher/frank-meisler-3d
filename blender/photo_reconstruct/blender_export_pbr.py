@@ -85,6 +85,71 @@ def main():
     obj.location = (-(mins[0] + maxs[0]) * 0.5, -(mins[1] + maxs[1]) * 0.5, -mins[2])
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 
+    # True 3D geometric relief sculpting from the perspective-locked high-res texture!
+    sculpt_png = cfg.get("sculpt_height_png")
+    sculpt_frac = float(cfg.get("sculpt_strength_frac", 0.0))
+    if sculpt_png and os.path.exists(sculpt_png) and sculpt_frac > 0.0:
+        cur_h = max(maxs[2] - mins[2], 1e-4)
+        # 0. Weld vertices watertight before displacing so UV seams NEVER crack open!
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.mesh.remove_doubles(threshold=1e-5)
+        bpy.ops.object.mode_set(mode="OBJECT")
+
+        # 1. Simple subdivision cleanly quadruples mesh resolution without rounding sharp corners
+        sub = obj.modifiers.new("SculptSubdiv", "SUBSURF")
+        sub.subdivision_type = "SIMPLE"
+        sub.levels = 1
+        sub.render_levels = 1
+        bpy.ops.object.modifier_apply(modifier=sub.name)
+
+        # 2. Displace physically along normals driven by UV-aligned 16-bit sculpt heightmap
+        h_img = bpy.data.images.load(sculpt_png)
+        h_img.colorspace_settings.name = "Non-Color"
+        tex = bpy.data.textures.new(f"SculptTex_{cfg['fname']}", type="IMAGE")
+        tex.image = h_img
+        tex.extension = "EXTEND"
+
+        disp = obj.modifiers.new("SculptRelief", "DISPLACE")
+        disp.texture = tex
+        disp.texture_coords = "UV"
+        disp.direction = "NORMAL"
+        disp.mid_level = 0.5
+        disp.strength = cur_h * sculpt_frac
+        bpy.ops.object.modifier_apply(modifier=disp.name)
+
+        # 3. One light bevel-smooth pass keeps carved metal relief clean & cast-like
+        sm = obj.modifiers.new("SculptBevel", "SMOOTH")
+        sm.factor = 0.30
+        sm.iterations = 1
+        bpy.ops.object.modifier_apply(modifier=sm.name)
+
+        # 4. Triangulate before QEM collapse so target_sculpt_tris is exact triangles (not quads!)
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.mesh.quads_convert_to_tris()
+        bpy.ops.object.mode_set(mode="OBJECT")
+
+        target_sculpt_tris = int(cfg.get("target_sculpt_tris", 32000))
+        cur_f = len(obj.data.polygons)
+        if cur_f > target_sculpt_tris:
+            dec = obj.modifiers.new("SculptDecimate", "DECIMATE")
+            dec.decimate_type = "COLLAPSE"
+            dec.ratio = float(target_sculpt_tris) / float(cur_f)
+            bpy.ops.object.modifier_apply(modifier=dec.name)
+
+        # Re-seat cleanly flush on Z = 0 after sculpting
+        mins2 = [1e9, 1e9, 1e9]
+        maxs2 = [-1e9, -1e9, -1e9]
+        for c in obj.bound_box:
+            w = obj.matrix_world @ Vector(c)
+            for i in range(3):
+                mins2[i] = min(mins2[i], w[i])
+                maxs2[i] = max(maxs2[i], w[i])
+        obj.location = (-(mins2[0] + maxs2[0]) * 0.5, -(mins2[1] + maxs2[1]) * 0.5, -mins2[2])
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        mins, maxs = mins2, maxs2
+
     for p in obj.data.polygons:
         p.use_smooth = True
 

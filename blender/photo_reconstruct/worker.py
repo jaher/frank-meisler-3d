@@ -51,6 +51,12 @@ from hy3dgen.rembg import BackgroundRemover
 from hy3dgen.shapegen.pipelines import Hunyuan3DDiTFlowMatchingPipeline
 from hy3dgen.texgen.differentiable_renderer.mesh_render import MeshRender
 from blender.photo_reconstruct.catalog_index import get_room_tasks
+from blender.photo_reconstruct.align_sculpt import (
+    find_best_perspective_camera,
+    snap_mesh_to_photo_silhouette,
+    project_perspective_photo_onto_uv,
+    synthesize_sculpt_height_map,
+)
 
 BLENDER_BIN = "/blender/blender-5.2.2-linux-arm64/blender"
 UV_PREP_SCRIPT = "/workspace/blender/photo_reconstruct/blender_uv_prep.py"
@@ -92,12 +98,28 @@ def smart_extract_foreground(img_path, profile, rembg_fn):
             border_ids.discard(0)
             bg = np.isin(lbl, list(border_ids))
 
+            # Strip soft neutral-grey studio floor drop shadows touching outer bg
+            # (only pale neutral pixels that rembg ALSO classifies as background — never eats dark granite, gold, or wax!)
+            chroma = np.max(rgb, axis=-1) - np.min(rgb, axis=-1)
+            pale_shadow_cand = (np.min(rgb, axis=-1) > 135.0) & (chroma < 18.0) & (~bg)
+            rembg_alpha = None
+            if pale_shadow_cand.any():
+                rembg_alpha = np.array(rembg_fn(raw))[:, :, 3]
+                shadow_bg = bg | (pale_shadow_cand & (rembg_alpha < 80))
+                slbl, _ = label(shadow_bg)
+                s_border = set(np.unique(np.concatenate([slbl[0, :], slbl[-1, :], slbl[:, 0], slbl[:, -1]])))
+                s_border.discard(0)
+                bg = np.isin(slbl, list(s_border))
+
             # Also clear enclosed bright studio-white holes (between candlestick branches / legs / arches)
+            # Guard with rembg_alpha < 120 so bright specular silver highlights are NEVER punched out!
             pure_white_holes = (np.min(rgb, axis=-1) > 246.0) & (~bg)
+            if rembg_alpha is not None:
+                pure_white_holes = pure_white_holes & (rembg_alpha < 120)
             if pure_white_holes.any():
                 hlbl, n_h = label(pure_white_holes)
                 counts = np.bincount(hlbl.ravel())
-                big_holes = np.where(counts >= 32)[0]
+                big_holes = np.where(counts >= 64)[0]
                 big_holes = big_holes[big_holes > 0]
                 if len(big_holes) > 0:
                     bg = bg | np.isin(hlbl, big_holes)
@@ -373,8 +395,8 @@ def reconstruct_single_sku(task, shape_pipe, paint_pipe, rembg_fn, args):
 
     if args.skip_existing and os.path.exists(done_marker) and os.path.exists(task["out_glb"]):
         try:
-            if json.load(open(done_marker)).get("pipeline") == "v2_hd":
-                print(f"[{fn}] Skipping (already v2_hd reconstructed)")
+            if json.load(open(done_marker)).get("pipeline") == "v3_sculpt":
+                print(f"[{fn}] Skipping (already v3_sculpt reconstructed)")
                 return True
         except Exception:
             pass
@@ -457,83 +479,80 @@ def reconstruct_single_sku(task, shape_pipe, paint_pipe, rembg_fn, args):
         ).images
     t_paint = time.time() - t2
 
-    # 5. Auto-Elevation Silhouette-Aligned High-Res Real Front Photo Override + 1536x1536 UV Bake
+    # 5. Bake complete seamless 360-degree multiview base texture from all 4 coherent AI views
     def _crisp_side_view(pil_v):
         arr = np.array(pil_v.resize((tex_sz, tex_sz), Image.LANCZOS))
-        # Bilateral denoise removes diffusion speckle, then subtle edge-preserving unsharp restores crispness!
         clean = cv2.bilateralFilter(arr, d=5, sigmaColor=22, sigmaSpace=5)
         blur = cv2.GaussianBlur(clean, (0, 0), 1.4)
         sharp = cv2.addWeighted(clean, 1.32, blur, -0.32, 0)
         return Image.fromarray(sharp)
 
-    v0_up = np.array(_crisp_side_view(views[0]), dtype=np.float32)
-
-    # Search camera pitch [0, 7, 14] deg (takes ~0.2s in Numba) to lock onto the photographer's exact studio elevation!
-    best_iou, best_elev, best_pack = -1.0, 0, None
-    for cand_e in (0, 7, 14):
-        n_cand = np.array(renderer.render_normal(cand_e, 0, resolution=tex_sz, return_type="pl"))
-        s_mask = ~((n_cand[:, :, 0] == 255) & (n_cand[:, :, 1] == 255) & (n_cand[:, :, 2] == 255))
-        ys_c, xs_c = np.where(s_mask)
-        if len(ys_c) <= 50:
-            continue
-        my0, my1, mx0, mx1 = int(ys_c.min()), int(ys_c.max()), int(xs_c.min()), int(xs_c.max())
-        mw, mh = max(1, mx1 - mx0 + 1), max(1, my1 - my0 + 1)
-        c_real = Image.new("RGBA", (tex_sz, tex_sz), (0, 0, 0, 0))
-        c_real.paste(tight_rgba.resize((mw, mh), Image.LANCZOS), (mx0, my0))
-        r_np = np.array(c_real)
-        r_a = (r_np[:, :, 3] > 40)
-        inter = float(np.logical_and(s_mask, r_a).sum())
-        union = float(np.logical_or(s_mask, r_a).sum())
-        iou = inter / max(union, 1.0)
-        if iou > best_iou:
-            best_iou, best_elev, best_pack = iou, cand_e, (r_np, r_a)
-
-    bake_elevs = list(elevs)
-    if best_pack is not None and best_iou >= 0.78:
-        real_np, real_a = best_pack
-        # Gentle unsharp clarity on real photo keeps fine Hebrew lettering, arches & filigree razor-defined!
-        r_rgb = real_np[:, :, :3]
-        r_blur = cv2.GaussianBlur(r_rgb, (0, 0), 1.0)
-        r_sharp = cv2.addWeighted(r_rgb, 1.20, r_blur, -0.20, 0).astype(np.float32)
-        eroded = cv2.erode(real_a.astype(np.uint8) * 255, np.ones((5, 5), np.uint8), iterations=1).astype(np.float32) / 255.0
-        eroded = cv2.GaussianBlur(eroded, (5, 5), 1.0)
-        real_front_rgb = (
-            r_sharp * eroded[:, :, None] + v0_up * (1.0 - eroded[:, :, None])
-        ).clip(0, 255).astype(np.uint8)
-        bake_elevs[0] = best_elev
-        print(f"[{fn}] Front photo locked cleanly at elev={best_elev} deg (IoU={best_iou:.3f})", flush=True)
-    else:
-        print(f"[{fn}] Oblique ref photo detected (best IoU={best_iou:.2f} < 0.78) — keeping 3D-aligned multiview front!", flush=True)
-        real_front_rgb = v0_up.clip(0, 255).astype(np.uint8)
-
-    views_hi = [Image.fromarray(real_front_rgb)] + [_crisp_side_view(v) for v in views[1:]]
-    # exp=8 keeps front faces 100% razor-sharp from the real photograph with zero side-view blur bleed!
-    tex, mask = renderer.bake_texture(views_hi, bake_elevs, azims, exp=8, weights=bake_weights)
+    views_hi = [_crisp_side_view(v) for v in views]
+    mv_weights = [1.5, 0.7, 0.9, 0.7] if len(views_hi) == 4 else [1.5, 0.6, 0.9, 0.6, 0.4, 0.2]
+    tex, mask = renderer.bake_texture(views_hi, elevs, azims, exp=6, weights=mv_weights)
     tex_np = (tex.cpu().numpy() * 255).clip(0, 255).astype(np.uint8)
     mask_np = (mask.squeeze(-1).cpu().numpy().astype(np.uint8)) * 255
 
-    # Clean seam inpaint + 4-pass mipmap gutter dilation
-    tex_inpaint = cv2.inpaint(tex_np, 255 - mask_np, 7, cv2.INPAINT_TELEA)
+    # Clean seam inpaint + 4-pass mipmap gutter dilation on 360-deg base
+    tex_mv = cv2.inpaint(tex_np, 255 - mask_np, 7, cv2.INPAINT_TELEA)
     cur_m = mask_np.copy()
     k3 = np.ones((3, 3), np.uint8)
     for _ in range(4):
         if not (cur_m == 0).any():
             break
-        dil = cv2.dilate(tex_inpaint, k3)
+        dil = cv2.dilate(tex_mv, k3)
         md = cv2.dilate(cur_m, k3)
         ring = (md > 0) & (cur_m == 0)
-        tex_inpaint[ring] = dil[ring]
+        tex_mv[ring] = dil[ring]
         cur_m = md
 
-    # Save raw baked texture & mask so future PBR retunes take 3s without re-running Hunyuan3D!
+    # Save raw 360-deg multiview base too so alignment/sculpt retunes take 5s without re-running Hunyuan3D!
+    Image.fromarray(tex_mv, "RGB").save(os.path.join(work_dir, "tex_mv_base.png"))
+
+    # Locate exact studio perspective camera (Silhouette IoU + RGB appearance lock breaks symmetry!)
+    align_info = find_best_perspective_camera(tri_mesh, tight_rgba, tex_mv, tex_sz=tex_sz)
+    tri_mesh, n_snapped = snap_mesh_to_photo_silhouette(tri_mesh, align_info)
+    if n_snapped > 0:
+        tri_mesh.export(uv_obj)
+        renderer.load_mesh(tri_mesh)
+        align_info["renderer"].load_mesh(tri_mesh)
+        print(
+            f"[{fn}] Silhouette-snapped {n_snapped} outer contour verts at "
+            f"(azim={align_info['azim']:+.1f}, elev={align_info['elev']:+.1f}, fov={align_info['fov']:.0f}, IoU={align_info['iou']:.3f})",
+            flush=True,
+        )
+    else:
+        print(
+            f"[{fn}] Perspective studio lock: azim={align_info['azim']:+.1f}, elev={align_info['elev']:+.1f}, "
+            f"fov={align_info['fov']:.0f}, IoU={align_info['iou']:.3f}",
+            flush=True,
+        )
+
+    # Hole-free UV-inverse Z-buffered projection of the locked real studio photograph onto the 360-deg UV!
+    tex_inpaint, used_real_proj = project_perspective_photo_onto_uv(tex_mv, mask_np, align_info)
+    if used_real_proj:
+        # One final 2-pass gutter dilation after real-photo composite
+        cur_m2 = mask_np.copy()
+        for _ in range(3):
+            if not (cur_m2 == 0).any():
+                break
+            dil = cv2.dilate(tex_inpaint, k3)
+            md = cv2.dilate(cur_m2, k3)
+            ring = (md > 0) & (cur_m2 == 0)
+            tex_inpaint[ring] = dil[ring]
+            cur_m2 = md
+
+    # Save final baked texture & mask so future PBR retunes take 3s without re-running Hunyuan3D!
     Image.fromarray(tex_inpaint, "RGB").save(os.path.join(work_dir, "tex_baked.png"))
     Image.fromarray(mask_np, "L").save(os.path.join(work_dir, "mask_baked.png"))
 
-    # 6. Paired Multi-Map PBR Texture Synthesis
+    # 6. Paired Multi-Map PBR Texture Synthesis + 16-bit 3D Sculptural Relief Height Map
     uv_pos = renderer.render_uvpos(return_type="np")
     pbr_cfg = synthesize_pbr_maps(tex_inpaint, mask_np, uv_pos, task["profile"], work_dir)
+    sculpt_h_path = os.path.join(work_dir, "sculpt_height.png")
+    sculpt_frac = synthesize_sculpt_height_map(tex_inpaint, mask_np, uv_pos, task["profile"], sculpt_h_path)
 
-    # 7. Final Blender Multi-Map PBR Assembly, Cycles Comparison Render & Draco/WebP GLB Export
+    # 7. Final Blender 3D Relief Sculpting, Multi-Map PBR Assembly, Cycles Comparison Render & Draco/WebP GLB Export
     export_cfg = {
         "sku": sku,
         "fname": fn,
@@ -542,6 +561,9 @@ def reconstruct_single_sku(task, shape_pipe, paint_pipe, rembg_fn, args):
         "dims_cm": task["dims_cm"],
         "is_wall": False,
         "clamp_depth_to_catalog": task["room"] == "mezuzahs" or task["profile"] == "book_matte",
+        "sculpt_height_png": sculpt_h_path if sculpt_frac > 0.0 else None,
+        "sculpt_strength_frac": sculpt_frac,
+        "target_sculpt_tris": 34000 if task["room"] in ("jerusalem", "special", "jewish-artifact", "gulf") else 28000,
         "compare_png": task["compare_png"],
         "out_glb": task["out_glb"],
         "front_elev_deg": 7.0,
@@ -558,7 +580,7 @@ def reconstruct_single_sku(task, shape_pipe, paint_pipe, rembg_fn, args):
 
     dt = time.time() - t_start
     with open(done_marker, "w") as f:
-        json.dump({"pipeline": "v2_hd", "sku": sku, "fname": fn, "elapsed_s": round(dt, 1), "shape_s": round(t_shape, 1), "paint_s": round(t_paint, 1)}, f)
+        json.dump({"pipeline": "v3_sculpt", "sku": sku, "fname": fn, "azim": round(align_info["azim"], 1), "elev": round(align_info["elev"], 1), "iou": round(align_info["iou"], 3), "elapsed_s": round(dt, 1), "shape_s": round(t_shape, 1), "paint_s": round(t_paint, 1)}, f)
     print(f"[{fn}] === DONE in {dt:.1f}s (shape={t_shape:.1f}s, paint={t_paint:.1f}s) -> {task['out_glb']} ===", flush=True)
     return True
 
@@ -589,7 +611,7 @@ def main():
             continue
         if args.skip_existing and os.path.exists(os.path.join(t["work_dir"], "DONE.json")) and os.path.exists(t["out_glb"]):
             try:
-                if json.load(open(os.path.join(t["work_dir"], "DONE.json"))).get("pipeline") == "v2_hd":
+                if json.load(open(os.path.join(t["work_dir"], "DONE.json"))).get("pipeline") == "v3_sculpt":
                     continue
             except Exception:
                 pass
