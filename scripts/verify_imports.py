@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Verify every local asset referenced by the site exists, is git-tracked, and uses the current ASSET_VERSION."""
 
+import json
 import os
 import re
 import subprocess
@@ -80,6 +81,60 @@ def main():
                     elif rel not in tracked:
                         untracked.append((rel_src, raw, rel))
 
+    # Also verify every .glb model for every room listed in BLENDER_ROOMS exists & is git-tracked
+    glb_loader_path = os.path.join(ROOT, "js", "models", "glb-loader.js")
+    glb_count = 0
+    if os.path.isfile(glb_loader_path):
+        glb_src = open(glb_loader_path, encoding="utf-8").read()
+        m_rooms = re.search(r"BLENDER_ROOMS\s*=\s*new\s+Set\(\[(.*?)\]\)", glb_src, re.S)
+        blender_rooms = set(re.findall(r"['\"]([a-z0-9-]+)['\"]", m_rooms.group(1))) if m_rooms else set()
+        if blender_rooms:
+            items = json.load(open(os.path.join(ROOT, "data", "catalog.json"), encoding="utf-8"))
+            def _classify(p):
+                cats = [c.lower() for c in (p.get("categories") or [])]
+                has_cat = lambda *ns: any(any(n in c for n in ns) for c in cats)
+                nm = (p.get("name") or "").lower()
+                sk = (p.get("sku") or "").upper()
+                if has_cat("jerusalem", "иерусалим"): return "jerusalem"
+                if has_cat("mezuzah", "мезуз"): return "mezuzahs"
+                if has_cat("candlestick", "подсвечник"): return "candlesticks"
+                if has_cat("klezmer", "клезмер"): return "klezmers"
+                if has_cat("jewish artifact", "артeфакт", "артефакт"): return "jewish-artifact"
+                if has_cat("jewish figures", "еврейские фигуры"): return "jewish-figures"
+                if sk.startswith("UAE") or any(k in nm for k in ("emirates", "эмират", "sheikh", "шейх")): return "gulf"
+                if has_cat("meisler in color", "в цвете"): return "color"
+                if has_cat("meisler modern", "майслер модерн", "wall art", "настенные", "frankie"): return "modern"
+                if has_cat("jewelry", "украшения"): return "jewellery"
+                if has_cat("professions", "профессии"): return "professions"
+                if has_cat("universal sculptures", "универсальные скульптуры"): return "universal-sculptures"
+                if has_cat("animals", "животные"): return "animals"
+                if has_cat("new collections", "новые коллекции"): return "modern"
+                if any(k in nm for k in ("candlestick", "menorah", "менора", "ханукальн", "insert for")): return "candlesticks"
+                if any(k in nm for k in ("kiddush", "hamsa", "хамса", "klaf", "свиток")): return "jewish-artifact"
+                if any(k in nm for k in ("flautist", "флейтист", "philharmonic", "филармони")): return "klezmers"
+                if any(k in nm for k in ("chain", "pendant")): return "jewellery"
+                if any(k in nm for k in ("sphere", "шар", "colombus", "колумб", "ben gurion", "бен-гурион", "plaque", "executive", "fiddler", "скрипач", "ark", "ковчег")): return "special"
+                if has_cat("judaica", "иудаика"): return "jewish-artifact"
+                if has_cat("universal", "универсальное"): return "universal-sculptures"
+                return "special"
+
+            checked_glbs = set()
+            for p in items:
+                rm = _classify(p)
+                if rm not in blender_rooms:
+                    continue
+                fname = re.sub(r"[^A-Za-z0-9._-]+", "_", str(p.get("sku") or "unknown").strip())
+                rel = os.path.join("models", rm, f"{fname}.glb")
+                if rel in checked_glbs:
+                    continue
+                checked_glbs.add(rel)
+                glb_count += 1
+                full = os.path.join(ROOT, rel)
+                if not os.path.isfile(full):
+                    missing.append(("BLENDER_ROOMS", rel, rel))
+                elif rel not in tracked:
+                    untracked.append(("BLENDER_ROOMS", rel, rel))
+
     ok = True
     if missing:
         ok = False
@@ -95,7 +150,7 @@ def main():
             print(f"STALE ASSET_VERSION: {v} in {src} (expected {current_ver})")
 
     if ok:
-        print(f"verify_imports: OK — {refs_count} local refs, all tracked, ASSET_VERSION={current_ver}.")
+        print(f"verify_imports: OK — {refs_count} local refs + {glb_count} GLB models, all tracked, ASSET_VERSION={current_ver}.")
         return 0
     return 1
 

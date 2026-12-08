@@ -14,8 +14,8 @@ import {
   buildGraniteBlockBase,
   fitGroupToDimensions,
   buildStarOfDavid,
-} from './common.js?v=20261208-04';
-import { buildCitySphereGlobe } from './jerusalem.js?v=20261208-04';
+  buildCitySphereGlobe,
+} from './common.js?v=20261208-05';
 
 /* ============================================================================
    1. MEZUZAHS & KLAF SCROLL

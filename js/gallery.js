@@ -17,8 +17,8 @@ import {
   createSpotlightPoolMaterial,
   createLightConeMaterial,
   createGoldDustSystem,
-} from './shaders.js?v=20261208-04';
-import { formatPrice, formatDims } from './catalog.js?v=20261208-04';
+} from './shaders.js?v=20261208-05';
+import { formatPrice, formatDims } from './catalog.js?v=20261208-05';
 
 const CEILING_H = 4.20;
 const DOOR_W = 1.60;
@@ -467,6 +467,7 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
   const spotlightPoolCoords = [];
   const ownedTextures = [];
   const ownedMaterials = [floorMat];
+  const modelPromises = [];
   const isMegaRoom = plinthPlacements.length > 60;
 
   // 1. Reflective Dark Obsidian Floor (Custom GLSL)
@@ -665,13 +666,17 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
     labelMesh.rotation.x = -0.14;
     plinthGroup.add(labelMesh);
 
-    // Build true-scale procedural sculpture resting flush at y = plinthH
+    // Build true-scale sculpture (real Blender .glb for verified rooms) resting flush at y = plinthH
     const sculpture = buildModelFn(product);
     sculpture.position.y = plinthH;
+    sculpture.userData.castShadow = !isMegaRoom || isHero;
     if (isMegaRoom) {
       sculpture.traverse((o) => {
         if (o.isMesh) o.castShadow = isHero;
       });
+    }
+    if (sculpture.userData?.readyPromise) {
+      modelPromises.push(sculpture.userData.readyPromise);
     }
     plinthGroup.add(sculpture);
 
@@ -767,6 +772,9 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
     // Build sculpture centered vertically on wall eye level
     const sculpture = buildModelFn(product);
     sculpture.position.set(0, -hM * 0.5, lM * 0.5 + 0.01);
+    if (sculpture.userData?.readyPromise) {
+      modelPromises.push(sculpture.userData.readyPromise);
+    }
     mountGroup.add(sculpture);
 
     // Brass picture light bar above wall work
@@ -872,6 +880,8 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
     maxZ: depth * 0.5 - 0.42,
   };
 
+  const readyPromise = Promise.all(modelPromises);
+
   return {
     root,
     width,
@@ -886,9 +896,11 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
     floorMat,
     goldDust,
     lightConeMat: mats.lightCone,
+    readyPromise,
     dispose() {
       const disposedGeos = new Set();
       root.traverse((obj) => {
+        if (obj.userData?.sharedAsset) return;
         if (obj.geometry && !disposedGeos.has(obj.geometry)) {
           disposedGeos.add(obj.geometry);
           obj.geometry.dispose();

@@ -7,7 +7,7 @@
  */
 
 import * as THREE from 'three';
-import { createGalleryMetalMaterial } from '../shaders.js?v=20261208-04';
+import { createGalleryMetalMaterial } from '../shaders.js?v=20261208-05';
 
 /** Deterministic seeded PRNG (Mulberry32) so every product id builds reproducibly. */
 export function makeRand(seed) {
@@ -410,4 +410,22 @@ export function buildStarOfDavid(radius, depth, mat) {
     grp.add(m);
   }
   return grp;
+}
+
+/** Temporary legacy city-sphere placeholder for unbuilt Special/Artifact rooms only (deleted once rebuilt). */
+export function buildCitySphereGlobe(radius, mats, rand, density = 1.0) {
+  const globe = new THREE.Group();
+  const core = new THREE.Mesh(
+    new THREE.SphereGeometry(radius * 0.9, 20, 16),
+    mats.isBronze ? mats.bronzeDark : mats.silverSatin
+  );
+  core.castShadow = true;
+  globe.add(core);
+  const dome = new THREE.Mesh(
+    new THREE.SphereGeometry(radius * 0.22, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.6),
+    mats.secondary
+  );
+  dome.position.y = radius * 0.92;
+  globe.add(dome);
+  return globe;
 }

@@ -16,7 +16,7 @@ import {
   getEnamelMaterial,
   buildGraniteBlockBase,
   fitGroupToDimensions,
-} from './common.js?v=20261208-04';
+} from './common.js?v=20261208-05';
 
 /** Resolve polychrome enamel override for Meisler in Color / colored animal editions. */
 function resolveBodyMaterial(product, mats) {

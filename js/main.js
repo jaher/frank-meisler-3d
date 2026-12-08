@@ -11,20 +11,20 @@
  */
 
 import * as THREE from 'three';
-import { buildGalleryEnvironment } from './shaders.js?v=20261208-04';
+import { buildGalleryEnvironment } from './shaders.js?v=20261208-05';
 import {
   WINGS,
   ROOM_META_MAP,
   loadCatalog,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261208-04';
-import { buildGalleryRoom } from './gallery.js?v=20261208-04';
-import { buildSculptureForProduct } from './models/index.js?v=20261208-04';
-import { FirstPersonWalkthrough } from './walkthrough.js?v=20261208-04';
-import { ProductFolioModal } from './product-folio.js?v=20261208-04';
+} from './catalog.js?v=20261208-05';
+import { buildGalleryRoom } from './gallery.js?v=20261208-05';
+import { buildSculptureForProduct } from './models/index.js?v=20261208-05';
+import { FirstPersonWalkthrough } from './walkthrough.js?v=20261208-05';
+import { ProductFolioModal } from './product-folio.js?v=20261208-05';
 
-export const ASSET_VERSION = '20261208-04';
+export const ASSET_VERSION = '20261208-05';
 
 const ORDERED_ROOM_IDS = Array.from(ROOM_META_MAP.keys());
 
@@ -119,6 +119,11 @@ class FrankMeislerGalleryApp {
       this.loadRoom(initialRoom);
       this.renderNavigation();
       this.renderRoomJumpMenu();
+
+      if (this.currentRoom?.readyPromise) {
+        this.setProgress(88, `Loading Blender 3D sculptures…`, `${initialMeta.label} room`);
+        await this.currentRoom.readyPromise;
+      }
 
       this.bindEvents();
       this.bindMobileJoystick();
@@ -286,7 +291,13 @@ class FrankMeislerGalleryApp {
       roomMeta,
       nextRoomMeta,
       products,
-      buildModelFn: (p) => buildSculptureForProduct(roomId, p),
+      buildModelFn: (p) => buildSculptureForProduct(roomId, p, ASSET_VERSION),
+    });
+    this.currentRoom.modelsLoaded = false;
+    this.currentRoom.readyPromise.then(() => {
+      if (this.currentRoom) this.currentRoom.modelsLoaded = true;
+    }).catch((err) => {
+      console.error(`Failed loading GLB models for room ${roomId}:`, err);
     });
     this.currentRoom.scaleGroup.visible = this.scaleVisible;
     this.scene.add(this.currentRoom.root);
@@ -650,9 +661,10 @@ class FrankMeislerGalleryApp {
       this.currentRoom.lightConeMat.uniforms.uTime.value = elapsed;
 
       for (const entry of this.currentRoom.interactables) {
-        if (entry.revolveTarget) {
+        const rev = entry.revolveTarget || entry.sculpture?.userData?.revolveTarget;
+        if (rev) {
           const active = entry === this.selectedEntry || entry === this.hoveredEntry;
-          entry.revolveTarget.rotation.y += dt * (active ? 0.55 : 0.10);
+          rev.rotation.y += dt * (active ? 0.55 : 0.10);
         }
       }
     }
