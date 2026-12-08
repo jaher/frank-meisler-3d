@@ -15,11 +15,16 @@ sys.path.insert(0, "/workspace")
 
 import bpy
 import bmesh
+import numpy as np
+from PIL import Image
 from mathutils import Vector, Matrix, Euler
 
 from blender.lib.materials import (
     get_material_palette,
     _make_bsdf_mat,
+    _fbm_noise,
+    _load_packed_image,
+    _load_normal_image,
 )
 from blender.lib.mesh_utils import (
     reset_scene,
@@ -51,10 +56,94 @@ def sku_to_filename(sku):
     return re.sub(r"[^A-Za-z0-9._-]+", "_", str(sku).strip())
 
 
+def _make_chased_animal_mat(
+    name, pattern="fur",
+    base_rgb=(0.66, 0.66, 0.68), dark_rgb=(0.14, 0.14, 0.16), burnish_rgb=(0.94, 0.94, 0.96),
+    metallic=0.90, rough_lo=0.18, rough_hi=0.58, coat=0.12, coat_roughness=0.20,
+    seed=911, uv_scale=3.8, n_strength=2.3, normal_strength=0.70,
+):
+    """Seamless hand-chased animal metalwork PBR texture (fur, tiger stripes, feathers, or dragon scales)."""
+    if name in bpy.data.materials:
+        return bpy.data.materials[name]
+
+    size = 256
+    y_g, x_g = np.mgrid[0:size, 0:size].astype(np.float32) / size
+    n1 = _fbm_noise(size, seed=seed, octaves=4)
+    n2 = _fbm_noise(size, seed=seed + 37, octaves=5)
+
+    if pattern == "feathers":
+        # Long flowing sculpted avian plumage (rounded overlapping scallops + swept barbules — zero boxy grid!)
+        cols, rows = 3.0, 2.0
+        row_i = np.floor(y_g * rows)
+        u = (x_g * cols + (row_i % 2.0) * 0.5) % 1.0
+        v = (y_g * rows) % 1.0
+        dx = (u - 0.5) * 2.0
+        # Rounded overlapping teardrop feather lobe (smooth arch at top and tapered tip at bottom)
+        lobe_r = np.sqrt(dx * dx * 0.96 + ((v - 0.48) * 1.15) ** 2)
+        vane_edge = np.clip((1.05 - lobe_r) * 3.4, 0.0, 1.0)
+        rachis = np.clip(1.0 - np.abs(dx) * 8.0, 0.0, 1.0) * 0.22 * np.sin(v * math.pi)
+        barbs = 0.5 + 0.5 * np.sin((v * 20.0 - np.abs(dx) * 7.5 + n1 * 1.8) * math.pi)
+        h = np.clip(0.18 + vane_edge * (0.34 + 0.30 * barbs + rachis) * (0.86 + 0.24 * n2) + 0.08 * n1, 0.0, 1.0)
+    elif pattern == "scales":
+        # Bold hand-chased overlapping dragon scales (museum-scale scalloped armor plates!)
+        cols, rows = 5.0, 5.0
+        row_i = np.floor(y_g * rows)
+        u = (x_g * cols + (row_i % 2.0) * 0.5) % 1.0
+        v = (y_g * rows) % 1.0
+        dx = (u - 0.5) * 2.0
+        dy = (v - 0.35) * 1.55
+        r = np.sqrt(dx * dx + dy * dy)
+        dome = np.clip(1.0 - r * 0.90, 0.0, 1.0) ** 0.70
+        rim_groove = np.clip((1.06 - r) * 6.5, 0.0, 1.0)
+        h = np.clip(dome * rim_groove * (0.84 + 0.26 * n1) + 0.08 * n2, 0.0, 1.0)
+    elif pattern == "stripes":
+        # Broad organic Bengal tiger chased fur & recessed stripe channels (natural anatomical spacing!)
+        warp = (n1 - 0.5) * 0.42
+        stripe_wave = np.sin((x_g * 2.0 + warp * 2.6 + np.sin(y_g * math.pi * 2.0) * 0.24) * 2.0 * math.pi)
+        # Narrow dark recessed stripe bands (28% of surface) between broad gleaming gold fur panels!
+        stripe_mask = np.clip((stripe_wave + 0.48) * 2.1, 0.0, 1.0)
+        fur = 0.5 + 0.5 * np.sin((y_g * 24.0 + n2 * 3.6) * 2.0 * math.pi)
+        h = np.clip(stripe_mask * (0.62 + 0.28 * fur) + (1.0 - stripe_mask) * (0.14 + 0.14 * fur), 0.0, 1.0)
+    else:
+        # "fur": fine hand-chased flowing directional fur/mane hair engraving + sand-cast grain
+        s1 = 0.5 + 0.5 * np.sin((y_g * 28.0 + n1 * 3.8) * 2.0 * math.pi)
+        s2 = 0.5 + 0.5 * np.sin((y_g * 54.0 - x_g * 6.0 + n2 * 5.0) * 2.0 * math.pi)
+        h = np.clip(0.28 + 0.42 * s1 + 0.18 * s2 + 0.22 * (n1 - 0.5), 0.0, 1.0)
+
+    base = np.array(base_rgb, dtype=np.float32)
+    dark = np.array(dark_rgb, dtype=np.float32)
+    burn = np.array(burnish_rgb, dtype=np.float32)
+
+    rgb = np.zeros((size, size, 3), dtype=np.float32)
+    lo_m = np.clip(h * 1.45, 0.0, 1.0)
+    hi_m = np.clip((h - 0.62) * 2.6, 0.0, 1.0)
+    for c in range(3):
+        col = dark[c] * (1.0 - lo_m) + base[c] * lo_m
+        col = col * (1.0 - hi_m * 0.58) + burn[c] * (hi_m * 0.58)
+        rgb[:, :, c] = np.clip(col * (0.93 + 0.14 * n2), 0.0, 1.0)
+
+    srgb = np.power(np.clip(rgb, 0.0, 1.0), 1.0 / 2.2)
+    rough = np.clip(rough_hi - h * (rough_hi - rough_lo), 0.10, 0.88)
+
+    tag = f"fm_anim_{name.lower()}"
+    c_img = _load_packed_image(f"c_{tag}", Image.fromarray((srgb * 255).astype(np.uint8), "RGB"), "sRGB", use_jpeg=True, quality=88)
+    r_img = _load_packed_image(f"r_{tag}", Image.fromarray((rough * 255).astype(np.uint8), "L"), "Non-Color", use_jpeg=True, quality=84)
+    n_img = _load_normal_image(f"n_{tag}", Image.fromarray((h * 255).astype(np.uint8), "L"), strength=n_strength)
+    return _make_bsdf_mat(
+        name, base_color=(base_rgb[0], base_rgb[1], base_rgb[2], 1.0),
+        metallic=metallic, roughness=(rough_lo + rough_hi) * 0.5,
+        coat=coat, coat_roughness=coat_roughness,
+        color_img=c_img, rough_img=r_img, normal_img=n_img,
+        normal_strength=normal_strength, uv_scale=uv_scale, auto_detail=False,
+    )
+
+
 def _extra_animal_mats(mats):
-    mats["matt_black"] = _make_bsdf_mat(
-        "FM_AnimalMattBlack", base_color=(0.048, 0.050, 0.054, 1.0),
-        metallic=0.45, roughness=0.56, coat=0.05
+    mats["matt_black"] = _make_chased_animal_mat(
+        "FM_AnimalMattBlack", pattern="fur",
+        base_rgb=(0.072, 0.074, 0.080), dark_rgb=(0.015, 0.016, 0.018), burnish_rgb=(0.28, 0.29, 0.31),
+        metallic=0.68, rough_lo=0.26, rough_hi=0.64, coat=0.08, coat_roughness=0.26,
+        seed=921, uv_scale=4.2, n_strength=2.5, normal_strength=0.72,
     )
     mats["shiny_black"] = _make_bsdf_mat(
         "FM_AnimalShinyBlack", base_color=(0.032, 0.034, 0.038, 1.0),
@@ -68,18 +157,54 @@ def _extra_animal_mats(mats):
         "FM_AnimalEmeraldEye", base_color=(0.008, 0.17, 0.09, 1.0),
         metallic=0.05, roughness=0.08, coat=1.0, coat_roughness=0.04
     )
-    # Rich patinated museum metals (smooth brushed sheen — ZERO checkerboard grid!)
-    mats["antique_silver"] = _make_bsdf_mat(
-        "FM_AntiqueSilverPatina", base_color=(0.56, 0.56, 0.58, 1.0),
-        metallic=0.90, roughness=0.34, coat=0.12, coat_roughness=0.22
+    # Rich hand-chased animal metalwork (fur, feathers, tiger stripes, dragon scales)
+    mats["antique_silver"] = _make_chased_animal_mat(
+        "FM_AntiqueSilverPatina", pattern="fur",
+        base_rgb=(0.64, 0.64, 0.66), dark_rgb=(0.14, 0.14, 0.16), burnish_rgb=(0.94, 0.94, 0.96),
+        metallic=0.92, rough_lo=0.18, rough_hi=0.54, coat=0.14, coat_roughness=0.20,
+        seed=931, uv_scale=4.0, n_strength=2.2, normal_strength=0.66,
     )
-    mats["antique_gold"] = _make_bsdf_mat(
-        "FM_AntiqueGoldPatina", base_color=(0.76, 0.56, 0.18, 1.0),
-        metallic=0.92, roughness=0.30, coat=0.15, coat_roughness=0.18
+    mats["antique_gold"] = _make_chased_animal_mat(
+        "FM_AntiqueGoldPatina", pattern="fur",
+        base_rgb=(0.82, 0.62, 0.22), dark_rgb=(0.18, 0.12, 0.03), burnish_rgb=(0.99, 0.86, 0.42),
+        metallic=0.94, rough_lo=0.16, rough_hi=0.52, coat=0.16, coat_roughness=0.18,
+        seed=937, uv_scale=4.0, n_strength=2.2, normal_strength=0.66,
     )
-    mats["antique_bronze"] = _make_bsdf_mat(
-        "FM_AntiqueBronzePatina", base_color=(0.24, 0.16, 0.10, 1.0),
-        metallic=0.86, roughness=0.36, coat=0.12, coat_roughness=0.22
+    mats["antique_bronze"] = _make_chased_animal_mat(
+        "FM_AntiqueBronzePatina", pattern="fur",
+        base_rgb=(0.28, 0.19, 0.11), dark_rgb=(0.06, 0.04, 0.02), burnish_rgb=(0.56, 0.40, 0.22),
+        metallic=0.88, rough_lo=0.20, rough_hi=0.58, coat=0.12, coat_roughness=0.22,
+        seed=941, uv_scale=4.0, n_strength=2.3, normal_strength=0.68,
+    )
+    mats["feathers_silver"] = _make_chased_animal_mat(
+        "FM_FeathersSilver", pattern="feathers",
+        base_rgb=(0.72, 0.72, 0.74), dark_rgb=(0.16, 0.16, 0.18), burnish_rgb=(0.96, 0.96, 0.98),
+        metallic=0.93, rough_lo=0.16, rough_hi=0.52, coat=0.14, coat_roughness=0.20,
+        seed=947, uv_scale=1.55, n_strength=2.2, normal_strength=0.60,
+    )
+    mats["feathers_bronze"] = _make_chased_animal_mat(
+        "FM_FeathersBronze", pattern="feathers",
+        base_rgb=(0.28, 0.18, 0.10), dark_rgb=(0.06, 0.035, 0.02), burnish_rgb=(0.58, 0.40, 0.20),
+        metallic=0.89, rough_lo=0.18, rough_hi=0.56, coat=0.14, coat_roughness=0.22,
+        seed=953, uv_scale=1.55, n_strength=2.2, normal_strength=0.60,
+    )
+    mats["tiger_gold"] = _make_chased_animal_mat(
+        "FM_TigerGold", pattern="stripes",
+        base_rgb=(0.86, 0.66, 0.22), dark_rgb=(0.14, 0.09, 0.02), burnish_rgb=(1.00, 0.88, 0.44),
+        metallic=0.94, rough_lo=0.14, rough_hi=0.58, coat=0.18, coat_roughness=0.16,
+        seed=967, uv_scale=1.25, n_strength=2.2, normal_strength=0.62,
+    )
+    mats["tiger_bronze"] = _make_chased_animal_mat(
+        "FM_TigerBronze", pattern="stripes",
+        base_rgb=(0.34, 0.22, 0.11), dark_rgb=(0.06, 0.035, 0.015), burnish_rgb=(0.66, 0.46, 0.22),
+        metallic=0.89, rough_lo=0.18, rough_hi=0.60, coat=0.14, coat_roughness=0.20,
+        seed=971, uv_scale=1.25, n_strength=2.2, normal_strength=0.62,
+    )
+    mats["scales_gold"] = _make_chased_animal_mat(
+        "FM_ScalesGold", pattern="scales",
+        base_rgb=(0.86, 0.66, 0.22), dark_rgb=(0.12, 0.08, 0.02), burnish_rgb=(1.00, 0.88, 0.44),
+        metallic=0.95, rough_lo=0.14, rough_hi=0.58, coat=0.18, coat_roughness=0.16,
+        seed=977, uv_scale=1.75, n_strength=2.5, normal_strength=0.72,
     )
     return mats
 
@@ -328,7 +453,7 @@ def build_d450_horse_head(mats):
 # =====================================================================
 def _build_tiger(prefix, mats, is_bronze=False):
     stone = "green_marble" if is_bronze else "black_granite"
-    body_m = mats["bronze_rich"] if is_bronze else mats["antique_gold"]
+    body_m = mats["tiger_bronze"] if is_bronze else mats["tiger_gold"]
     objs, z0 = make_plinth(f"{prefix}Base", w=0.34, d=0.16, h=0.024, mats=mats, stone_key=stone, sig_text="Frank Meisler")
     bm = bmesh.new()
     # Seamless low prowling muscular Bengal Tiger spine, shoulders & haunches!
@@ -439,7 +564,7 @@ def _build_owl(prefix, mats, style="small"):
         add_ellipsoid(bm_e, (sx * s * 0.017, -s * 0.041, owl_z + s * 0.152), (s * 0.008, s * 0.006, s * 0.008))
     loft_tube(bm_g, [((0, -s * 0.038, owl_z + s * 0.145), s * 0.007, s * 0.007),
                      ((0, -s * 0.052, owl_z + s * 0.130), s * 0.002, s * 0.002)], segs=8)
-    objs.append(new_mesh_obj(f"{prefix}OwlBody", bm_b, mat=mats["silver_satin"], smooth=True))
+    objs.append(new_mesh_obj(f"{prefix}OwlBody", bm_b, mat=mats["feathers_silver"], smooth=True))
     objs.append(new_mesh_obj(f"{prefix}OwlGold", bm_g, mat=mats["gold"], smooth=True))
     objs.append(new_mesh_obj(f"{prefix}OwlEyes", bm_e, mat=mats["emerald_eye" if style == "mini" else "cavity_dark"], smooth=True))
     return objs
@@ -461,11 +586,11 @@ def build_d070_falcon(mats):
     add_ellipsoid(bm, (0, 0.042, pz + 0.025), (0.032, 0.016, 0.075), (0.35, 0, 0))
     for sx in (-1, 1):
         loft_tube(bm_g, [((sx * 0.024, 0, pz + 0.045), 0.010, 0.010), ((sx * 0.026, -0.008, pz - 0.008), 0.008, 0.008)], segs=10)
-    objs.append(new_mesh_obj("D070Body", bm, mat=mats["antique_silver"], smooth=True))
+    objs.append(new_mesh_obj("D070Body", bm, mat=mats["feathers_silver"], smooth=True))
     objs.append(new_mesh_obj("D070Gold", bm_g, mat=mats["gold"], smooth=True))
     for sx in (-1, 1):
         objs.append(_make_feathered_wing(f"D070Wing_{sx}", sx, (sx * 0.028, 0.012, pz + 0.155),
-                                         span=0.180, chord=0.105, mat=mats["antique_silver"], lift_z=0.055, droop_z=-0.065))
+                                         span=0.180, chord=0.105, mat=mats["feathers_silver"], lift_z=0.055, droop_z=-0.065))
     return objs
 
 
@@ -482,11 +607,11 @@ def build_d080_eagle(mats):
     add_ellipsoid(bm, (0, 0.068, ez + 0.032), (0.036, 0.052, 0.014), (-0.25, 0, 0))
     for sx in (-1, 1):
         loft_tube(bm_g, [((sx * 0.022, 0, ez + 0.032), 0.008, 0.008), ((sx * 0.026, -0.008, ez - 0.006), 0.007, 0.007)], segs=8)
-    objs.append(new_mesh_obj("D080EagleBody", bm, mat=mats["bronze_rich"], smooth=True))
+    objs.append(new_mesh_obj("D080EagleBody", bm, mat=mats["feathers_bronze"], smooth=True))
     objs.append(new_mesh_obj("D080EagleGold", bm_g, mat=mats["gold"], smooth=True))
     for sx in (-1, 1):
         objs.append(_make_feathered_wing(f"D080Wing_{sx}", sx, (sx * 0.022, 0.008, ez + 0.074),
-                                         span=0.195, chord=0.098, mat=mats["bronze_rich"], lift_z=0.095, droop_z=0.012))
+                                         span=0.195, chord=0.098, mat=mats["feathers_bronze"], lift_z=0.095, droop_z=0.012))
     return objs
 
 
@@ -1129,7 +1254,7 @@ def build_d530_dragon(mats):
         # Clawed front arms raised dramatically!
         loft_tube(bm_c, [((-0.022, sy * 0.018, z0 + 0.155), 0.009, 0.009),
                          ((-0.062, sy * 0.024, z0 + 0.145), 0.007, 0.007)], segs=8)
-    objs.append(new_mesh_obj("D530Dragon", bm, mat=mats["antique_gold"], smooth=True))
+    objs.append(new_mesh_obj("D530Dragon", bm, mat=mats["scales_gold"], smooth=True))
     objs.append(new_mesh_obj("D530Claws", bm_c, mat=mats["silver"], smooth=True))
     for sx in (-1, 1):
         objs.append(_make_feathered_wing(f"D530Wing_{sx}", sx, (0.015, 0.010, z0 + 0.150),
