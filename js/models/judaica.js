@@ -1,6 +1,5 @@
 /**
  * Procedural Three.js Sculptures for remaining unbuilt JUDAICA Rooms:
- * - Jewish Artifacts (Kiddush Cups, Torah, Ketubah, Dreidel, Plaques, Hamsa)
  * - Jewish Figures (King David, Moses, Fiddler on the Roof, Hasidic Dancers, Kindertransport)
  * - Klezmers (Full Orchestra with bespoke instruments)
  */
@@ -12,131 +11,7 @@ import {
   buildGraniteBlockBase,
   fitGroupToDimensions,
   buildStarOfDavid,
-} from './common.js?v=20261208-07';
-
-/* ============================================================================
-   3. JEWISH ARTIFACTS (Kiddush Cups, Torah, Ketubah, Dreidel, Ark, Plaques)
-   ============================================================================ */
-export function buildJewishArtifactModel(product) {
-  const rand = makeRand(product.id || 1);
-  const mats = getSculptureMaterials(product);
-  const name = (product.name || '').toLowerCase();
-  const root = new THREE.Group();
-
-  // Kiddush Cup (Dove or Rimon Pomegranate)
-  if (name.includes('kiddush') || name.includes('кидуш')) {
-    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.032, 0.025, 20), mats.primary);
-    foot.position.y = 0.0125;
-    root.add(foot);
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.011, 0.055, 16), mats.gold);
-    stem.position.y = 0.052;
-    root.add(stem);
-    const bowl = new THREE.Mesh(new THREE.SphereGeometry(0.036, 20, 16), mats.primary);
-    bowl.scale.set(1, 1.15, 1);
-    bowl.position.y = 0.112;
-    bowl.castShadow = true;
-    root.add(bowl);
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.033, 0.004, 8, 22), mats.gold);
-    rim.rotation.x = Math.PI / 2;
-    rim.position.y = 0.148;
-    root.add(rim);
-    // Finial: Dove or Pomegranate crown
-    const finial = new THREE.Mesh(new THREE.SphereGeometry(0.013, 12, 10), mats.gold);
-    finial.scale.set(1.4, 0.9, 0.8);
-    finial.position.y = 0.165;
-    root.add(finial);
-    return fitGroupToDimensions(root, product.dimensions_cm);
-  }
-
-  // Dreidel
-  if (name.includes('dradle') || name.includes('dreidel') || name.includes('дрейдл') || name.includes('волчок')) {
-    const topY = buildGraniteBlockBase(root, 0.068, 0.022, 0.068, mats, false);
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.032, 4), mats.gold);
-    tip.rotation.x = Math.PI;
-    tip.rotation.y = Math.PI / 4;
-    tip.position.y = topY + 0.016;
-    root.add(tip);
-    const cube = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.046, 0.042), mats.primary);
-    cube.position.y = topY + 0.055;
-    cube.castShadow = true;
-    root.add(cube);
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.007, 0.034, 12), mats.gold);
-    handle.position.y = topY + 0.095;
-    root.add(handle);
-    return fitGroupToDimensions(root, product.dimensions_cm);
-  }
-
-  // Sefer Torah / Torah Shrine / Pentateuch
-  if (name.includes('torah') || name.includes('тора') || name.includes('pentateuch') || name.includes('пятикниж') || name.includes('sefer')) {
-    const topY = buildGraniteBlockBase(root, 0.18, 0.036, 0.13, mats, false);
-    for (const dir of [-1, 1]) {
-      const roller = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.19, 18), mats.primary);
-      roller.position.set(dir * 0.036, topY + 0.115, 0);
-      roller.castShadow = true;
-      root.add(roller);
-      // Atzei Chaim wooden/gold handles & silver Rimonim finials
-      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.25, 10), mats.gold);
-      handle.position.set(dir * 0.036, topY + 0.125, 0);
-      root.add(handle);
-      const finial = new THREE.Mesh(new THREE.SphereGeometry(0.014, 12, 10), mats.gold);
-      finial.position.set(dir * 0.036, topY + 0.252, 0);
-      root.add(finial);
-    }
-    // Breastplate & 5 golden Pentateuch bands
-    const shield = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.088, 0.012), mats.gold);
-    shield.position.set(0, topY + 0.125, 0.024);
-    root.add(shield);
-    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.026, 0.032, 12), mats.gold);
-    crown.position.set(0, topY + 0.228, 0);
-    root.add(crown);
-    return fitGroupToDimensions(root, product.dimensions_cm);
-  }
-
-  // Noah's Ark
-  if (name.includes('ark') || name.includes('ковчег')) {
-    const topY = buildGraniteBlockBase(root, 0.22, 0.032, 0.11, mats, false);
-    const hull = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.055, 0.068, 16), mats.bronze);
-    hull.scale.set(1.25, 1, 0.55);
-    hull.position.y = topY + 0.038;
-    hull.castShadow = true;
-    root.add(hull);
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.072, 0.062), mats.primary);
-    cabin.position.y = topY + 0.105;
-    cabin.castShadow = true;
-    root.add(cabin);
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(0.105, 0.048, 4), mats.gold);
-    roof.rotation.y = Math.PI / 4;
-    roof.scale.set(1.2, 1, 0.65);
-    roof.position.y = topY + 0.165;
-    root.add(roof);
-    return fitGroupToDimensions(root, product.dimensions_cm);
-  }
-
-  // Ketubah / Relief Plaque / Hamsa / General Judaica Shrine
-  const topY = buildGraniteBlockBase(root, 0.15, 0.034, 0.09, mats, true);
-  const tablet = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.21, 0.028), mats.primary);
-  tablet.position.y = topY + 0.105;
-  tablet.castShadow = true;
-  root.add(tablet);
-
-  const arch = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.008, 8, 22, Math.PI), mats.gold);
-  arch.position.set(0, topY + 0.155, 0.015);
-  root.add(arch);
-
-  const star = buildStarOfDavid(0.022, 0.006, mats.gold);
-  star.position.set(0, topY + 0.165, 0.018);
-  root.add(star);
-
-  // Decorative relief cityscape / motifs across lower half
-  for (let i = -2; i <= 2; i++) {
-    const h = 0.035 + rand() * 0.025;
-    const b = new THREE.Mesh(new THREE.BoxGeometry(0.024, h, 0.014), i % 2 === 0 ? mats.goldAntique : mats.secondary);
-    b.position.set(i * 0.027, topY + 0.045 + h * 0.5, 0.016);
-    root.add(b);
-  }
-
-  return fitGroupToDimensions(root, product.dimensions_cm);
-}
+} from './common.js?v=20261208-08';
 
 /* ============================================================================
    4. STYLIZED FRANK MEISLER HUMAN FIGURES (Jewish Figures & Klezmer Musicians)

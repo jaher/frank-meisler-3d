@@ -465,11 +465,14 @@ def make_trophy_ribbon_material(name="FM_TrophyRibbon"):
     return _make_bsdf_mat(name, metallic=0.92, roughness=0.26, color_img=c_img, normal_img=n_img, normal_strength=0.45)
 
 
-def make_hebrew_banner_material(name, text, bg_rgb=(218, 174, 68), ink_rgb=(68, 44, 12), font_size=68, border=True):
-    """Curved gold ribbon banner or flush granite plaque with crisp Hebrew inscription."""
+def make_hebrew_banner_material(name, text, bg_rgb=(218, 174, 68), ink_rgb=(68, 44, 12), font_size=68, border=True, square=False):
+    """Curved gold ribbon banner, square medallion, or flush granite plaque with crisp Hebrew inscription."""
     lines = text.split("\n")
-    w = 1024 if len(lines) == 1 else 512
-    h = 144 if len(lines) == 1 else max(256, len(lines) * (font_size + 28) + 40)
+    if square:
+        w, h = 384, 384
+    else:
+        w = 1024 if len(lines) == 1 else 512
+        h = 144 if len(lines) == 1 else max(256, len(lines) * (font_size + 28) + 40)
     img = Image.new("RGB", (w, h), bg_rgb)
     d = ImageDraw.Draw(img)
     if border:
