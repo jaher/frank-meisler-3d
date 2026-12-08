@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Serve the repo locally and verify WebGL rendering, shaders, true-scale placement & UI in Chromium."""
+"""Serve the repo locally and verify first-person walkthrough, collisions, mobile joystick & folio in Chromium."""
 
 import base64
 import functools
@@ -18,8 +18,8 @@ from PIL import Image
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_DIR = "/home/agy/.gemini/antigravity-cli/brain/b27b99cd-4939-41ec-bbcb-a933d0d050fe/scratch/verify_shots"
-HTTP_PORT = 8765
-CDP_PORT = 9244
+HTTP_PORT = 8766
+CDP_PORT = 9245
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -137,10 +137,11 @@ class TinyCDP:
 
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
+    mode = sys.argv[1] if len(sys.argv) > 1 else "walkthrough"
+
     handler = functools.partial(QuietHandler, directory=REPO_ROOT)
     httpd = http.server.ThreadingHTTPServer(("127.0.0.1", HTTP_PORT), handler)
-    srv_thread = threading.Thread(target=httpd.serve_forever, daemon=True)
-    srv_thread.start()
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
 
     chrome = subprocess.Popen(
         [
@@ -189,138 +190,163 @@ def main():
                 loaded = True
                 break
             time.sleep(0.4)
-
         if not loaded:
-            raise RuntimeError(f"Gallery failed to load! Console errors: {cdp.console_errors}")
+            raise RuntimeError(f"Gallery failed to load! Errors: {cdp.console_errors}")
+        time.sleep(0.8)
 
-        time.sleep(1.2)
-        stats = cdp.eval("""(() => {
+        # 1. Entrance View Down Main Hall
+        spawn_info = cdp.eval("""(() => {
             const app = window.galleryApp;
-            const room = app.currentRoom;
             app.renderer.render(app.scene, app.camera);
-            // Measure first 3 sculptures' actual world bounding boxes vs catalog dimensions_cm
-            const checks = room.interactables.slice(0, 5).map(e => {
-                e.sculpture.updateMatrixWorld(true);
-                const box = new (e.focusPos.constructor.prototype.constructor ? Object : Object)();
-                return {
-                    id: e.product.id,
-                    name: e.product.name,
-                    expected_cm: e.product.dimensions_cm,
-                    isWall: e.product._isWall,
-                };
-            });
             return {
-                activeRoom: app.activeRoomId,
+                pos: [Number(app.camera.position.x.toFixed(2)), Number(app.camera.position.y.toFixed(2)), Number(app.camera.position.z.toFixed(2))],
+                colliders: app.currentRoom.colliders.length,
+                roomPieces: app.currentRoom.interactables.length,
                 totalCatalog: app.catalog.items.length,
-                roomPieces: room.interactables.length,
-                floorSpots: room.floorMat.uniforms.uSpotCount.value,
-                scaleVisible: room.scaleGroup.visible,
-                checks,
             };
         })()""")
-        print("ROOM STATS:", json.dumps(stats, indent=2, ensure_ascii=False))
+        print("ENTRANCE SPAWN:", spawn_info)
+        assert abs(spawn_info["pos"][1] - 1.64) < 0.05, "Should spawn at human eye height 1.64m"
+        assert spawn_info["colliders"] >= 20, "Should have plinth + visitor colliders"
+        shot_ent = os.path.join(OUT_DIR, "01_fp_entrance.png")
+        cdp.screenshot(shot_ent)
+        print("Saved:", shot_ent)
 
-        # Shot 1: Jerusalem Room Overview
-        shot1 = os.path.join(OUT_DIR, "01_jerusalem_overview.png")
-        img1 = cdp.screenshot(shot1)
-        extrema = img1.getextrema()
-        print(f"Shot 1 saved: {shot1} | RGB extrema: {extrema}")
-        assert any(hi - lo > 30 for lo, hi in extrema), "Canvas appears blank/flat!"
-
-        # Shot 2: Click centerpiece Large Bronze Jerusalem Sphere -> detail panel + close-up view
-        detail_info = cdp.eval("""(() => {
+        # 2. Verify WASD Walking + Plinth Collision + Wall Collision
+        col_test = cdp.eval("""(() => {
             const app = window.galleryApp;
-            const target = app.currentRoom.interactables.find(e => /LARGE.*JERUSALEM SPHERE/i.test(e.product.name))
-                        || app.currentRoom.interactables[0];
-            app.selectEntry(target);
-            // Snap camera directly to focus pose for crisp verification shot
-            app.camLerp = null;
-            app.camera.position.copy(target.focusPos);
-            app.controls.target.copy(target.focusTarget);
-            app.controls.update();
+            const wt = app.walkthrough;
+            const startZ = wt.pos.z;
+            // Walk forward 20 steps via moveByInput
+            for (let i = 0; i < 20; i++) wt.moveByInput(1, 0, 0.05);
+            const afterWalkZ = wt.pos.z;
+
+            // Attempt to walk straight into the first plinth collider center
+            const plinth = app.currentRoom.colliders.find(c => c.productId);
+            const px = (plinth.minX + plinth.maxX) * 0.5;
+            const pz = (plinth.minZ + plinth.maxZ) * 0.5;
+            wt.pos.set(px, 1.64, plinth.maxZ + 0.55);
+            wt.yaw = 0;
+            let hitPlinth = false;
+            for (let i = 0; i < 40; i++) {
+                if (wt.moveByInput(1, 0, 0.05)) hitPlinth = true;
+            }
+            const insidePlinth = (wt.pos.x > plinth.minX && wt.pos.x < plinth.maxX && wt.pos.z > plinth.minZ && wt.pos.z < plinth.maxZ);
+
+            // Attempt to walk straight through the north wall
+            wt.pos.set(0, 1.64, app.currentRoom.bounds.minZ + 0.5);
+            wt.yaw = 0;
+            let hitWall = false;
+            for (let i = 0; i < 40; i++) {
+                if (wt.moveByInput(1, 0, 0.05)) hitWall = true;
+            }
+            const stayedInsideWall = wt.pos.z >= app.currentRoom.bounds.minZ;
+
+            // Return to entrance cleanly
+            wt.setRoom(app.currentRoom);
             app.renderer.render(app.scene, app.camera);
             return {
-                panelOpen: !document.getElementById('detail-panel').classList.contains('hidden'),
-                title: document.getElementById('detail-name').textContent,
-                price: document.getElementById('detail-price').textContent,
-                dims: document.getElementById('detail-dims').textContent,
-                buyHref: document.getElementById('detail-buy-link').href,
+                walkedForward: afterWalkZ < startZ - 1.0,
+                hitPlinth,
+                insidePlinth,
+                hitWall,
+                stayedInsideWall,
             };
         })()""")
-        print("DETAIL PANEL:", json.dumps(detail_info, indent=2, ensure_ascii=False))
-        assert detail_info["panelOpen"] is True
-        assert "frank-meisler.com" in detail_info["buyHref"]
-        time.sleep(1.5)  # allow lazy-loaded product image from frank-meisler.com to paint
-        shot2 = os.path.join(OUT_DIR, "02_jerusalem_detail.png")
-        cdp.screenshot(shot2)
-        print(f"Shot 2 saved: {shot2}")
+        print("COLLISION & WALK TEST:", col_test)
+        assert col_test["walkedForward"] is True
+        assert col_test["hitPlinth"] is True and col_test["insidePlinth"] is False
+        assert col_test["hitWall"] is True and col_test["stayedInsideWall"] is True
 
-        # Shot 3: Close-up angle showing the scale door + 1.72m human visitor + Jerusalem sculptures & reflective obsidian floor
-        cdp.eval("""(() => {
-            const app = window.galleryApp;
-            app.closeDetail();
-            const r = app.currentRoom;
-            app.camLerp = null;
-            app.camera.position.set(-1.6, 1.55, r.depth * 0.34);
-            app.controls.target.set(r.width * 0.24, 1.25, -r.depth * 0.22);
-            app.controls.update();
-            app.renderer.render(app.scene, app.camera);
+        # 3. Verify Room-Jump Menu
+        jump_info = cdp.eval("""(() => {
+            document.getElementById('btn-room-jump').click();
+            const menu = document.getElementById('room-jump-menu');
+            const count = menu.querySelectorAll('.jump-room-item').length;
+            return { open: !menu.classList.contains('hidden'), roomsInMenu: count };
         })()""")
-        time.sleep(0.5)
-        shot3 = os.path.join(OUT_DIR, "03_jerusalem_scale_floor.png")
-        cdp.screenshot(shot3)
-        print(f"Shot 3 saved: {shot3}")
+        print("ROOM-JUMP MENU:", jump_info)
+        assert jump_info["open"] is True and jump_info["roomsInMenu"] == 14
+        shot_jump = os.path.join(OUT_DIR, "02_fp_room_jump.png")
+        cdp.screenshot(shot_jump)
+        print("Saved:", shot_jump)
+        cdp.eval("window.galleryApp.closeRoomJumpMenu();")
 
-        # Check room switching across ALL rooms (or CLI args) and assert total placed == 599
-        extra_rooms = sys.argv[1:]
-        if extra_rooms == ["--all"]:
-            all_ids = cdp.eval("Array.from(window.galleryApp.catalog.byRoom.keys())")
-            total_placed = 0
-            shot_rooms = {"candlesticks", "klezmers", "animals", "jewellery", "color", "gulf", "universal-sculptures"}
-            for room_id in all_ids:
-                rstat = cdp.eval(f"""(() => {{
-                    const app = window.galleryApp;
-                    app.loadRoom({json.dumps(room_id)}, false);
-                    app.renderNavigation();
-                    app.renderer.render(app.scene, app.camera);
-                    return {{
-                        room: app.activeRoomId,
-                        pieces: app.currentRoom.interactables.length,
-                        width: Number(app.currentRoom.width.toFixed(1)),
-                        depth: Number(app.currentRoom.depth.toFixed(1)),
-                    }};
-                }})()""")
-                total_placed += rstat["pieces"]
-                if room_id in shot_rooms:
-                    time.sleep(0.35)
-                    rshot = os.path.join(OUT_DIR, f"room_{room_id}.png")
-                    cdp.screenshot(rshot)
-                    print(f"Room {room_id:22s}: {rstat['pieces']:3d} pieces ({rstat['width']}x{rstat['depth']}m) -> {rshot}")
-                else:
-                    print(f"Room {room_id:22s}: {rstat['pieces']:3d} pieces ({rstat['width']}x{rstat['depth']}m)")
-            print(f"TOTAL PLACED ACROSS ALL {len(all_ids)} ROOMS: {total_placed}")
-            assert total_placed == 599, f"Expected 599 placed products, got {total_placed}!"
-        else:
-            for room_id in extra_rooms:
-                rstat = cdp.eval(f"""(() => {{
-                    const app = window.galleryApp;
-                    app.loadRoom({json.dumps(room_id)}, false);
-                    app.renderNavigation();
-                    app.renderer.render(app.scene, app.camera);
-                    return {{
-                        room: app.activeRoomId,
-                        pieces: app.currentRoom.interactables.length,
-                        width: app.currentRoom.width,
-                        depth: app.currentRoom.depth,
-                    }};
-                }})()""")
-                time.sleep(0.4)
-                rshot = os.path.join(OUT_DIR, f"room_{room_id}.png")
-                cdp.screenshot(rshot)
-                print(f"Room {room_id}: {rstat} -> {rshot}")
+        # 4. Verify Click-a-Product Walk-Up + Product Window (Detail or Folio)
+        walkup_info = cdp.eval("""(() => {
+            const app = window.galleryApp;
+            const target = app.currentRoom.interactables.find(e => /LARGE BRONZE JERUSALEM SPHERE/i.test(e.product.name))
+                        || app.currentRoom.interactables[0];
+            const distBefore = app.walkthrough.pos.distanceTo(target.focusPos);
+            app.selectEntry(target);
+            const glideActiveRightAfterClick = Boolean(app.walkthrough.glide);
+            // Step the camera walk-up glide smoothly to arrival
+            for (let i = 0; i < 60; i++) app.walkthrough.update(0.03);
+            const distAfter = app.walkthrough.pos.distanceTo(target.focusPos);
+            app.renderer.render(app.scene, app.camera);
+            const folio = document.getElementById('product-folio-modal');
+            const detail = document.getElementById('detail-panel');
+            const isFolio = Boolean(folio);
+            const modalOpen = isFolio ? folio.classList.contains('open') : !detail.classList.contains('hidden');
+            return {
+                distBefore: Number(distBefore.toFixed(2)),
+                distAfter: Number(distAfter.toFixed(2)),
+                glideActiveRightAfterClick,
+                isFolio,
+                modalOpen,
+                title: (document.getElementById('folio-name') || document.getElementById('detail-name')).textContent,
+                price: (document.getElementById('folio-price') || document.getElementById('detail-price')).textContent,
+                dims: (document.getElementById('folio-dims') || document.getElementById('detail-dims')).textContent,
+                buyHref: (document.getElementById('folio-buy-link') || document.getElementById('detail-buy-link')).href,
+            };
+        })()""")
+        print("WALK-UP & PRODUCT WINDOW:", json.dumps(walkup_info, indent=2, ensure_ascii=False))
+        assert walkup_info["glideActiveRightAfterClick"] is True
+        assert walkup_info["distAfter"] < 0.08
+        assert walkup_info["modalOpen"] is True
+        assert "frank-meisler.com" in walkup_info["buyHref"]
+        time.sleep(1.5)
+        shot_modal = os.path.join(OUT_DIR, "03_folio_open.png" if mode == "folio" else "03_fp_walkup.png")
+        cdp.screenshot(shot_modal)
+        print("Saved:", shot_modal)
+
+        # Verify Esc closes modal cleanly
+        esc_closed = cdp.eval("""(() => {
+            window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+            const folio = document.getElementById('product-folio-modal');
+            const detail = document.getElementById('detail-panel');
+            return folio ? !folio.classList.contains('open') : detail.classList.contains('hidden');
+        })()""")
+        print("ESC CLOSES PRODUCT WINDOW:", esc_closed)
+        assert esc_closed is True
+
+        # 5. Verify Mobile Viewport Virtual Joystick + Drag Look
+        cdp.call("Emulation.setDeviceMetricsOverride", {
+            "width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": True
+        })
+        time.sleep(0.4)
+        mob_info = cdp.eval("""(() => {
+            const app = window.galleryApp;
+            window.dispatchEvent(new Event('resize'));
+            app.walkthrough.setRoom(app.currentRoom);
+            const joy = document.getElementById('mobile-joystick');
+            const visible = getComputedStyle(joy).display !== 'none';
+            const z0 = app.walkthrough.pos.z;
+            app.walkthrough.setJoystick(0, -1);
+            for (let i = 0; i < 15; i++) app.walkthrough.update(0.05);
+            app.walkthrough.setJoystick(0, 0);
+            const z1 = app.walkthrough.pos.z;
+            app.renderer.render(app.scene, app.camera);
+            return { joystickVisible: visible, movedForward: z1 < z0 - 0.8 };
+        })()""")
+        print("MOBILE JOYSTICK TEST:", mob_info)
+        assert mob_info["joystickVisible"] is True and mob_info["movedForward"] is True
+        shot_mob = os.path.join(OUT_DIR, "04_fp_mobile_joystick.png")
+        cdp.screenshot(shot_mob)
+        print("Saved:", shot_mob)
 
         print("CONSOLE ERRORS:", cdp.console_errors)
-        assert len(cdp.console_errors) == 0, f"Console errors occurred: {cdp.console_errors}"
+        assert len(cdp.console_errors) == 0, f"Console errors: {cdp.console_errors}"
         cdp.close()
         print("ALL BROWSER CHECKS PASSED!")
     finally:

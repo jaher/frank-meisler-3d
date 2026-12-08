@@ -1,0 +1,386 @@
+/**
+ * First-Person Gallery Walkthrough Controller
+ *
+ * - True eye-level first-person movement (WASD + Arrow keys, Shift sprint)
+ * - Pointer-lock mouse look (click Lock Look or double-click canvas; Esc releases)
+ * - Smooth drag-to-look when pointer is unlocked (desktop & mobile)
+ * - Circle-vs-AABB sliding collision against all room walls and every plinth
+ * - Smooth walk-up glide to any clicked sculpture (with arrival callback)
+ * - Mobile virtual joystick support
+ */
+
+import * as THREE from 'three';
+
+export const PLAYER_EYE_HEIGHT = 1.64;
+export const PLAYER_RADIUS = 0.34;
+const WALK_SPEED = 2.75;
+const SPRINT_MULT = 1.65;
+const MIN_PITCH = -1.12;
+const MAX_PITCH = 1.05;
+
+/**
+ * Push a 2D circle (x, z, r) cleanly out of an AABB [minX, maxX] x [minZ, maxZ].
+ * Returns true if a collision occurred.
+ */
+function resolveCircleAABB(pos, r, box) {
+  const closestX = Math.max(box.minX, Math.min(pos.x, box.maxX));
+  const closestZ = Math.max(box.minZ, Math.min(pos.z, box.maxZ));
+  const dx = pos.x - closestX;
+  const dz = pos.z - closestZ;
+  const distSq = dx * dx + dz * dz;
+
+  if (distSq >= r * r) return false;
+
+  if (distSq > 1e-8) {
+    const dist = Math.sqrt(distSq);
+    const push = r - dist;
+    pos.x += (dx / dist) * push;
+    pos.z += (dz / dist) * push;
+  } else {
+    // Center is inside box: push out along shallowest axis
+    const leftPen = pos.x - box.minX + r;
+    const rightPen = box.maxX - pos.x + r;
+    const backPen = pos.z - box.minZ + r;
+    const frontPen = box.maxZ - pos.z + r;
+    const minPen = Math.min(leftPen, rightPen, backPen, frontPen);
+    if (minPen === leftPen) pos.x = box.minX - r;
+    else if (minPen === rightPen) pos.x = box.maxX + r;
+    else if (minPen === backPen) pos.z = box.minZ - r;
+    else pos.z = box.maxZ + r;
+  }
+  return true;
+}
+
+/**
+ * Resolve player position against room interior walls and all exhibit plinth colliders.
+ */
+export function resolvePlayerCollisions(pos, bounds, colliders, radius = PLAYER_RADIUS) {
+  let hit = false;
+  for (let pass = 0; pass < 3; pass++) {
+    // Clamp inside walls
+    const minX = bounds.minX + radius * 0.35;
+    const maxX = bounds.maxX - radius * 0.35;
+    const minZ = bounds.minZ + radius * 0.35;
+    const maxZ = bounds.maxZ - radius * 0.35;
+
+    if (pos.x < minX) { pos.x = minX; hit = true; }
+    if (pos.x > maxX) { pos.x = maxX; hit = true; }
+    if (pos.z < minZ) { pos.z = minZ; hit = true; }
+    if (pos.z > maxZ) { pos.z = maxZ; hit = true; }
+
+    for (let i = 0; i < colliders.length; i++) {
+      if (resolveCircleAABB(pos, radius, colliders[i])) {
+        hit = true;
+      }
+    }
+  }
+  return hit;
+}
+
+/** Compute shortest angular delta between two angles in radians. */
+function shortestAngleDelta(from, to) {
+  let d = (to - from) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
+/** Compute yaw & pitch looking from eyePos toward targetPos (camera faces -Z when yaw=0). */
+export function computeLookAngles(eyePos, targetPos) {
+  const dx = targetPos.x - eyePos.x;
+  const dy = targetPos.y - eyePos.y;
+  const dz = targetPos.z - eyePos.z;
+  const horiz = Math.hypot(dx, dz) || 1e-5;
+  const yaw = Math.atan2(-dx, -dz);
+  const pitch = Math.max(MIN_PITCH, Math.min(MAX_PITCH, Math.atan2(dy, horiz)));
+  return { yaw, pitch };
+}
+
+export class FirstPersonWalkthrough {
+  constructor(camera, canvas, callbacks = {}) {
+    this.camera = camera;
+    this.canvas = canvas;
+    this.onPointerLockChange = callbacks.onPointerLockChange || (() => {});
+    this.onManualMove = callbacks.onManualMove || (() => {});
+
+    this.camera.rotation.order = 'YXZ';
+
+    this.pos = new THREE.Vector3(0, PLAYER_EYE_HEIGHT, 4);
+    this.yaw = 0;
+    this.pitch = -0.05;
+    this.velocity = new THREE.Vector3();
+
+    this.bounds = { minX: -5, maxX: 5, minY: 0.3, maxY: 3.8, minZ: -5, maxZ: 5 };
+    this.colliders = [];
+
+    this.keys = new Set();
+    this.joyVec = { x: 0, y: 0 }; // mobile virtual joystick (-1..1, -1..1)
+    this.isPointerLocked = false;
+    this.isDraggingLook = false;
+    this.dragPointerId = null;
+    this.lastPointer = { x: 0, y: 0 };
+    this.dragDistance = 0;
+    this.enabled = true;
+
+    this.glide = null; // smooth walk-up / reset animation
+    this.savedView = null; // saved pose before walking up to a piece
+
+    this._bindEvents();
+  }
+
+  setRoom(room) {
+    this.bounds = room.bounds;
+    this.colliders = room.colliders || [];
+    this.glide = null;
+    this.savedView = null;
+    const spawn = room.entranceSpawn || {
+      pos: new THREE.Vector3(0, PLAYER_EYE_HEIGHT, room.depth * 0.5 - 1.15),
+      target: new THREE.Vector3(0, 1.38, -room.depth * 0.25),
+    };
+    this.teleportTo(spawn.pos, spawn.target);
+  }
+
+  teleportTo(pos, lookTarget) {
+    this.glide = null;
+    this.pos.copy(pos);
+    resolvePlayerCollisions(this.pos, this.bounds, this.colliders);
+    const { yaw, pitch } = computeLookAngles(this.pos, lookTarget);
+    this.yaw = yaw;
+    this.pitch = pitch;
+    this.syncCamera();
+  }
+
+  /**
+   * Smoothly walk the camera to a target position & look target (e.g. framing a clicked sculpture).
+   * Calls onArrive once the glide finishes.
+   */
+  walkTo(endPos, lookTarget, duration = 0.85, onArrive = null) {
+    const safeEnd = endPos.clone();
+    safeEnd.y = Math.max(0.82, Math.min(this.bounds.maxY - 0.2, safeEnd.y));
+    resolvePlayerCollisions(safeEnd, this.bounds, this.colliders, PLAYER_RADIUS * 0.88);
+    const { yaw: endYaw, pitch: endPitch } = computeLookAngles(safeEnd, lookTarget);
+
+    this.glide = {
+      startPos: this.pos.clone(),
+      endPos: safeEnd,
+      startYaw: this.yaw,
+      deltaYaw: shortestAngleDelta(this.yaw, endYaw),
+      startPitch: this.pitch,
+      endPitch,
+      t: 0,
+      duration: Math.max(0.25, duration),
+      onArrive,
+    };
+  }
+
+  saveCurrentView() {
+    this.savedView = {
+      pos: this.pos.clone(),
+      yaw: this.yaw,
+      pitch: this.pitch,
+    };
+  }
+
+  restoreSavedView(duration = 0.65) {
+    if (!this.savedView) return;
+    const sv = this.savedView;
+    this.savedView = null;
+    this.glide = {
+      startPos: this.pos.clone(),
+      endPos: sv.pos.clone(),
+      startYaw: this.yaw,
+      deltaYaw: shortestAngleDelta(this.yaw, sv.yaw),
+      startPitch: this.pitch,
+      endPitch: sv.pitch,
+      t: 0,
+      duration,
+      onArrive: null,
+    };
+  }
+
+  requestPointerLock() {
+    if (this.canvas.requestPointerLock) {
+      try {
+        const res = this.canvas.requestPointerLock();
+        if (res && typeof res.catch === 'function') res.catch(() => {});
+      } catch (_) {}
+    }
+  }
+
+  exitPointerLock() {
+    if (document.pointerLockElement && document.exitPointerLock) {
+      document.exitPointerLock();
+    }
+  }
+
+  setJoystick(nx, ny) {
+    this.joyVec.x = Math.max(-1, Math.min(1, nx));
+    this.joyVec.y = Math.max(-1, Math.min(1, ny));
+    if (Math.hypot(this.joyVec.x, this.joyVec.y) > 0.05) {
+      this.glide = null;
+    }
+  }
+
+  /** Step player directly (also used by automated verification tests). */
+  moveByInput(forwardAmt, rightAmt, dt, sprint = false) {
+    const speed = WALK_SPEED * (sprint ? SPRINT_MULT : 1.0);
+    const sinY = Math.sin(this.yaw);
+    const cosY = Math.cos(this.yaw);
+
+    // Forward vector on XZ plane is (-sin(yaw), -cos(yaw)); Right is (cos(yaw), -sin(yaw))
+    let mx = -sinY * forwardAmt + cosY * rightAmt;
+    let mz = -cosY * forwardAmt - sinY * rightAmt;
+    const mag = Math.hypot(mx, mz);
+    if (mag > 1.0) {
+      mx /= mag;
+      mz /= mag;
+    }
+
+    this.pos.x += mx * speed * dt;
+    this.pos.z += mz * speed * dt;
+    // Gently return to standing eye height while walking freely
+    this.pos.y += (PLAYER_EYE_HEIGHT - this.pos.y) * Math.min(1, dt * 6.0);
+
+    const collided = resolvePlayerCollisions(this.pos, this.bounds, this.colliders);
+    this.syncCamera();
+    return collided;
+  }
+
+  syncCamera() {
+    this.camera.position.copy(this.pos);
+    this.camera.rotation.y = this.yaw;
+    this.camera.rotation.x = this.pitch;
+    this.camera.rotation.z = 0;
+  }
+
+  update(dt) {
+    if (this.glide) {
+      this.glide.t += dt / this.glide.duration;
+      const raw = Math.min(1, this.glide.t);
+      const ease = raw < 0.5 ? 4 * raw * raw * raw : 1 - Math.pow(-2 * raw + 2, 3) / 2;
+      this.pos.lerpVectors(this.glide.startPos, this.glide.endPos, ease);
+      this.yaw = this.glide.startYaw + this.glide.deltaYaw * ease;
+      this.pitch = this.glide.startPitch + (this.glide.endPitch - this.glide.startPitch) * ease;
+      this.syncCamera();
+      if (raw >= 1) {
+        const cb = this.glide.onArrive;
+        this.glide = null;
+        if (cb) cb();
+      }
+      return;
+    }
+
+    if (!this.enabled) return;
+
+    let fwd = 0;
+    let right = 0;
+    if (this.keys.has('w') || this.keys.has('arrowup')) fwd += 1;
+    if (this.keys.has('s') || this.keys.has('arrowdown')) fwd -= 1;
+    if (this.keys.has('d') || this.keys.has('arrowright')) right += 1;
+    if (this.keys.has('a') || this.keys.has('arrowleft')) right -= 1;
+
+    // Add mobile virtual joystick vector (joyVec.y < 0 = push up = walk forward)
+    fwd -= this.joyVec.y;
+    right += this.joyVec.x;
+
+    // Optional keyboard smooth turn (Q / E)
+    if (this.keys.has('q')) this.yaw += 1.55 * dt;
+    if (this.keys.has('e')) this.yaw -= 1.55 * dt;
+
+    if (Math.abs(fwd) > 0.01 || Math.abs(right) > 0.01) {
+      const sprint = this.keys.has('shift');
+      this.moveByInput(fwd, right, dt, sprint);
+      this.onManualMove();
+    } else {
+      this.syncCamera();
+    }
+  }
+
+  _bindEvents() {
+    document.addEventListener('pointerlockchange', () => {
+      this.isPointerLocked = document.pointerLockElement === this.canvas;
+      this.onPointerLockChange(this.isPointerLocked);
+    });
+
+    // Pointer-lock mouse look
+    document.addEventListener('mousemove', (e) => {
+      if (!this.isPointerLocked || !this.enabled) return;
+      const sens = 0.0022;
+      this.yaw -= e.movementX * sens;
+      this.pitch = Math.max(MIN_PITCH, Math.min(MAX_PITCH, this.pitch - e.movementY * sens));
+      this.glide = null;
+      this.syncCamera();
+    });
+
+    // Drag-to-look (both desktop mouse drag when unlocked and mobile single-finger drag)
+    this.canvas.addEventListener('pointerdown', (e) => {
+      if (this.isPointerLocked || !this.enabled) return;
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      this.isDraggingLook = true;
+      this.dragPointerId = e.pointerId;
+      this.lastPointer = { x: e.clientX, y: e.clientY };
+      this.dragDistance = 0;
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!this.isDraggingLook || e.pointerId !== this.dragPointerId || this.isPointerLocked) return;
+      const dx = e.clientX - this.lastPointer.x;
+      const dy = e.clientY - this.lastPointer.y;
+      this.lastPointer = { x: e.clientX, y: e.clientY };
+      this.dragDistance += Math.hypot(dx, dy);
+
+      if (this.dragDistance > 4) {
+        this.glide = null;
+        const sens = e.pointerType === 'touch' ? 0.0046 : 0.0032;
+        this.yaw -= dx * sens;
+        this.pitch = Math.max(MIN_PITCH, Math.min(MAX_PITCH, this.pitch - dy * sens));
+        this.syncCamera();
+      }
+    });
+
+    const endDrag = (e) => {
+      if (e.pointerId === this.dragPointerId) {
+        this.isDraggingLook = false;
+        this.dragPointerId = null;
+      }
+    };
+    window.addEventListener('pointerup', endDrag);
+    window.addEventListener('pointercancel', endDrag);
+
+    // Double-click canvas to toggle pointer lock for immersive desktop mouse-look
+    this.canvas.addEventListener('dblclick', () => {
+      if (!this.enabled) return;
+      if (this.isPointerLocked) this.exitPointerLock();
+      else this.requestPointerLock();
+    });
+
+    // Mouse wheel gently steps forward/backward along view direction
+    this.canvas.addEventListener('wheel', (e) => {
+      if (!this.enabled) return;
+      e.preventDefault();
+      this.glide = null;
+      const step = -Math.sign(e.deltaY) * 0.42;
+      this.moveByInput(step, 0, 1.0 / 3.0, false);
+    }, { passive: false });
+
+    window.addEventListener('keydown', (e) => {
+      const k = e.key.toLowerCase();
+      if (['w', 'a', 's', 'd', 'q', 'e', 'shift', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
+        this.keys.add(k);
+        if (this.enabled && ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
+          this.glide = null;
+        }
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      this.keys.delete(e.key.toLowerCase());
+    });
+
+    window.addEventListener('blur', () => {
+      this.keys.clear();
+      this.joyVec = { x: 0, y: 0 };
+      this.isDraggingLook = false;
+    });
+  }
+}

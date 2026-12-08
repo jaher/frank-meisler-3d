@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,300;0,400;0,700;1,300&family=Oranienbaum&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261208-02" />
+  <link rel="stylesheet" href="styles.css?v=20261208-03" />
   <script type="importmap">
     {
       "imports": {
@@ -58,11 +58,20 @@
       <nav class="wing-nav" id="wing-nav" aria-label="Gallery wings and rooms"></nav>
 
       <div class="header-actions">
+        <div class="room-jump-wrap">
+          <button id="btn-room-jump" class="hdr-btn" type="button" aria-haspopup="true" aria-expanded="false" title="Quick-travel to any gallery room (J)">
+            <span>ROOMS ▾</span>
+          </button>
+          <div id="room-jump-menu" class="room-jump-menu hidden" role="menu" aria-label="Jump to gallery room"></div>
+        </div>
         <button id="btn-catalog" class="hdr-btn" type="button" title="Search &amp; browse all 599 pieces (/)">
           <span class="hdr-btn-icon" aria-hidden="true">⌕</span>
           <span>CATALOG</span>
         </button>
-        <button id="btn-reset-view" class="hdr-btn" type="button" title="Reset room overview (R)">OVERVIEW</button>
+        <button id="btn-pointer-lock" class="hdr-btn" type="button" title="Lock mouse for first-person look (Esc to release)">
+          <span>MOUSE LOOK</span>
+        </button>
+        <button id="btn-reset-view" class="hdr-btn" type="button" title="Return to gallery entrance (R)">ENTRANCE</button>
         <button id="btn-scale-guide" class="hdr-btn active" type="button" aria-pressed="true" title="Toggle human scale figure &amp; doorway markers">SCALE</button>
       </div>
     </header>
@@ -71,6 +80,24 @@
     <div class="room-subbar" id="room-subbar">
       <div class="room-pills" id="room-pills" role="tablist" aria-label="Gallery rooms"></div>
       <div class="room-counter" id="room-counter"></div>
+    </div>
+
+    <!-- First-person Pointer-Lock Reticle & Hint (shown only while mouse is locked) -->
+    <div id="fp-reticle" class="fp-reticle hidden" aria-hidden="true">
+      <span class="reticle-dot"></span>
+      <span id="reticle-label" class="reticle-label hidden"></span>
+    </div>
+
+    <!-- Mobile Virtual Joystick (touch devices & compact viewports) -->
+    <div id="mobile-joystick" class="mobile-joystick" aria-label="Virtual movement joystick">
+      <div id="joystick-base" class="joystick-base">
+        <span class="joy-arrow joy-n" aria-hidden="true">▲</span>
+        <span class="joy-arrow joy-s" aria-hidden="true">▼</span>
+        <span class="joy-arrow joy-w" aria-hidden="true">◀</span>
+        <span class="joy-arrow joy-e" aria-hidden="true">▶</span>
+        <div id="joystick-knob" class="joystick-knob"></div>
+      </div>
+      <span class="joystick-caption">WALK · DRAG SCENE TO LOOK</span>
     </div>
 
     <!-- Hover Tooltip (floating near cursor) -->
@@ -89,13 +116,11 @@
         <span id="footer-scale" class="plaque-scale">TRUE SCALE 1:1 · DOOR 2.20 M · VISITOR 1.72 M</span>
       </div>
       <div class="controls-hint">
-        <span>DRAG TO ORBIT</span>
+        <span>WASD / ARROWS WALK</span>
         <span class="hint-dot">·</span>
-        <span>SCROLL TO ZOOM</span>
+        <span>DRAG OR MOUSE LOOK (ESC FREE)</span>
         <span class="hint-dot">·</span>
-        <span>WASD TO WALK</span>
-        <span class="hint-dot">·</span>
-        <span>CLICK SCULPTURE FOR DETAILS</span>
+        <span>CLICK SCULPTURE TO WALK UP</span>
       </div>
     </footer>
   </div>
@@ -173,6 +198,6 @@
     <div id="catalog-list" class="drawer-list"></div>
   </aside>
 
-  <script type="module" src="js/main.js?v=20261208-02"></script>
+  <script type="module" src="js/main.js?v=20261208-03"></script>
 </body>
 </html>

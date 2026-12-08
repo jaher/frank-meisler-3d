@@ -17,8 +17,8 @@ import {
   createSpotlightPoolMaterial,
   createLightConeMaterial,
   createGoldDustSystem,
-} from './shaders.js?v=20261208-02';
-import { formatPrice, formatDims } from './catalog.js?v=20261208-02';
+} from './shaders.js?v=20261208-03';
+import { formatPrice, formatDims } from './catalog.js?v=20261208-03';
 
 const CEILING_H = 4.20;
 const DOOR_W = 1.60;
@@ -439,9 +439,13 @@ function computeRoomLayout(products) {
     depth: roomD,
     plinthPlacements,
     wallPlacements,
+    entranceSpawn: {
+      pos: new THREE.Vector3(0, 1.64, roomD * 0.5 - 1.05),
+      target: new THREE.Vector3(0, 1.32, -roomD * 0.25),
+    },
     overviewCam: {
-      pos: new THREE.Vector3(0, 1.92, Math.min(roomD * 0.45, startZ + rows * spacingZ + 1.95)),
-      target: new THREE.Vector3(0, 1.18, startZ + (rows - 1) * spacingZ * 0.42),
+      pos: new THREE.Vector3(0, 1.64, roomD * 0.5 - 1.05),
+      target: new THREE.Vector3(0, 1.32, -roomD * 0.25),
     },
   };
 }
@@ -452,13 +456,14 @@ function computeRoomLayout(products) {
 export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelFn }) {
   const mats = getArchMaterials();
   const layout = computeRoomLayout(products);
-  const { width, depth, plinthPlacements, wallPlacements, overviewCam } = layout;
+  const { width, depth, plinthPlacements, wallPlacements, entranceSpawn, overviewCam } = layout;
 
   const root = new THREE.Group();
   root.name = `room-${roomMeta.id}`;
 
   const floorMat = createGalleryFloorMaterial(width, depth);
   const interactables = [];
+  const colliders = []; // solid AABBs { minX, maxX, minZ, maxZ, label } for first-person collision
   const spotlightPoolCoords = [];
   const ownedTextures = [];
   const ownedMaterials = [floorMat];
@@ -582,9 +587,18 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
 
   // 1.72 m Human visitor standing near the right-front gallery aisle admiring the masterpieces
   const visitor = buildHumanScaleSilhouette(mats);
-  visitor.position.set(width * 0.5 - 1.35, 0, -depth * 0.5 + 2.55);
+  const visX = width * 0.5 - 1.35;
+  const visZ = -depth * 0.5 + 2.55;
+  visitor.position.set(visX, 0, visZ);
   visitor.rotation.y = -Math.PI * 0.62;
   scaleGroup.add(visitor);
+  colliders.push({
+    minX: visX - 0.30,
+    maxX: visX + 0.30,
+    minZ: visZ - 0.30,
+    maxZ: visZ + 0.30,
+    label: 'visitor',
+  });
 
   root.add(scaleGroup);
 
@@ -705,16 +719,25 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
 
     root.add(plinthGroup);
 
-    // Compute ideal close-up camera pose when user clicks this piece
-    const viewDist = Math.max(0.46, Math.min(1.55, Math.max(hM, footW) * 2.45 + 0.24));
+    // Solid AABB collider matching the plinth footprint so the visitor cannot walk through exhibits
+    const halfP = plinthW * 0.5 + 0.03;
+    colliders.push({
+      minX: x - halfP,
+      maxX: x + halfP,
+      minZ: z - halfP,
+      maxZ: z + halfP,
+      label: product.name,
+      productId: product.id,
+    });
+
+    // Ideal first-person walk-up viewing pose (clean stand-off outside plinth collider)
+    const viewDist = Math.max(plinthW * 0.5 + 0.56, Math.min(1.58, Math.max(hM, footW) * 2.35 + 0.38));
     const fwd = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
     const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
     const focusTarget = new THREE.Vector3(x, plinthH + hM * 0.48, z);
-    const focusPos = focusTarget
-      .clone()
+    const focusPos = new THREE.Vector3(x, Math.min(1.64, Math.max(1.26, plinthH + hM * 0.62 + 0.18)), z)
       .addScaledVector(fwd, viewDist)
-      .addScaledVector(right, viewDist * 0.22)
-      .add(new THREE.Vector3(0, Math.max(0.14, hM * 0.34), 0));
+      .addScaledVector(right, viewDist * 0.14);
 
     const entry = {
       hitMesh,
@@ -854,6 +877,8 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
     width,
     depth,
     bounds,
+    colliders,
+    entranceSpawn,
     overviewCam,
     interactables,
     doorPortalMesh,

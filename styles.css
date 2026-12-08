@@ -207,6 +207,8 @@ a {
 }
 
 .gallery-header {
+  position: relative;
+  z-index: 35;
   pointer-events: auto;
   display: flex;
   align-items: center;
@@ -334,6 +336,8 @@ a {
 
 /* Room Sub-Bar */
 .room-subbar {
+  position: relative;
+  z-index: 10;
   pointer-events: auto;
   display: flex;
   align-items: center;
@@ -851,6 +855,178 @@ a {
 }
 
 /* ============================================================================
+   Room-Jump Quick-Travel Menu, Pointer-Lock Reticle & Mobile Virtual Joystick
+   ============================================================================ */
+.room-jump-wrap {
+  position: relative;
+}
+
+.room-jump-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 80;
+  width: 280px;
+  max-height: 70dvh;
+  overflow-y: auto;
+  padding: 10px 0;
+  background: rgba(14, 14, 16, 0.96);
+  border: 1px solid var(--gold);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.78);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.jump-wing-label {
+  padding: 10px 16px 5px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  color: var(--gold);
+  text-transform: uppercase;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.jump-wing-label:first-child {
+  border-top: none;
+  padding-top: 4px;
+}
+
+.jump-room-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 16px;
+  background: transparent;
+  border: none;
+  color: var(--grey-light);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.jump-room-item:hover {
+  background: rgba(197, 166, 100, 0.15);
+  color: var(--white);
+}
+
+.jump-room-item.active {
+  background: rgba(174, 138, 60, 0.26);
+  color: var(--gold-bright);
+}
+
+.jump-room-count {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+/* First-person pointer-lock golden reticle */
+.fp-reticle {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 35;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.reticle-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1.5px solid var(--gold);
+  box-shadow: 0 0 10px rgba(197, 166, 100, 0.85);
+}
+
+.reticle-label {
+  padding: 5px 12px;
+  background: rgba(12, 12, 14, 0.88);
+  border: 1px solid var(--gold);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gold-bright);
+  white-space: nowrap;
+}
+
+/* Mobile Virtual Joystick (auto-visible on touch / compact screens) */
+.mobile-joystick {
+  position: fixed;
+  left: calc(20px + var(--safe-left));
+  bottom: calc(58px + var(--safe-bottom));
+  z-index: 38;
+  pointer-events: auto;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+@media (pointer: coarse), (max-width: 900px) {
+  .mobile-joystick {
+    display: flex;
+  }
+}
+
+.joystick-base {
+  position: relative;
+  width: 104px;
+  height: 104px;
+  border-radius: 50%;
+  background: rgba(14, 14, 16, 0.64);
+  border: 1.5px solid rgba(197, 166, 100, 0.55);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.52), inset 0 0 16px rgba(197, 166, 100, 0.12);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.joy-arrow {
+  position: absolute;
+  font-size: 8px;
+  color: rgba(197, 166, 100, 0.55);
+  pointer-events: none;
+}
+
+.joy-n { top: 6px; left: 50%; transform: translateX(-50%); }
+.joy-s { bottom: 6px; left: 50%; transform: translateX(-50%); }
+.joy-w { left: 7px; top: 50%; transform: translateY(-50%); }
+.joy-e { right: 7px; top: 50%; transform: translateY(-50%); }
+
+.joystick-knob {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle at 35% 35%, var(--gold-bright), var(--gold-deep));
+  border: 1px solid #fff3d2;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+.joystick-caption {
+  font-size: 8.5px;
+  letter-spacing: 0.16em;
+  color: var(--gold);
+  text-transform: uppercase;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+}
+
+/* ============================================================================
    Responsive Mobile Adjustments
    ============================================================================ */
 @media (max-width: 860px) {
@@ -868,8 +1044,19 @@ a {
   }
 
   .controls-hint,
-  .plaque-scale {
+  .plaque-scale,
+  #btn-pointer-lock {
     display: none;
+  }
+
+  .header-actions {
+    gap: 6px;
+  }
+
+  .hdr-btn {
+    padding: 6px 9px;
+    font-size: 9.5px;
+    letter-spacing: 0.14em;
   }
 
   .room-subbar {

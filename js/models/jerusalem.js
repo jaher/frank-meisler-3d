@@ -20,7 +20,7 @@ import {
   addSignaturePlaque,
   fitGroupToDimensions,
   buildStarOfDavid,
-} from './common.js?v=20261208-02';
+} from './common.js?v=20261208-03';
 
 /**
  * Build the iconic architectural Jerusalem Sphere globe (revolving upper sculpture).
