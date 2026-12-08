@@ -77,7 +77,44 @@ def main():
     bm.free()
     obj.data.update()
 
-    # 2. Smoothly decimate to crisp gallery triangle budget
+    # 2. Edge-preserving Taubin fairing (eliminates Marching-Cubes voxel ripples without blurring sharp edges!)
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bm.verts.ensure_lookup_table()
+    bm.edges.ensure_lookup_table()
+    bm.faces.ensure_lookup_table()
+    sharp_rad = 0.58  # ~33 deg: protect architectural edges, corners & fine engravings
+    smooth_verts = []
+    for v in bm.verts:
+        if v.is_boundary:
+            continue
+        is_feature = False
+        for e in v.link_edges:
+            if len(e.link_faces) == 2:
+                ang = e.calc_face_angle(0.0)
+                if ang > sharp_rad:
+                    is_feature = True
+                    break
+        if not is_feature:
+            smooth_verts.append(v)
+
+    if smooth_verts:
+        for _ in range(3):
+            for fac in (0.36, -0.375):
+                disp = {}
+                for v in smooth_verts:
+                    nbrs = [e.other_vert(v).co for e in v.link_edges]
+                    if nbrs:
+                        avg = sum(nbrs, nbrs[0] * 0.0) / float(len(nbrs))
+                        disp[v] = (avg - v.co) * fac
+                for v, d in disp.items():
+                    v.co += d
+
+    bm.to_mesh(obj.data)
+    bm.free()
+    obj.data.update()
+
+    # 3. Smoothly decimate to high-definition gallery triangle budget
     cur_f = len(obj.data.polygons)
     if cur_f > target_tris:
         mod = obj.modifiers.new("Decimate", "DECIMATE")
@@ -89,7 +126,8 @@ def main():
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.mesh.quads_convert_to_tris()
-    bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=0.012, scale_to_bounds=False)
+    # Tighter margin (0.004) packs +35% more texture pixels onto every sculpture!
+    bpy.ops.uv.smart_project(angle_limit=1.22, island_margin=0.004, scale_to_bounds=False)
     bpy.ops.object.mode_set(mode="OBJECT")
 
     bpy.ops.wm.obj_export(

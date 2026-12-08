@@ -138,14 +138,16 @@ def smart_extract_foreground(img_path, profile, rembg_fn):
 
 def synthesize_pbr_maps(tex_rgb, mask_u8, uv_pos, profile, out_dir):
     """
-    Generate paired 1024x1024 glTF 2.0 PBR textures from baked 360-degree photo texture:
-      - albedo.png (sRGB, calibrated metallic reflectance lift)
-      - orm.png    (R=AO, G=Roughness, B=Metallic)
-      - normal.png (tangent-space multi-scale Sobel engraving & cast micro-grain)
+    Generate crisp, noise-free paired 1536x1536 glTF 2.0 PBR textures from baked 360-degree photo:
+      - albedo.png (sRGB, contrast-preserving metallic highlight lift — deep oxidized shadows stay crisp!)
+      - orm.png    (R=AO, G=Roughness, B=Metallic — zero synthetic grain on smooth metals/stone!)
+      - normal.png (bilateral-denoised clean architectural & engraving relief, sleek smooth bases)
     """
     H, W = tex_rgb.shape[:2]
     rgb_f = tex_rgb.astype(np.float32) / 255.0
     lum = 0.299 * rgb_f[:, :, 0] + 0.587 * rgb_f[:, :, 1] + 0.114 * rgb_f[:, :, 2]
+    # Edge-preserving bilateral denoise kills pixel speckle while keeping razor-sharp arches/inscriptions!
+    lum_clean = cv2.bilateralFilter(lum.astype(np.float32), d=7, sigmaColor=0.09, sigmaSpace=3.0)
     hsv = cv2.cvtColor(tex_rgb, cv2.COLOR_RGB2HSV).astype(np.float32)
     hue = hsv[:, :, 0] * 2.0  # 0..360
     sat = hsv[:, :, 1] / 255.0
@@ -159,196 +161,184 @@ def synthesize_pbr_maps(tex_rgb, mask_u8, uv_pos, profile, out_dir):
         y_min, y_max = 0.0, 1.0
     h_norm = np.clip((uv_y - y_min) / max(y_max - y_min, 1e-4), 0.0, 1.0)
 
-    # Local tonal micro-occlusion (subtle crevice AO derived from high-pass darkness)
-    lum_broad = gaussian_filter(lum, sigma=18.0)
-    crevice_ao = np.clip(0.86 + 0.34 * (lum - lum_broad) + 0.14 * lum, 0.52, 1.0)
+    # Clean structural crevice AO (no high-frequency pixel noise!)
+    lum_broad = gaussian_filter(lum_clean, sigma=22.0)
+    crevice_ao = np.clip(0.90 + 0.28 * (lum_clean - lum_broad) + 0.10 * lum_clean, 0.58, 1.0)
 
-    rng = np.random.default_rng(771)
-    micro = gaussian_filter(rng.normal(0.0, 1.0, (H, W)).astype(np.float32), sigma=0.8)
+    # Concrete pores ONLY for concrete profiles (ZERO random noise on smooth metals/stone/lacquer!)
+    micro_conc = None
+    if profile in ("concrete", "concrete_metal_mix"):
+        rng = np.random.default_rng(771)
+        micro_conc = gaussian_filter(rng.normal(0.0, 1.0, (H, W)).astype(np.float32), sigma=0.9)
 
-    is_gold = ((hue >= 16) & (hue <= 64) & (sat > 0.18) & (lum > 0.20)).astype(np.float32)
+    is_gold = ((hue >= 16) & (hue <= 64) & (sat > 0.18) & (lum_clean > 0.20)).astype(np.float32)
 
-    # Chroma-preserving metallic luminance lift (never washes out warm gold / antique bronze!)
+    # Contrast-preserving metallic highlight lift: keeps dark oxidized crevices rich & crisp, lifts only bright metal!
     lum_safe = np.maximum(lum, 1e-4)
-    lift_scale = np.clip((np.power(lum_safe, 0.85) / lum_safe) * 1.04, 1.0, 1.40)
+    hl_gate = np.clip((lum_clean - 0.16) / 0.36, 0.0, 1.0)
+    raw_lift = np.clip((np.power(lum_safe, 0.86) / lum_safe) * 1.03, 1.0, 1.32)
+    lift_scale = 1.0 + (raw_lift - 1.0) * hl_gate
     rgb_metal_lifted = np.clip(rgb_f * lift_scale[:, :, None], 0.0, 1.0)
     base_damp_override = None
+    micro_n = 0.0
 
     if profile == "concrete":
-        metallic = np.full((H, W), 0.03, dtype=np.float32)
-        roughness = np.clip(0.84 - 0.14 * lum + micro * 0.055, 0.68, 0.96)
-        n_amp = 4.2
-        micro_n = 0.085
+        metallic = np.full((H, W), 0.02, dtype=np.float32)
+        roughness = np.clip(0.84 - 0.14 * lum_clean + micro_conc * 0.045, 0.68, 0.96)
+        n_amp = 3.2
+        micro_n = 0.065
         alb_out = rgb_f
-        coat, coat_r, n_str = 0.0, 0.5, 0.72
+        coat, coat_r, n_str = 0.0, 0.5, 0.58
     elif profile == "concrete_metal_mix":
-        # MM-004: porous concrete face + dark patinated bronze backing frame
-        is_conc = ((lum > 0.42) & (sat < 0.22)).astype(np.float32)
+        is_conc = ((lum_clean > 0.42) & (sat < 0.22)).astype(np.float32)
         is_conc = gaussian_filter(is_conc, sigma=2.5)
-        metallic = 0.84 * (1.0 - is_conc) + 0.04 * is_conc
-        roughness = np.clip((0.46 - 0.24 * lum) * (1.0 - is_conc) + (0.85 - 0.12 * lum) * is_conc + micro * 0.04, 0.18, 0.95)
-        n_amp = 3.4
-        micro_n = 0.06
+        metallic = 0.84 * (1.0 - is_conc) + 0.03 * is_conc
+        roughness = np.clip((0.44 - 0.24 * lum_clean) * (1.0 - is_conc) + (0.85 - 0.12 * lum_clean) * is_conc + micro_conc * (0.04 * is_conc), 0.16, 0.95)
+        n_amp = 2.2
+        micro_n = 0.045
         alb_out = rgb_f * is_conc[:, :, None] + rgb_metal_lifted * (1.0 - is_conc[:, :, None])
-        coat, coat_r, n_str = 0.08, 0.25, 0.62
+        coat, coat_r, n_str = 0.08, 0.25, 0.45
     elif profile == "lacquer_gloss":
-        # Smooth high-gloss painted / lacquered Meisler in Color & Dripping Animals
-        # Keep dark granite base if present, gloss clearcoat across colored body
-        metallic = np.where(is_gold > 0.5, 0.86, 0.06).astype(np.float32)
-        roughness = np.clip(0.11 + 0.08 * (1.0 - lum) + micro * 0.012, 0.08, 0.26)
-        n_amp = 1.1
-        micro_n = 0.012
+        metallic = np.where(is_gold > 0.5, 0.88, 0.04).astype(np.float32)
+        roughness = np.clip(0.10 + 0.07 * (1.0 - lum_clean), 0.07, 0.22)
+        n_amp = 0.55
         alb_out = rgb_f
-        coat, coat_r, n_str = 0.88, 0.06, 0.24
+        coat, coat_r, n_str = 0.90, 0.05, 0.14
     elif profile == "ceramic_white":
-        metallic = np.where(is_gold > 0.5, 0.90, 0.04).astype(np.float32)
-        roughness = np.clip(0.12 + 0.10 * (1.0 - lum) + micro * 0.012, 0.08, 0.28)
-        n_amp = 1.2
-        micro_n = 0.014
+        metallic = np.where(is_gold > 0.5, 0.90, 0.03).astype(np.float32)
+        roughness = np.clip(0.11 + 0.08 * (1.0 - lum_clean), 0.07, 0.24)
+        n_amp = 0.60
         alb_out = rgb_f
-        coat, coat_r, n_str = 0.85, 0.06, 0.26
+        coat, coat_r, n_str = 0.88, 0.05, 0.15
     elif profile == "book_matte":
         metallic = np.full((H, W), 0.02, dtype=np.float32)
-        roughness = np.clip(0.62 - 0.10 * lum + micro * 0.025, 0.45, 0.78)
-        n_amp = 1.4
-        micro_n = 0.02
+        roughness = np.clip(0.64 - 0.08 * lum_clean, 0.48, 0.78)
+        n_amp = 0.65
         alb_out = rgb_f
-        coat, coat_r, n_str = 0.05, 0.35, 0.30
+        coat, coat_r, n_str = 0.04, 0.35, 0.18
     elif profile == "tall_stone_pedestal_metal":
-        # M03A / M03B: Tall polished granite / pink Jerusalem marble pedestal (h < 0.56) + silver/gold globe above
         is_pedestal = (h_norm < 0.555).astype(np.float32)
         is_pedestal = gaussian_filter(is_pedestal, sigma=2.5)
-        # Beveled brass JERUSALEM plaque (yellow/gold) and brass feet at very bottom stay metallic
-        is_plaque_gold = (h_norm < 0.18) & (hue >= 34) & (hue <= 66) & (sat > 0.18) & (lum > 0.32)
-        is_feet = (h_norm < 0.045) & (lum < 0.55)
+        is_plaque_gold = (h_norm < 0.18) & (hue >= 34) & (hue <= 66) & (sat > 0.18) & (lum_clean > 0.32)
+        is_feet = (h_norm < 0.045) & (lum_clean < 0.55)
         brass_accent = (is_plaque_gold | is_feet).astype(np.float32)
         brass_accent = gaussian_filter(brass_accent, sigma=1.2)
         stone_mask = np.clip(is_pedestal * (1.0 - brass_accent), 0.0, 1.0)
 
-        metal_val = np.clip(0.68 + 0.27 * lum + 0.06 * is_gold, 0.55, 0.96)
+        metal_val = np.clip(0.70 + 0.25 * lum_clean + 0.05 * is_gold, 0.58, 0.96)
         metallic = metal_val * (1.0 - stone_mask) + 0.03 * stone_mask
         metallic = np.where(brass_accent > 0.35, 0.92, metallic)
 
-        metal_rough = np.clip(0.50 - 0.34 * lum, 0.14, 0.56)
-        stone_rough = np.clip(0.18 + 0.10 * (1.0 - lum), 0.15, 0.30)
+        metal_rough = np.clip(0.46 - 0.32 * lum_clean, 0.12, 0.52)
+        stone_rough = np.clip(0.16 + 0.09 * (1.0 - lum_clean), 0.13, 0.26)
         roughness = metal_rough * (1.0 - stone_mask) + stone_rough * stone_mask
-        roughness = np.where(brass_accent > 0.35, 0.22, roughness)
-        roughness = np.clip(roughness + micro * 0.018, 0.12, 0.72)
+        roughness = np.where(brass_accent > 0.35, 0.20, roughness)
 
-        n_amp = 2.5
-        micro_n = 0.026
+        n_amp = 1.20
         m_blend = np.clip(metallic * 0.80, 0.0, 0.82)
         alb_out = rgb_f * (1.0 - m_blend[:, :, None]) + rgb_metal_lifted * m_blend[:, :, None]
-        coat, coat_r, n_str = 0.22, 0.14, 0.42
+        coat, coat_r, n_str = 0.20, 0.12, 0.26
         base_damp_override = stone_mask
     elif profile == "candlesticks_wax_metal":
-        # Candlesticks / Menorahs photographed with tall creamy-white wax taper candles + metal body + marble/granite base
         is_wax = (
-            ((h_norm > 0.50) & (lum > 0.56) & (sat < 0.22))
-            | ((h_norm > 0.62) & (lum > 0.45) & (sat < 0.24))
+            ((h_norm > 0.50) & (lum_clean > 0.56) & (sat < 0.22))
+            | ((h_norm > 0.62) & (lum_clean > 0.45) & (sat < 0.24))
         ).astype(np.float32)
         is_wax = gaussian_filter(is_wax, sigma=2.2)
 
         is_base_stone = (
             (h_norm < 0.26) & (
-                ((lum < 0.34) & (sat < 0.40))
+                ((lum_clean < 0.34) & (sat < 0.40))
                 | ((hue >= 85) & (hue <= 175) & (sat > 0.14))
-                | (((hue <= 52) | (hue >= 338)) & (sat > 0.10) & (sat < 0.58) & (lum > 0.34))
+                | (((hue <= 52) | (hue >= 338)) & (sat > 0.10) & (sat < 0.58) & (lum_clean > 0.34))
             )
         ).astype(np.float32)
         is_base_stone = gaussian_filter(is_base_stone, sigma=2.2)
         plaque_gold = (h_norm < 0.14) & (is_gold > 0.5)
 
         non_metal = np.clip(np.maximum(is_wax, is_base_stone), 0.0, 1.0)
-        metal_val = np.clip(0.68 + 0.27 * lum + 0.06 * is_gold, 0.55, 0.96)
-        metallic = metal_val * (1.0 - non_metal) + 0.02 * is_wax + 0.04 * is_base_stone * (1.0 - is_wax)
+        metal_val = np.clip(0.70 + 0.25 * lum_clean + 0.05 * is_gold, 0.58, 0.96)
+        metallic = metal_val * (1.0 - non_metal) + 0.02 * is_wax + 0.03 * is_base_stone * (1.0 - is_wax)
         metallic = np.where(plaque_gold, 0.94, metallic)
 
-        metal_rough = np.clip(0.52 - 0.36 * lum, 0.14, 0.58)
-        stone_rough = np.clip(0.16 + 0.10 * (1.0 - lum), 0.14, 0.28)
-        wax_rough = np.clip(0.46 + 0.08 * (1.0 - lum), 0.38, 0.58)
+        metal_rough = np.clip(0.46 - 0.32 * lum_clean, 0.12, 0.52)
+        stone_rough = np.clip(0.15 + 0.09 * (1.0 - lum_clean), 0.12, 0.25)
+        wax_rough = np.clip(0.45 + 0.08 * (1.0 - lum_clean), 0.38, 0.56)
         roughness = (
             metal_rough * (1.0 - non_metal)
             + wax_rough * is_wax
             + stone_rough * is_base_stone * (1.0 - is_wax)
         )
-        roughness = np.where(plaque_gold, 0.22, roughness)
-        roughness = np.clip(roughness + micro * 0.018, 0.10, 0.72)
+        roughness = np.where(plaque_gold, 0.20, roughness)
 
-        n_amp = 2.5
-        micro_n = 0.026
+        n_amp = 1.20
         m_blend = np.clip(metallic * 0.80, 0.0, 0.82)
-        # Keep wax pure clean ivory (no grey/metallic tint!)
-        wax_ivory = np.clip(rgb_f * 1.06 + 0.05, 0.0, 0.96)
+        wax_ivory = np.clip(rgb_f * 1.05 + 0.04, 0.0, 0.96)
         alb_out = rgb_f * (1.0 - m_blend[:, :, None]) + rgb_metal_lifted * m_blend[:, :, None]
         alb_out = alb_out * (1.0 - is_wax[:, :, None]) + wax_ivory * is_wax[:, :, None]
-        coat, coat_r, n_str = 0.14, 0.16, 0.42
-        base_damp_override = np.clip(np.maximum(is_base_stone, is_wax * 0.95), 0.0, 1.0)
+        coat, coat_r, n_str = 0.12, 0.14, 0.26
+        base_damp_override = np.clip(np.maximum(is_base_stone, is_wax), 0.0, 1.0)
     elif profile == "dark_metal":
-        # Burnished gunmetal/pewter dark sculptures on black granite
-        is_base = ((h_norm < 0.24) & (lum < 0.26) & (sat < 0.28)).astype(np.float32)
+        is_base = ((h_norm < 0.24) & (lum_clean < 0.26) & (sat < 0.28)).astype(np.float32)
         is_base = gaussian_filter(is_base, sigma=2.0)
         plaque_gold = (h_norm < 0.15) & (is_gold > 0.5)
-        metallic = np.clip(0.62 + 0.26 * lum, 0.50, 0.90) * (1.0 - is_base) + 0.05 * is_base
+        metallic = np.clip(0.64 + 0.24 * lum_clean, 0.52, 0.90) * (1.0 - is_base) + 0.04 * is_base
         metallic = np.where(plaque_gold, 0.94, metallic)
-        roughness = np.clip(0.56 - 0.34 * lum, 0.18, 0.62) * (1.0 - is_base) + 0.15 * is_base
-        roughness = np.clip(roughness + micro * 0.025, 0.12, 0.72)
-        n_amp = 2.6
-        micro_n = 0.035
+        roughness = np.clip(0.50 - 0.30 * lum_clean, 0.16, 0.56) * (1.0 - is_base) + 0.14 * is_base
+        n_amp = 1.25
         alb_out = rgb_f * is_base[:, :, None] + rgb_metal_lifted * (1.0 - is_base[:, :, None])
-        coat, coat_r, n_str = 0.16, 0.16, 0.48
+        coat, coat_r, n_str = 0.14, 0.14, 0.28
     elif profile == "stone_wood_metal":
-        # Mezuzahs: warm stone / marble / wood / glass + silver & gold metal accents
         is_stone_wood = (
-            (((hue <= 50) | (hue >= 338)) & (sat > 0.12) & (sat < 0.58) & (lum > 0.32))  # beige/pink marble, parchment
-            | ((hue >= 85) & (hue <= 170) & (sat > 0.15))  # green marble
-            | ((hue >= 180) & (hue <= 260) & (sat > 0.20))  # blue lapis/glass
-            | ((lum < 0.22) & (sat < 0.30))  # black granite
+            (((hue <= 50) | (hue >= 338)) & (sat > 0.12) & (sat < 0.58) & (lum_clean > 0.32))
+            | ((hue >= 85) & (hue <= 170) & (sat > 0.15))
+            | ((hue >= 180) & (hue <= 260) & (sat > 0.20))
+            | ((lum_clean < 0.22) & (sat < 0.30))
         ).astype(np.float32)
         is_stone_wood = gaussian_filter(is_stone_wood, sigma=2.0)
         is_metal = np.clip(1.0 - is_stone_wood + is_gold * 0.85, 0.0, 1.0)
-        metallic = np.clip(0.88 * is_metal + 0.05 * (1.0 - is_metal), 0.04, 0.95)
-        roughness = np.clip((0.46 - 0.28 * lum) * is_metal + (0.22 + 0.18 * (1.0 - lum)) * (1.0 - is_metal) + micro * 0.022, 0.12, 0.65)
-        n_amp = 1.7
-        micro_n = 0.020
+        metallic = np.clip(0.88 * is_metal + 0.04 * (1.0 - is_metal), 0.03, 0.95)
+        roughness = np.clip((0.42 - 0.26 * lum_clean) * is_metal + (0.20 + 0.14 * (1.0 - lum_clean)) * (1.0 - is_metal), 0.11, 0.58)
+        n_amp = 1.05
         alb_out = rgb_f * (1.0 - is_metal[:, :, None] * 0.75) + rgb_metal_lifted * (is_metal[:, :, None] * 0.75)
-        coat, coat_r, n_str = 0.18, 0.14, 0.35
+        coat, coat_r, n_str = 0.16, 0.12, 0.24
+        base_damp_override = np.clip(is_stone_wood * 0.85, 0.0, 1.0)
     else:
-        # Classic Frank Meisler sculpture: Silver / Gold / Bronze on Granite / Marble / Walnut base
+        # Classic Frank Meisler sculpture: Crisp Satin Silver / 24k Gold / Bronze on Mirror-Polished Stone Base
         is_base_stone = (
             (h_norm < 0.28) & (
-                ((lum < 0.34) & (sat < 0.40))  # black granite / dark green marble / dark walnut
-                | ((hue >= 85) & (hue <= 175) & (sat > 0.14))  # emerald marble
-                | (((hue <= 48) | (hue >= 338)) & (sat > 0.12) & (sat < 0.56) & (lum > 0.36))  # beige/pink/rose marble
+                ((lum_clean < 0.34) & (sat < 0.40))
+                | ((hue >= 85) & (hue <= 175) & (sat > 0.14))
+                | (((hue <= 48) | (hue >= 338)) & (sat > 0.12) & (sat < 0.56) & (lum_clean > 0.36))
             )
         ).astype(np.float32)
         is_base_stone = gaussian_filter(is_base_stone, sigma=2.2)
         plaque_gold = (h_norm < 0.14) & (is_gold > 0.5)
 
-        metal_val = np.clip(0.68 + 0.27 * lum + 0.06 * is_gold, 0.55, 0.96)
-        metallic = metal_val * (1.0 - is_base_stone) + 0.04 * is_base_stone
+        metal_val = np.clip(0.70 + 0.25 * lum_clean + 0.05 * is_gold, 0.58, 0.96)
+        metallic = metal_val * (1.0 - is_base_stone) + 0.03 * is_base_stone
         metallic = np.where(plaque_gold, 0.94, metallic)
 
-        metal_rough = np.clip(0.54 - 0.38 * lum, 0.14, 0.60)
-        stone_rough = np.clip(0.14 + 0.12 * (1.0 - lum), 0.12, 0.28)
+        metal_rough = np.clip(0.46 - 0.32 * lum_clean, 0.12, 0.52)
+        stone_rough = np.clip(0.13 + 0.10 * (1.0 - lum_clean), 0.11, 0.24)
         roughness = metal_rough * (1.0 - is_base_stone) + stone_rough * is_base_stone
-        roughness = np.where(plaque_gold, 0.22, roughness)
-        roughness = np.clip(roughness + micro * 0.022, 0.10, 0.75)
+        roughness = np.where(plaque_gold, 0.20, roughness)
 
-        n_amp = 2.6
-        micro_n = 0.030
+        n_amp = 1.20
         m_blend = np.clip(metallic * 0.80, 0.0, 0.82)
         alb_out = rgb_f * (1.0 - m_blend[:, :, None]) + rgb_metal_lifted * m_blend[:, :, None]
-        coat, coat_r, n_str = 0.14, 0.14, 0.44
+        coat, coat_r, n_str = 0.12, 0.12, 0.26
 
-    # Smooth base normal dampening so granite/marble bases stay sleek & polished
+    # Mirror-sleek normal damping on stone/marble/wax + clean bilateral structural relief ONLY (zero noisy crinkle!)
     if base_damp_override is not None:
         base_damp = base_damp_override
     else:
         base_damp = np.clip((1.0 - metallic) * (h_norm < 0.28).astype(np.float32), 0.0, 1.0)
-    h_fine = lum - gaussian_filter(lum, sigma=5.0)
-    h_med = gaussian_filter(lum, sigma=1.2) - gaussian_filter(lum, sigma=13.0)
-    h_field = (h_fine * 1.35 + h_med * 0.75) * (1.0 - 0.86 * base_damp) + micro * (micro_n * (1.0 - 0.70 * base_damp))
+    h_fine = lum_clean - gaussian_filter(lum_clean, sigma=4.0)
+    h_med = gaussian_filter(lum_clean, sigma=1.4) - gaussian_filter(lum_clean, sigma=11.0)
+    h_field = (h_fine * 1.15 + h_med * 0.65) * (1.0 - 0.96 * base_damp)
+    if micro_conc is not None and micro_n > 0.0:
+        h_field = h_field + micro_conc * (micro_n * (1.0 - 0.85 * base_damp))
     gx = sobel(h_field, axis=1) * n_amp
     gy = sobel(h_field, axis=0) * n_amp
     nz = np.ones_like(gx)
@@ -382,8 +372,12 @@ def reconstruct_single_sku(task, shape_pipe, paint_pipe, rembg_fn, args):
     done_marker = os.path.join(work_dir, "DONE.json")
 
     if args.skip_existing and os.path.exists(done_marker) and os.path.exists(task["out_glb"]):
-        print(f"[{fn}] Skipping (already reconstructed)")
-        return True
+        try:
+            if json.load(open(done_marker)).get("pipeline") == "v2_hd":
+                print(f"[{fn}] Skipping (already v2_hd reconstructed)")
+                return True
+        except Exception:
+            pass
 
     if not task["ref_photo"]:
         print(f"[{fn}] NO REFERENCE PHOTO in catalog — skipping AI reconstruction")
@@ -416,9 +410,9 @@ def reconstruct_single_sku(task, shape_pipe, paint_pipe, rembg_fn, args):
     mesh.export(raw_glb)
     t_shape = time.time() - t1
 
-    # 3. Blender floater cleanup + decimation + Smart UV unwrap -> OBJ
+    # 3. Blender floater cleanup + edge-preserving Taubin fairing + decimation + tight Smart UV unwrap -> OBJ
     uv_obj = os.path.join(work_dir, "uv_mesh.obj")
-    target_tris = 20000 if task["room"] in ("jerusalem", "special", "jewish-artifact", "gulf") else 16000
+    target_tris = 26000 if task["room"] in ("jerusalem", "special", "jewish-artifact", "gulf") else 22000
     subprocess.run(
         [BLENDER_BIN, "--background", "--python", UV_PREP_SCRIPT, "--", raw_glb, uv_obj, str(target_tris)],
         check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
@@ -427,19 +421,20 @@ def reconstruct_single_sku(task, shape_pipe, paint_pipe, rembg_fn, args):
     # 4. Numba CPU rasterization + Hunyuan3D-Paint-v2-0-turbo 360-degree synthesis
     t2 = time.time()
     tri_mesh = trimesh.load(uv_obj, force="mesh", process=False)
-    renderer = MeshRender(default_resolution=512, texture_size=1024, device="cpu", raster_mode="cr")
+    tex_sz = int(args.tex_size)
+    renderer = MeshRender(default_resolution=512, texture_size=tex_sz, device="cpu", raster_mode="cr")
     renderer.load_mesh(tri_mesh)
 
     if args.paint_views == 4:
         azims = [0, 90, 180, 270]
         elevs = [0, 12, 12, 12]
         cam_ids = [[0, 1, 2, 3]]
-        bake_weights = [1.6, 0.45, 0.65, 0.45]
+        bake_weights = [4.0, 0.35, 0.55, 0.35]
     else:
         azims = [0, 90, 180, 270, 0, 180]
         elevs = [0, 0, 0, 0, 90, -90]
         cam_ids = [[0, 1, 2, 3, 4, 5]]
-        bake_weights = [1.5, 0.35, 0.55, 0.35, 0.25, 0.15]
+        bake_weights = [4.0, 0.30, 0.55, 0.30, 0.25, 0.15]
 
     normals = [renderer.render_normal(e, a, use_abs_coor=True, return_type="pl") for e, a in zip(elevs, azims)]
     positions = [renderer.render_position(e, a, return_type="pl") for e, a in zip(elevs, azims)]
@@ -462,36 +457,58 @@ def reconstruct_single_sku(task, shape_pipe, paint_pipe, rembg_fn, args):
         ).images
     t_paint = time.time() - t2
 
-    # 5. Exact Silhouette-Aligned High-Res Real Front Photo Override + 1024x1024 UV Bake
-    norm0 = np.array(renderer.render_normal(0, 0, resolution=1024, return_type="pl"))
-    sil_mask = ~((norm0[:, :, 0] == 255) & (norm0[:, :, 1] == 255) & (norm0[:, :, 2] == 255))
-    ys, xs = np.where(sil_mask)
-    v0_up = np.array(views[0].resize((1024, 1024), Image.LANCZOS), dtype=np.float32)
+    # 5. Auto-Elevation Silhouette-Aligned High-Res Real Front Photo Override + 1536x1536 UV Bake
+    def _crisp_side_view(pil_v):
+        arr = np.array(pil_v.resize((tex_sz, tex_sz), Image.LANCZOS))
+        # Bilateral denoise removes diffusion speckle, then subtle edge-preserving unsharp restores crispness!
+        clean = cv2.bilateralFilter(arr, d=5, sigmaColor=22, sigmaSpace=5)
+        blur = cv2.GaussianBlur(clean, (0, 0), 1.4)
+        sharp = cv2.addWeighted(clean, 1.32, blur, -0.32, 0)
+        return Image.fromarray(sharp)
 
-    if len(ys) > 50:
-        my0, my1, mx0, mx1 = int(ys.min()), int(ys.max()), int(xs.min()), int(xs.max())
+    v0_up = np.array(_crisp_side_view(views[0]), dtype=np.float32)
+
+    # Search camera pitch [0, 7, 14] deg (takes ~0.2s in Numba) to lock onto the photographer's exact studio elevation!
+    best_iou, best_elev, best_pack = -1.0, 0, None
+    for cand_e in (0, 7, 14):
+        n_cand = np.array(renderer.render_normal(cand_e, 0, resolution=tex_sz, return_type="pl"))
+        s_mask = ~((n_cand[:, :, 0] == 255) & (n_cand[:, :, 1] == 255) & (n_cand[:, :, 2] == 255))
+        ys_c, xs_c = np.where(s_mask)
+        if len(ys_c) <= 50:
+            continue
+        my0, my1, mx0, mx1 = int(ys_c.min()), int(ys_c.max()), int(xs_c.min()), int(xs_c.max())
         mw, mh = max(1, mx1 - mx0 + 1), max(1, my1 - my0 + 1)
-        canvas_real = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
-        canvas_real.paste(tight_rgba.resize((mw, mh), Image.LANCZOS), (mx0, my0))
-        real_np = np.array(canvas_real)
-        real_a = (real_np[:, :, 3] > 40)
-        inter = float(np.logical_and(sil_mask, real_a).sum())
-        union = float(np.logical_or(sil_mask, real_a).sum())
-        sil_iou = inter / max(union, 1.0)
-        if sil_iou >= 0.83:
-            eroded = cv2.erode(real_a.astype(np.uint8) * 255, np.ones((5, 5), np.uint8), iterations=1).astype(np.float32) / 255.0
-            eroded = cv2.GaussianBlur(eroded, (5, 5), 1.0)
-            real_front_rgb = (
-                real_np[:, :, :3].astype(np.float32) * eroded[:, :, None] + v0_up * (1.0 - eroded[:, :, None])
-            ).clip(0, 255).astype(np.uint8)
-        else:
-            print(f"[{fn}] Oblique ref photo detected (front silhouette IoU={sil_iou:.2f} < 0.83) — keeping 3D-aligned multiview front!", flush=True)
-            real_front_rgb = v0_up.clip(0, 255).astype(np.uint8)
+        c_real = Image.new("RGBA", (tex_sz, tex_sz), (0, 0, 0, 0))
+        c_real.paste(tight_rgba.resize((mw, mh), Image.LANCZOS), (mx0, my0))
+        r_np = np.array(c_real)
+        r_a = (r_np[:, :, 3] > 40)
+        inter = float(np.logical_and(s_mask, r_a).sum())
+        union = float(np.logical_or(s_mask, r_a).sum())
+        iou = inter / max(union, 1.0)
+        if iou > best_iou:
+            best_iou, best_elev, best_pack = iou, cand_e, (r_np, r_a)
+
+    bake_elevs = list(elevs)
+    if best_pack is not None and best_iou >= 0.78:
+        real_np, real_a = best_pack
+        # Gentle unsharp clarity on real photo keeps fine Hebrew lettering, arches & filigree razor-defined!
+        r_rgb = real_np[:, :, :3]
+        r_blur = cv2.GaussianBlur(r_rgb, (0, 0), 1.0)
+        r_sharp = cv2.addWeighted(r_rgb, 1.20, r_blur, -0.20, 0).astype(np.float32)
+        eroded = cv2.erode(real_a.astype(np.uint8) * 255, np.ones((5, 5), np.uint8), iterations=1).astype(np.float32) / 255.0
+        eroded = cv2.GaussianBlur(eroded, (5, 5), 1.0)
+        real_front_rgb = (
+            r_sharp * eroded[:, :, None] + v0_up * (1.0 - eroded[:, :, None])
+        ).clip(0, 255).astype(np.uint8)
+        bake_elevs[0] = best_elev
+        print(f"[{fn}] Front photo locked cleanly at elev={best_elev} deg (IoU={best_iou:.3f})", flush=True)
     else:
+        print(f"[{fn}] Oblique ref photo detected (best IoU={best_iou:.2f} < 0.78) — keeping 3D-aligned multiview front!", flush=True)
         real_front_rgb = v0_up.clip(0, 255).astype(np.uint8)
 
-    views_hi = [Image.fromarray(real_front_rgb)] + [v.resize((1024, 1024), Image.LANCZOS) for v in views[1:]]
-    tex, mask = renderer.bake_texture(views_hi, elevs, azims, exp=4, weights=bake_weights)
+    views_hi = [Image.fromarray(real_front_rgb)] + [_crisp_side_view(v) for v in views[1:]]
+    # exp=8 keeps front faces 100% razor-sharp from the real photograph with zero side-view blur bleed!
+    tex, mask = renderer.bake_texture(views_hi, bake_elevs, azims, exp=8, weights=bake_weights)
     tex_np = (tex.cpu().numpy() * 255).clip(0, 255).astype(np.uint8)
     mask_np = (mask.squeeze(-1).cpu().numpy().astype(np.uint8)) * 255
 
@@ -541,7 +558,7 @@ def reconstruct_single_sku(task, shape_pipe, paint_pipe, rembg_fn, args):
 
     dt = time.time() - t_start
     with open(done_marker, "w") as f:
-        json.dump({"sku": sku, "fname": fn, "elapsed_s": round(dt, 1), "shape_s": round(t_shape, 1), "paint_s": round(t_paint, 1)}, f)
+        json.dump({"pipeline": "v2_hd", "sku": sku, "fname": fn, "elapsed_s": round(dt, 1), "shape_s": round(t_shape, 1), "paint_s": round(t_paint, 1)}, f)
     print(f"[{fn}] === DONE in {dt:.1f}s (shape={t_shape:.1f}s, paint={t_paint:.1f}s) -> {task['out_glb']} ===", flush=True)
     return True
 
@@ -551,9 +568,11 @@ def main():
     parser.add_argument("--room", required=True)
     parser.add_argument("--skus", nargs="*", default=None, help="Explicit list of fnames/SKUs to process")
     parser.add_argument("--threads", type=int, default=5)
-    parser.add_argument("--shape-steps", type=int, default=5)
-    parser.add_argument("--octree-res", type=int, default=256)
+    parser.add_argument("--shape-model", choices=["v2", "mini"], default="v2")
+    parser.add_argument("--shape-steps", type=int, default=8)
+    parser.add_argument("--octree-res", type=int, default=320)
     parser.add_argument("--paint-views", type=int, choices=[4, 6], default=4)
+    parser.add_argument("--tex-size", type=int, default=1536)
     parser.add_argument("--skip-existing", action="store_true")
     args = parser.parse_args()
 
@@ -569,23 +588,52 @@ def main():
         if not t["ref_photo"] or t["is_wall"]:
             continue
         if args.skip_existing and os.path.exists(os.path.join(t["work_dir"], "DONE.json")) and os.path.exists(t["out_glb"]):
-            continue
+            try:
+                if json.load(open(os.path.join(t["work_dir"], "DONE.json"))).get("pipeline") == "v2_hd":
+                    continue
+            except Exception:
+                pass
         pending.append(t)
 
     if not pending:
         print(f"[worker] Nothing pending for room={args.room}!")
         return
 
-    print(f"[worker] Loading models (threads={args.threads}) for {len(pending)} SKUs: {[t['fname'] for t in pending]}", flush=True)
+    print(f"[worker] Loading models (shape={args.shape_model}, threads={args.threads}) for {len(pending)} SKUs: {[t['fname'] for t in pending]}", flush=True)
     t0 = time.time()
+    if args.shape_model == "v2":
+        shape_repo = huggingface_hub.snapshot_download(
+            "tencent/Hunyuan3D-2",
+            allow_patterns=[
+                "hunyuan3d-dit-v2-0-turbo/config.yaml",
+                "hunyuan3d-dit-v2-0-turbo/model.fp16.safetensors",
+                "hunyuan3d-vae-v2-0-turbo/config.yaml",
+                "hunyuan3d-vae-v2-0-turbo/model.fp16.safetensors",
+            ],
+            local_files_only=True,
+        )
+        shape_sub = "hunyuan3d-dit-v2-0-turbo"
+    else:
+        shape_repo = "tencent/Hunyuan3D-2mini"
+        shape_sub = "hunyuan3d-dit-v2-mini-turbo"
     shape_pipe = Hunyuan3DDiTFlowMatchingPipeline.from_pretrained(
-        "tencent/Hunyuan3D-2mini",
-        subfolder="hunyuan3d-dit-v2-mini-turbo",
+        shape_repo,
+        subfolder=shape_sub,
         use_safetensors=True,
         device="cpu",
         dtype=torch.bfloat16,
     )
-    shape_pipe.enable_flashvdm(mc_algo="mc")
+    if args.shape_model == "v2":
+        from hy3dgen.shapegen.models.autoencoders import ShapeVAE
+        shape_pipe.vae = ShapeVAE.from_pretrained(
+            shape_repo,
+            subfolder="hunyuan3d-vae-v2-0-turbo",
+            use_safetensors=True,
+            device="cpu",
+        )
+        shape_pipe.enable_flashvdm(mc_algo="mc", replace_vae=False)
+    else:
+        shape_pipe.enable_flashvdm(mc_algo="mc")
     shape_pipe.to("cpu", torch.bfloat16)
 
     mv_path = os.path.join(

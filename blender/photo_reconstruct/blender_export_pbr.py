@@ -88,6 +88,13 @@ def main():
     for p in obj.data.polygons:
         p.use_smooth = True
 
+    # Crisp hard creases (>54 deg) on rectangular plinths & architectural corners while keeping curves silky-smooth
+    es = obj.modifiers.new("CrispEdges", "EDGE_SPLIT")
+    es.use_edge_angle = True
+    es.split_angle = math.radians(54.0)
+    es.use_edge_sharp = False
+    bpy.ops.object.modifier_apply(modifier=es.name)
+
     # Build clean 100% glTF 2.0 multi-map PBR material (Albedo + ORM + Normal)
     mat = bpy.data.materials.new(f"FM_PBR_{cfg['fname']}")
     mat.use_nodes = True
