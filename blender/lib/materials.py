@@ -250,6 +250,18 @@ def get_material_palette():
     t_pink_marble = _gen_pink_marble_texture("tex_pink_marble", size=512, seed=203)
     # Warm cream-honey / beige veined Jerusalem marble for Mezuzah stands (F045, F070, F080, F100, F140)
     t_beige_marble = _gen_beige_marble_texture("tex_beige_marble", size=512, seed=204)
+    t_green_marble = _gen_veined_marble_texture(
+        "tex_green_marble",
+        base=(0.06, 0.17, 0.12), warm=(0.10, 0.24, 0.17),
+        cream=(0.68, 0.76, 0.70), rust=(0.02, 0.06, 0.04),
+        size=512, seed=205,
+    )
+    t_white_marble = _gen_veined_marble_texture(
+        "tex_white_marble",
+        base=(0.82, 0.83, 0.84), warm=(0.89, 0.89, 0.90),
+        cream=(0.95, 0.95, 0.96), rust=(0.56, 0.58, 0.60),
+        size=512, seed=206,
+    )
 
     return {
         # Bright cast sterling silver / pewter (Frank Meisler signature silver)
@@ -318,6 +330,18 @@ def get_material_palette():
         "beige_marble": _make_bsdf_mat(
             "FM_BeigeMarble", (0.78, 0.64, 0.48, 1.0), metallic=0.02, roughness=0.20,
             coat=0.22, coat_roughness=0.08, color_img=t_beige_marble, uv_scale=1.5
+        ),
+        "green_marble": _make_bsdf_mat(
+            "FM_GreenMarble", (0.08, 0.20, 0.14, 1.0), metallic=0.02, roughness=0.16,
+            coat=0.26, coat_roughness=0.06, color_img=t_green_marble, uv_scale=1.6
+        ),
+        "white_marble": _make_bsdf_mat(
+            "FM_WhiteMarble", (0.86, 0.87, 0.88, 1.0), metallic=0.02, roughness=0.22,
+            coat=0.20, coat_roughness=0.08, color_img=t_white_marble, uv_scale=1.5
+        ),
+        "bronze_verdigris": _make_bsdf_mat(
+            "FM_BronzeVerdigris", (0.11, 0.24, 0.22, 1.0), metallic=0.68, roughness=0.40,
+            rough_img=r_bronze, normal_img=n_bronze, normal_strength=0.26, uv_scale=4.0
         ),
         "bronze_mahogany": _make_bsdf_mat(
             "FM_BronzeMahogany", (0.18, 0.065, 0.028, 1.0), metallic=0.80, roughness=0.26,

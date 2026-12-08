@@ -1,17 +1,14 @@
 /**
- * Procedural Three.js Sculptures for remaining unbuilt JUDAICA Rooms:
- * - Jewish Figures (King David, Moses, Fiddler on the Roof, Hasidic Dancers, Kindertransport)
+ * Procedural Three.js Sculptures for remaining unbuilt JUDAICA Room:
  * - Klezmers (Full Orchestra with bespoke instruments)
  */
 
 import * as THREE from 'three';
 import {
-  makeRand,
   getSculptureMaterials,
   buildGraniteBlockBase,
   fitGroupToDimensions,
-  buildStarOfDavid,
-} from './common.js?v=20261208-12';
+} from './common.js?v=20261208-13';
 
 /* ============================================================================
    4. STYLIZED FRANK MEISLER HUMAN FIGURES (Jewish Figures & Klezmer Musicians)
@@ -98,102 +95,6 @@ export function buildStylizedPerson(mats, opts = {}) {
 
   fig.rotation.z = tilt;
   return fig;
-}
-
-export function buildJewishFigureModel(product) {
-  const rand = makeRand(product.id || 1);
-  const mats = getSculptureMaterials(product);
-  const name = (product.name || '').toLowerCase();
-  const root = new THREE.Group();
-
-  const topY = buildGraniteBlockBase(root, 0.14, 0.034, 0.12, mats, false);
-
-  // Kindertransport / Trains to Life (Berlin, London, Hamburg) — group of children with suitcases + train tracks
-  if (name.includes('train') || name.includes('arrival') || name.includes('parting') || name.includes('поезд') || name.includes('расставан')) {
-    // Metal rail tracks across granite plinth
-    for (const rz of [-0.025, 0.025]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.006, 0.006), mats.goldAntique);
-      rail.position.set(0, topY + 0.003, rz);
-      root.add(rail);
-    }
-    const poses = [[-0.06, 0.85], [-0.015, 0.96], [0.035, 0.78], [0.075, 0.68]];
-    for (const [px, sc] of poses) {
-      const child = buildStylizedPerson(mats, { hasHat: sc > 0.82, coatMat: mats.primary });
-      child.scale.setScalar(sc * 0.72);
-      child.position.set(px, topY, (rand() - 0.5) * 0.02);
-      root.add(child);
-    }
-    const suitcase = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.026, 0.014), mats.gold);
-    suitcase.position.set(0.01, topY + 0.013, 0.038);
-    root.add(suitcase);
-    return fitGroupToDimensions(root, product.dimensions_cm);
-  }
-
-  // Fiddler on the Roof — pitched roof gable beneath violinist!
-  if (name.includes('fiddler') || name.includes('скрипач')) {
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.068, 4), mats.bronzeDark);
-    roof.rotation.y = Math.PI / 4;
-    roof.position.y = topY + 0.034;
-    root.add(roof);
-    const fig = buildStylizedPerson(mats, { hasHat: true, armPose: 'instrument', tilt: 0.06 });
-    fig.position.y = topY + 0.062;
-    root.add(fig);
-    const violin = new THREE.Mesh(new THREE.CapsuleGeometry(0.014, 0.042, 6, 10), mats.gold);
-    violin.position.set(-0.028, topY + 0.278, 0.036);
-    violin.rotation.z = 0.55;
-    root.add(violin);
-    const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.002, 0.002, 0.095, 6), mats.silver);
-    bow.position.set(0.01, topY + 0.278, 0.046);
-    bow.rotation.z = -0.65;
-    root.add(bow);
-    return fitGroupToDimensions(root, product.dimensions_cm);
-  }
-
-  // King David with golden harp
-  if (name.includes('david') || name.includes('давид')) {
-    const fig = buildStylizedPerson(mats, { hasHat: false, hasCrown: true, armPose: 'instrument' });
-    fig.position.y = topY;
-    root.add(fig);
-    const harpArc = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.006, 8, 18, Math.PI * 1.25), mats.gold);
-    harpArc.position.set(0.038, topY + 0.185, 0.035);
-    root.add(harpArc);
-    return fitGroupToDimensions(root, product.dimensions_cm);
-  }
-
-  // Moses with Twin Tablets of the Law
-  if (name.includes('moses') || name.includes('моисей')) {
-    const fig = buildStylizedPerson(mats, { hasHat: false, armPose: 'raised' });
-    fig.position.y = topY;
-    root.add(fig);
-    for (const dir of [-1, 1]) {
-      const tab = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.056, 0.009), mats.gold);
-      tab.position.set(dir * 0.017, topY + 0.255, 0.034);
-      root.add(tab);
-    }
-    return fitGroupToDimensions(root, product.dimensions_cm);
-  }
-
-  // Dual figure scenes (Adam & Eve, Simchat Torah Celebration, Matchmaker)
-  if (name.includes('adam') || name.includes('simchat') || name.includes('симхат') || name.includes('адам')) {
-    const f1 = buildStylizedPerson(mats, { hasHat: !name.includes('adam'), armPose: 'raised', tilt: 0.08 });
-    f1.position.set(-0.036, topY, 0);
-    const f2 = buildStylizedPerson(mats, { hasHat: false, coatMat: mats.secondary, armPose: 'raised', tilt: -0.08 });
-    f2.scale.setScalar(0.88);
-    f2.position.set(0.038, topY, 0.01);
-    root.add(f1, f2);
-    return fitGroupToDimensions(root, product.dimensions_cm);
-  }
-
-  // Single iconic Jewish Figure (Hasidic Dancer, Ben Gurion, Matchmaker, etc.)
-  const isDancer = name.includes('danc') || name.includes('танц') || name.includes('action');
-  const fig = buildStylizedPerson(mats, {
-    hasHat: !name.includes('ben gurion') && !name.includes('бен-гурион'),
-    armPose: isDancer ? 'raised' : 'normal',
-    tilt: isDancer ? 0.14 : 0,
-  });
-  fig.position.y = topY;
-  root.add(fig);
-  return fitGroupToDimensions(root, product.dimensions_cm);
 }
 
 /* ============================================================================

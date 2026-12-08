@@ -442,25 +442,24 @@ def make_sculpted_figure(name, height, base_center, mats,
                 pass
         src.free()
 
-    # Arms + Seamless Shoulder Deltoid Joints!
+    # Arms + Seamless Tailored Shoulder Transitions (sleek natural fit, never bulbous pads!)
     if left_arm_pts is None:
         left_arm_pts = [
-            ((-H * 0.125, 0.0, H * 0.69), H * 0.042, H * 0.042),
-            ((-H * 0.168, -H * 0.04, H * 0.56), H * 0.034, H * 0.034),
-            ((-H * 0.122, -H * 0.11, H * 0.48), H * 0.030, H * 0.030),
+            ((-H * 0.112, 0.0, H * 0.685), H * 0.038, H * 0.038),
+            ((-H * 0.150, -H * 0.038, H * 0.56), H * 0.032, H * 0.032),
+            ((-H * 0.110, -H * 0.105, H * 0.48), H * 0.028, H * 0.028),
         ]
     if right_arm_pts is None:
         right_arm_pts = [
-            ((H * 0.125, 0.0, H * 0.69), H * 0.042, H * 0.042),
-            ((H * 0.168, -H * 0.04, H * 0.56), H * 0.034, H * 0.034),
-            ((H * 0.122, -H * 0.11, H * 0.48), H * 0.030, H * 0.030),
+            ((H * 0.112, 0.0, H * 0.685), H * 0.038, H * 0.038),
+            ((H * 0.150, -H * 0.038, H * 0.56), H * 0.032, H * 0.032),
+            ((H * 0.110, -H * 0.105, H * 0.48), H * 0.028, H * 0.028),
         ]
     for arm_pts in (left_arm_pts, right_arm_pts):
         p0, rx0, ry0 = arm_pts[0]
-        # Seamless shoulder ball blending arm root into torso yoke!
-        add_ellipsoid(bm_c_up, p0, (rx0 * 1.32, ry0 * 1.32, rx0 * 1.32))
+        add_ellipsoid(bm_c_up, p0, (rx0 * 1.02, ry0 * 1.02, rx0 * 1.02))
         loft_tube(bm_c_up, arm_pts, segs=10)
-        add_ellipsoid(bm_f_up, arm_pts[-1][0], (H * 0.030, H * 0.030, H * 0.026))
+        add_ellipsoid(bm_f_up, arm_pts[-1][0], (H * 0.028, H * 0.028, H * 0.024))
 
     # Apply torso_lean around pelvis pivot and merge upper body into lower body bmeshes
     mat_lean = Matrix.Translation(pivot_torso) @ Euler((torso_lean[0], torso_lean[1], 0.0)).to_matrix().to_4x4() @ Matrix.Translation(-pivot_torso)
