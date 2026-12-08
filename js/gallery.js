@@ -16,7 +16,7 @@
  */
 
 import * as THREE from 'three';
-import { formatPrice, formatDims } from './catalog.js?v=20261208-21';
+import { formatPrice, formatDims } from './catalog.js?v=20261208-22';
 import {
   getNeroMarbleTextures,
   getMezzanineParquetTextures,
@@ -32,7 +32,7 @@ import {
   getMoroccoLeatherTextures,
   getAlabasterTextures,
   createFolioBookSpreadTextures,
-} from './pbr-textures.js?v=20261208-21';
+} from './pbr-textures.js?v=20261208-22';
 
 export const CEILING_H = 6.40;
 export const MEZZ_Y = 3.12;
@@ -308,7 +308,7 @@ function makeWallSignTexture(title, subtitle) {
   ctx.font = '400 70px Oranienbaum, Georgia, serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(title.toUpperCase().split('').join(' '), 512, 106);
+  ctx.fillText(title.toUpperCase().split('').join(' '), 512, 106, 930);
 
   ctx.fillStyle = '#ae8a3c';
   ctx.fillRect(422, 152, 180, 2);
