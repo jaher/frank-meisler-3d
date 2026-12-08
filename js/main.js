@@ -10,20 +10,20 @@
  */
 
 import * as THREE from 'three';
-import { buildGalleryEnvironment } from './shaders.js?v=20261208-39';
+import { buildGalleryEnvironment } from './shaders.js?v=20261208-40';
 import {
   WINGS,
   ROOM_META_MAP,
   loadCatalog,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261208-39';
-import { buildGalleryRoom } from './gallery.js?v=20261208-39';
-import { buildSculptureForProduct } from './models/index.js?v=20261208-39';
-import { FirstPersonWalkthrough } from './walkthrough.js?v=20261208-39';
-import { ProductFolioModal } from './product-folio.js?v=20261208-39';
+} from './catalog.js?v=20261208-40';
+import { buildGalleryRoom } from './gallery.js?v=20261208-40';
+import { buildSculptureForProduct } from './models/index.js?v=20261208-40';
+import { FirstPersonWalkthrough } from './walkthrough.js?v=20261208-40';
+import { ProductFolioModal } from './product-folio.js?v=20261208-40';
 
-export const ASSET_VERSION = '20261208-39';
+export const ASSET_VERSION = '20261208-40';
 
 const ORDERED_ROOM_IDS = Array.from(ROOM_META_MAP.keys());
 
@@ -398,8 +398,8 @@ class FrankMeislerGalleryApp {
       this.lastTapEntry = null;
       this.lastTapTime = 0;
       const dist = this.walkthrough.pos.distanceTo(entry.focusPos);
-      // If already zoomed close in front of the piece, open specs immediately; otherwise glide & open!
-      this.selectEntry(entry, { instant: dist < 0.28 });
+      // If already zoomed in front of the piece (allowing plinth-collision offset), open specs immediately; otherwise glide & open!
+      this.selectEntry(entry, { instant: dist < 0.85 });
     } else {
       this.zoomToEntry(entry);
     }

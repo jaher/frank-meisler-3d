@@ -79,8 +79,28 @@ def smart_extract_foreground(img_path, profile, rembg_fn):
     H, W = arr.shape[:2]
 
     # If image ALREADY carries real transparency (e.g. PNG cutouts with alpha < 250 on border)
+    # Guard: some palette PNGs (e.g. B260) have transparent sidebars around an opaque white-box JPEG!
+    # Check if opaque pixels directly adjacent to transparent border are pure white — if so, treat as white studio!
     border_a = np.concatenate([arr[0, :, 3], arr[-1, :, 3], arr[:, 0, 3], arr[:, -1, 3]])
+    use_existing_alpha = False
     if np.mean(border_a < 20) > 0.60:
+        op_mask = arr[:, :, 3] > 24
+        dil_tr = cv2.dilate((~op_mask).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+        rim = op_mask & dil_tr
+        if rim.any():
+            rim_rgb = arr[:, :, :3][rim].astype(np.float32)
+            white_rim_frac = float((np.min(rim_rgb, axis=-1) > 238.0).mean())
+            use_existing_alpha = white_rim_frac < 0.35
+        else:
+            use_existing_alpha = True
+        if not use_existing_alpha:
+            # Composite onto pure white so the white-studio flood-fill cleans both transparent margins & white box!
+            comp = Image.new("RGB", raw.size, (255, 255, 255))
+            comp.paste(raw, (0, 0), raw)
+            raw = comp.convert("RGBA")
+            arr = np.array(raw)
+
+    if use_existing_alpha:
         rgba = raw
     else:
         rgb = arr[:, :, :3].astype(np.float32)

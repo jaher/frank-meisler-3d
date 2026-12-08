@@ -16,7 +16,7 @@
  */
 
 import * as THREE from 'three';
-import { formatPrice, formatDims } from './catalog.js?v=20261208-39';
+import { formatPrice, formatDims } from './catalog.js?v=20261208-40';
 import {
   getNeroMarbleTextures,
   getMezzanineParquetTextures,
@@ -32,7 +32,7 @@ import {
   getMoroccoLeatherTextures,
   getAlabasterTextures,
   createFolioBookSpreadTextures,
-} from './pbr-textures.js?v=20261208-39';
+} from './pbr-textures.js?v=20261208-40';
 
 export const CEILING_H = 6.40;
 export const MEZZ_Y = 3.12;

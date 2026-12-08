@@ -346,11 +346,14 @@ def main():
         cdp.screenshot(p_zoom)
         print("Saved:", p_zoom)
 
-        # Tap 2 on the same item -> opens Specs Folio immediately!
+        # Tap 2 on the same item -> opens Specs Folio immediately (or after brief arrival glide)!
         dbl_check = cdp.eval("""(() => {
             const app = window.galleryApp;
             const entry = app.currentRoom.interactables[0];
             app.handleSculptureTap(entry);
+            for (let i = 0; i < 30 && !app.folio.isOpen; i++) {
+                app.walkthrough.update(0.05);
+            }
             return {
                 folioOpenAfterDoubleTap: app.folio.isOpen,
                 title: document.getElementById('folio-name').textContent,
