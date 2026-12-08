@@ -457,69 +457,7 @@ def _build_oval_jerusalem_jewel(sku, mats, is_key=False, is_matt_black=False):
     return objs
 
 
-# =====================================================================
-# FAMILY B: 6 MINIATURE JERUSALEM SPHERE PENDANTS & KEY CHAINS
-# =====================================================================
-def _build_mini_jerusalem_sphere_jewel(sku, mats, finish="two_tone", is_key=False):
-    R = 0.0165
-    cz = R
-    objs = []
-    if finish == "gold":
-        m_low = make_filigree_metal_material(f"FM_{sku}Low", (212, 162, 56), (72, 48, 14), pattern="stone", roughness=0.25)
-        m_wall = make_filigree_metal_material(f"FM_{sku}Wall", (220, 172, 64), (82, 56, 18), pattern="stone", roughness=0.24)
-        m_roof, m_cav = mats["gold_polished"], mats["bronze_dark"]
-        bail_k, key_k = "gold", "gold"
-    elif finish == "silver":
-        m_low = make_filigree_metal_material(f"FM_{sku}Low", (196, 198, 204), (48, 50, 56), pattern="stone", roughness=0.28)
-        m_wall = make_filigree_metal_material(f"FM_{sku}Wall", (202, 204, 210), (58, 60, 66), pattern="stone", roughness=0.26)
-        m_roof, m_cav = mats["silver"], mats["cavity_dark"]
-        bail_k, key_k = "silver", "silver"
-    else:
-        m_low = make_filigree_metal_material(f"FM_{sku}Low", (190, 184, 176), (44, 40, 36), pattern="stone", roughness=0.28)
-        m_wall = make_filigree_metal_material(f"FM_{sku}Wall", (200, 196, 190), (54, 50, 46), pattern="stone", roughness=0.26)
-        m_roof, m_cav = mats["gold"], mats["cavity_dark"]
-        bail_k, key_k = "gold", "silver"
-
-    # Stone-engraved lower hemisphere bowl
-    bm_l = bmesh.new()
-    res = bmesh.ops.create_uvsphere(bm_l, u_segments=28, v_segments=16, radius=R * 0.96)
-    for v in res["verts"]:
-        if v.co.z > 0.0005:
-            v.co.z = 0.0005
-    bmesh.ops.translate(bm_l, verts=bm_l.verts, vec=Vector((0, 0, cz)))
-    objs.append(new_mesh_obj(f"{sku}Low", bm_l, mat=m_low, smooth=True))
-
-    # Richly clustered stepped Jerusalem Old City rings crowning the upper hemisphere!
-    bm_s, bm_d, bm_g = bmesh.new(), bmesh.new(), bmesh.new()
-    for rz, nb, rf, bh, bw in [
-        (cz - 0.001, 16, 0.92, 0.0076, 0.0052),
-        (cz + 0.0055, 11, 0.65, 0.0072, 0.0048),
-        (cz + 0.0110, 6, 0.34, 0.0060, 0.0042),
-    ]:
-        rr = R * rf
-        for i in range(nb):
-            ang = (i / nb) * math.tau + rz * 40.0
-            h_var = bh * (0.85 + 0.32 * ((i * 7) % 3) / 2.0)
-            pos = Vector((math.sin(ang) * rr, -math.cos(ang) * rr, rz))
-            m_off = Matrix.Translation(pos) @ Matrix.Rotation(ang, 4, "Z")
-            make_arch_building_bm(bm_s, bm_d, bm_g, width=bw, height=h_var, depth=0.0044,
-                                  mat_offset_matrix=m_off, n_arches=1,
-                                  roof_style="dome" if (i % 3 != 2) else "flat")
-    # Prominent central Dome of the Rock finial atop crown
-    res_c = bmesh.ops.create_uvsphere(bm_g, u_segments=16, v_segments=10, radius=0.0048)
-    for v in res_c["verts"]:
-        v.co.z += cz + R * 0.94
-    objs.append(new_mesh_obj(f"{sku}CityS", bm_s, mat=m_wall, smooth=False))
-    objs.append(new_mesh_obj(f"{sku}CityD", bm_d, mat=m_cav, smooth=False))
-    objs.append(new_mesh_obj(f"{sku}CityG", bm_g, mat=m_roof, smooth=True))
-
-    z_top = cz + R + 0.0025
-    if is_key:
-        objs.extend(_make_bail(sku, z_top, mats, mat_key=bail_k, r=0.0032))
-        objs.extend(_make_key_holder_hardware(sku, z_top + 0.005, mats, mat_key=key_k))
-    else:
-        objs.extend(_make_bail(sku, z_top, mats, mat_key=bail_k, r=0.0042))
-    return objs
+# (Miniature Jerusalem spheres C015*, CK015* are photo-reconstructed via v3_sculpt.)
 
 
 # =====================================================================
@@ -602,52 +540,7 @@ def build_c120_grape(mats):
     return objs
 
 
-# =====================================================================
-# FAMILY E: 2 STERLING SILVER CHAINS (C521-1 Thin, C522-1-1 Thick)
-# =====================================================================
-def _build_silver_chain(sku, mats, thick=False):
-    """
-    True-scale 58cm sterling silver curb/box necklace chain resting gracefully on the plinth
-    in a horizontal draped necklace oval/V loop (height ~ 1.0–1.2 cm matching catalog H=1.0/1.2!).
-    """
-    bm = bmesh.new()
-    link_r = 0.0026 if thick else 0.0015
-    link_w = 0.0038 if thick else 0.0024
-    # Graceful teardrop/V necklace curve resting flat at Z = link_w (total height ~ 1.0–1.2 cm!)
-    n_links = 110 if thick else 140
-    for i in range(n_links):
-        t = (i / float(n_links)) * math.tau
-        # Necklace teardrop: rounded clasp back (+Y) tapering to crisp V-point front (-Y)!
-        px = 0.088 * math.sin(t) * (1.0 - 0.22 * max(0.0, -math.cos(t)))
-        py = 0.098 * math.cos(t)
-        # Tangent direction
-        t2 = ((i + 1) / float(n_links)) * math.tau
-        qx = 0.088 * math.sin(t2) * (1.0 - 0.22 * max(0.0, -math.cos(t2)))
-        qy = 0.098 * math.cos(t2)
-        ang = math.atan2(qy - py, qx - px)
-        # Alternating flat / tilted interlocking sterling silver links
-        tilt = 0.42 if (i % 2 == 0) else -0.42
-        l_bm = bmesh.new()
-        l_pts = []
-        for k in range(13):
-            a = (k / 12.0) * math.tau
-            l_pts.append(((math.cos(a) * link_w, math.sin(a) * link_w * 0.65, 0.0), link_r * 0.52, link_r * 0.52))
-        loft_tube(l_bm, l_pts, segs=6, cap_start=False, cap_end=False)
-        m_xform = (Matrix.Translation(Vector((px, py, link_w * 1.15)))
-                   @ Euler((tilt, 0.0, ang)).to_matrix().to_4x4())
-        bmesh.ops.transform(l_bm, matrix=m_xform, verts=l_bm.verts)
-        # Merge into chain bm
-        v_map = {v: bm.verts.new(v.co) for v in l_bm.verts}
-        for f in l_bm.faces:
-            try:
-                bm.faces.new([v_map[v] for v in f.verts])
-            except ValueError:
-                pass
-        l_bm.free()
-
-    # Lobster clasp at top-back (+Y)
-    add_ellipsoid(bm, (0.0, 0.098, link_w * 1.25), (0.0045, 0.0075, 0.0042))
-    return [new_mesh_obj(f"{sku}Chain", bm, mat=mats["silver"], smooth=True)]
+# (Sterling silver chains C521-1 and C522-1-1 are photo-reconstructed via v3_sculpt.)
 
 
 # =====================================================================
@@ -681,24 +574,8 @@ def build_sku(sku, mats):
         return _build_zodiac_gem(sku, mats, is_triple_gold=False)
     if sku == "X210":
         return _build_zodiac_gem(sku, mats, is_triple_gold=True)
-    # Family E: Silver Chains
-    if sku == "C521-1":
-        return _build_silver_chain(sku, mats, thick=False)
-    if sku == "C522-1-1":
-        return _build_silver_chain(sku, mats, thick=True)
-    # Family B: Miniature Jerusalem Spheres
-    if sku == "C015":
-        return _build_mini_jerusalem_sphere_jewel(sku, mats, finish="two_tone", is_key=False)
-    if sku == "C015-G":
-        return _build_mini_jerusalem_sphere_jewel(sku, mats, finish="gold", is_key=False)
-    if sku == "C015-S":
-        return _build_mini_jerusalem_sphere_jewel(sku, mats, finish="silver", is_key=False)
-    if sku == "CK015":
-        return _build_mini_jerusalem_sphere_jewel(sku, mats, finish="two_tone", is_key=True)
-    if sku == "CK015-G":
-        return _build_mini_jerusalem_sphere_jewel(sku, mats, finish="gold", is_key=True)
-    if sku == "CK015-S":
-        return _build_mini_jerusalem_sphere_jewel(sku, mats, finish="silver", is_key=True)
+    if sku in ("C521-1", "C522-1-1", "C015", "C015-G", "C015-S", "CK015", "CK015-G", "CK015-S"):
+        raise ValueError(f"{sku} is built via photo_reconstruct (v3_sculpt), not relief builder")
     # Family C: Mezuzah Pendants & Key Holders
     if sku in ("C018", "C019"):
         return _build_mezuzah_jewel(sku, mats, is_key=False, full_image=False)
