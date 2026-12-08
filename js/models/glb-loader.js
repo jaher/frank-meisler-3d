@@ -36,6 +36,7 @@ export const BLENDER_ROOMS = new Set([
   'candlesticks',
   'jewish-artifact',
   'gulf',
+  'color',
 ]);
 
 /**
