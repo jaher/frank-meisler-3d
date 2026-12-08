@@ -37,7 +37,7 @@ class TinyCDP:
         rest = ws_url.replace("ws://", "")
         hostport, path = rest.split("/", 1)
         host, port = hostport.split(":")
-        self.sock = socket.create_connection((host, int(port)), timeout=45)
+        self.sock = socket.create_connection((host, int(port)), timeout=180)
         key = base64.b64encode(os.urandom(16)).decode()
         req = (
             f"GET /{path} HTTP/1.1\r\n"
