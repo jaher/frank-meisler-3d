@@ -17,8 +17,8 @@ import {
   createSpotlightPoolMaterial,
   createLightConeMaterial,
   createGoldDustSystem,
-} from './shaders.js?v=20261208-17';
-import { formatPrice, formatDims } from './catalog.js?v=20261208-17';
+} from './shaders.js?v=20261208-18';
+import { formatPrice, formatDims } from './catalog.js?v=20261208-18';
 
 const CEILING_H = 4.20;
 const DOOR_W = 1.60;

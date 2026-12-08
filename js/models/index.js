@@ -1,14 +1,10 @@
 /**
- * Unified Sculpture Dispatcher — Loads real Blender-built .glb models for rebuilt rooms
- * (zero procedural geometry for rebuilt rooms), transitioning room-by-room across all 14 rooms.
+ * Unified Sculpture Dispatcher — Loads real Blender-built .glb models for ALL 14 rooms
+ * (599 catalog entries / 310 unique SKUs — ZERO procedural geometry anywhere in the gallery).
  */
 
-import { BLENDER_ROOMS, buildGlbSculpture } from './glb-loader.js?v=20261208-17';
-import { buildAnimalModel } from './animals.js?v=20261208-17';
+import { buildGlbSculpture } from './glb-loader.js?v=20261208-18';
 
 export function buildSculptureForProduct(roomId, product, assetVersion) {
-  if (BLENDER_ROOMS.has(roomId)) {
-    return buildGlbSculpture(roomId, product, assetVersion);
-  }
-  return buildAnimalModel(product);
+  return buildGlbSculpture(roomId, product, assetVersion);
 }

@@ -44,6 +44,7 @@ export const BLENDER_ROOMS = new Set([
   'professions',
   'universal-sculptures',
   'jewellery',
+  'animals',
 ]);
 
 /**
