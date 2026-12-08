@@ -7,7 +7,7 @@
  */
 
 import * as THREE from 'three';
-import { createGalleryMetalMaterial } from '../shaders.js?v=20261208-11';
+import { createGalleryMetalMaterial } from '../shaders.js?v=20261208-12';
 
 /** Deterministic seeded PRNG (Mulberry32) so every product id builds reproducibly. */
 export function makeRand(seed) {
