@@ -15,9 +15,9 @@ import {
   buildGraniteBlockBase,
   fitGroupToDimensions,
   buildCitySphereGlobe,
-} from './common.js?v=20261208-14';
-import { buildStylizedPerson } from './judaica.js?v=20261208-14';
-import { buildAnimalModel } from './animals.js?v=20261208-14';
+} from './common.js?v=20261208-15';
+import { buildStylizedPerson } from './judaica.js?v=20261208-15';
+import { buildAnimalModel } from './animals.js?v=20261208-15';
 
 /** Build any City Sphere (Moscow, Samara, Kazakhstan, Emirates, Concrete) */
 function buildWorldCitySphere(product, mats, rand) {
@@ -111,97 +111,7 @@ function buildWallReliefArt(product, mats, rand) {
   return root;
 }
 
-/** Professions & Hobbies Sculptures */
-export function buildProfessionModel(product) {
-  const mats = getSculptureMaterials(product);
-  const name = (product.name || '').toLowerCase();
-  const root = new THREE.Group();
-
-  const topY = buildGraniteBlockBase(root, 0.17, 0.032, 0.13, mats, false);
-
-  // Chess Players (twin seated figures flanking a gold & obsidian chess board)
-  if (name.includes('chess') || name.includes('шахмат')) {
-    const board = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.012, 0.088), mats.gold);
-    board.position.set(0, topY + 0.085, 0);
-    root.add(board);
-    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.026, 0.085, 12), mats.granite);
-    ped.position.y = topY + 0.042;
-    root.add(ped);
-    for (const dir of [-1, 1]) {
-      const player = buildStylizedPerson(mats, { hasHat: false, coatMat: dir < 0 ? mats.primary : mats.secondary });
-      player.scale.setScalar(0.75);
-      player.position.set(dir * 0.068, topY, 0);
-      player.rotation.y = dir * -Math.PI * 0.5;
-      root.add(player);
-    }
-    return fitGroupToDimensions(root, product.dimensions_cm);
-  }
-
-  // Cyclist (stylized bicycle wheels + frame + rider)
-  if (name.includes('cycl') || name.includes('велосипед')) {
-    for (const wx of [-0.065, 0.065]) {
-      const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.0055, 8, 22), mats.gold);
-      wheel.position.set(wx, topY + 0.048, 0);
-      root.add(wheel);
-    }
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.010, 0.010), mats.silver);
-    frame.position.set(0, topY + 0.088, 0);
-    root.add(frame);
-    const rider = buildStylizedPerson(mats, { hasHat: false, tilt: -0.22 });
-    rider.scale.setScalar(0.82);
-    rider.position.set(-0.01, topY + 0.062, 0);
-    root.add(rider);
-    return fitGroupToDimensions(root, product.dimensions_cm);
-  }
-
-  // Two-player sports (Football, Basketball, Tennis, Balancing Act)
-  if (name.includes('players') || name.includes('футбол') || name.includes('баскетбол')) {
-    for (const dir of [-1, 1]) {
-      const p = buildStylizedPerson(mats, { hasHat: false, coatMat: dir < 0 ? mats.primary : mats.secondary, armPose: 'raised', tilt: dir * 0.14 });
-      p.scale.setScalar(0.84);
-      p.position.set(dir * 0.048, topY, 0);
-      root.add(p);
-    }
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.022, 12, 10), mats.gold);
-    ball.position.set(0, topY + (name.includes('basketball') ? 0.25 : 0.026), 0.02);
-    root.add(ball);
-    return fitGroupToDimensions(root, product.dimensions_cm);
-  }
-
-  // Single Profession / Hobby figure + bespoke prop (Golf, Hockey, Tennis, Fishing, Legal, Medical, Ski)
-  const fig = buildStylizedPerson(mats, {
-    hasHat: name.includes('fisher') || name.includes('рыбак') || name.includes('hunter') || name.includes('охот'),
-    armPose: name.includes('legal') || name.includes('адвокат') ? 'raised' : 'instrument',
-    tilt: name.includes('ski') || name.includes('лыж') || name.includes('move') ? 0.14 : 0.03,
-  });
-  fig.position.y = topY;
-  root.add(fig);
-
-  if (name.includes('legal') || name.includes('адвокат') || name.includes('justice')) {
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.018, 0.18, 12), mats.gold);
-    col.position.set(0.056, topY + 0.09, 0);
-    root.add(col);
-  } else if (name.includes('hockey') || name.includes('golf') || name.includes('tennis') || name.includes('fisher') || name.includes('рыбак')) {
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, 0.19, 8), mats.gold);
-    shaft.position.set(0.052, topY + 0.135, 0.032);
-    shaft.rotation.z = -0.35;
-    root.add(shaft);
-  } else if (name.includes('ski') || name.includes('лыж')) {
-    for (const dir of [-1, 1]) {
-      const ski = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.005, 0.18), mats.gold);
-      ski.position.set(dir * 0.022, topY + 0.004, 0.01);
-      root.add(ski);
-    }
-  } else if (name.includes('doctor') || name.includes('доктор') || name.includes('dent') || name.includes('pharm') || name.includes('executive') || name.includes('руковод')) {
-    const desk = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.078, 0.056), mats.goldAntique);
-    desk.position.set(0, topY + 0.039, 0.048);
-    root.add(desk);
-  }
-
-  return fitGroupToDimensions(root, product.dimensions_cm);
-}
-
-/** Universal Sculptures, Modern, Gulf & Special Projects */
+/** Universal Sculptures (remaining temporary procedural builder until Room 12 finishes) */
 export function buildUniversalOrSpecialModel(product) {
   const rand = makeRand(product.id || 1);
   const mats = getSculptureMaterials(product);
