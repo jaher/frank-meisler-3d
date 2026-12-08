@@ -491,55 +491,54 @@ def make_arch_building_bm(bm_main, bm_cavity, bm_accent,
 
 
 def make_star_of_david(name, radius, thickness, center=(0, 0, 0), rot_euler=(0, 0, 0),
-                       mat=None, ring=True):
-    """Crisp openwork 6-pointed Star of David (Magen David) optionally inside a circular ring."""
+                       mat=None, ring=True, inner_ratio=0.58, z_scale=1.0):
+    """
+    Crisp openwork 6-pointed Star of David (Magen David) built from TWO clean mitered
+    hollow triangular frames (ZERO overlapping bar vertices -> ZERO black corner Z-fighting!).
+    """
     bm = bmesh.new()
-    bar_w = radius * 0.15
+    r_out = radius * 0.90
+    r_in = r_out * inner_ratio
+    ht = thickness * 0.5
 
-    def _add_bar(p0, p1):
-        v = Vector(p1) - Vector(p0)
-        length = v.length
-        ang = math.atan2(v.y, v.x)
-        mid = (Vector(p0) + Vector(p1)) * 0.5
-        res = bmesh.ops.create_cube(bm, size=1.0)
-        bmesh.ops.scale(bm, vec=(length + bar_w * 0.5, thickness, bar_w), verts=res["verts"])
-        bmesh.ops.rotate(bm, matrix=Matrix.Rotation(ang, 3, "Y"), verts=res["verts"])
-        # Note: p0, p1 are in (x, z) plane; rotate around Y flips sign cleanly:
-        # Let's build directly in XZ plane!
-        bm.verts.ensure_lookup_table()
-
-    bm.free()
-    bm = bmesh.new()
-
-    def _add_bar_xz(x0, z0, x1, z1):
-        dx, dz = x1 - x0, z1 - z0
-        length = math.hypot(dx, dz)
-        ang = math.atan2(dz, dx)
-        mx, mz = (x0 + x1) * 0.5, (z0 + z1) * 0.5
-        res = bmesh.ops.create_cube(bm, size=1.0)
-        bmesh.ops.scale(bm, vec=(length + bar_w * 0.45, thickness, bar_w), verts=res["verts"])
-        bmesh.ops.rotate(bm, matrix=Matrix.Rotation(-ang, 3, "Y"), verts=res["verts"])
-        bmesh.ops.translate(bm, vec=Vector((mx, 0.0, mz)), verts=res["verts"])
-
-    for phase in (math.pi / 2.0, -math.pi / 2.0):
-        pts = [
-            (math.cos(phase + i * math.tau / 3.0) * radius * 0.88,
-             math.sin(phase + i * math.tau / 3.0) * radius * 0.88)
-            for i in range(3)
-        ]
+    def _add_hollow_tri(phase, y_shift):
+        fo, fi, bo, bi = [], [], [], []
         for i in range(3):
-            x0, z0 = pts[i]
-            x1, z1 = pts[(i + 1) % 3]
-            _add_bar_xz(x0, z0, x1, z1)
+            a = phase + i * math.tau / 3.0
+            ca, sa = math.cos(a), math.sin(a)
+            fo.append(bm.verts.new((ca * r_out, y_shift - ht, sa * r_out * z_scale)))
+            fi.append(bm.verts.new((ca * r_in,  y_shift - ht, sa * r_in * z_scale)))
+            bo.append(bm.verts.new((ca * r_out, y_shift + ht, sa * r_out * z_scale)))
+            bi.append(bm.verts.new((ca * r_in,  y_shift + ht, sa * r_in * z_scale)))
+        for i in range(3):
+            ni = (i + 1) % 3
+            bm.faces.new((fi[i], fo[i], fo[ni], fi[ni]))  # front
+            bm.faces.new((bo[i], bi[i], bi[ni], bo[ni]))  # back
+            bm.faces.new((fo[i], bo[i], bo[ni], fo[ni]))  # outer wall
+            bm.faces.new((bi[i], fi[i], fi[ni], bi[ni]))  # inner wall
+
+    # Stagger the two triangles by 0.00018m in Y so crossing intersections never Z-fight!
+    _add_hollow_tri(math.pi / 2.0, -0.00018)
+    _add_hollow_tri(-math.pi / 2.0, 0.00018)
 
     if ring:
-        segs = 24
-        r_mid = radius * 0.96
+        segs = 28
+        rr_in = radius * 0.86
+        rr_out = radius * 1.02
+        fo, fi, bo, bi = [], [], [], []
         for i in range(segs):
-            a0 = (i / segs) * math.tau
-            a1 = ((i + 1) / segs) * math.tau
-            _add_bar_xz(math.cos(a0) * r_mid, math.sin(a0) * r_mid,
-                        math.cos(a1) * r_mid, math.sin(a1) * r_mid)
+            a = (i / segs) * math.tau
+            ca, sa = math.cos(a), math.sin(a)
+            fo.append(bm.verts.new((ca * rr_out, -ht, sa * rr_out)))
+            fi.append(bm.verts.new((ca * rr_in,  -ht, sa * rr_in)))
+            bo.append(bm.verts.new((ca * rr_out,  ht, sa * rr_out)))
+            bi.append(bm.verts.new((ca * rr_in,   ht, sa * rr_in)))
+        for i in range(segs):
+            ni = (i + 1) % segs
+            bm.faces.new((fi[i], fo[i], fo[ni], fi[ni]))
+            bm.faces.new((bo[i], bi[i], bi[ni], bo[ni]))
+            bm.faces.new((fo[i], bo[i], bo[ni], fo[ni]))
+            bm.faces.new((bi[i], fi[i], fi[ni], bi[ni]))
 
     if rot_euler != (0, 0, 0):
         bmesh.ops.rotate(bm, verts=bm.verts, matrix=Euler(rot_euler).to_matrix())
@@ -550,47 +549,59 @@ def make_star_of_david(name, radius, thickness, center=(0, 0, 0), rot_euler=(0, 
 
 def make_menorah_relief(name, width, height, depth, center=(0, 0, 0),
                         rot_euler=(0, 0, 0), mat=None):
-    """Sculpted 7-branched golden Menorah relief (featured on Jerusalem Spheres & Plaque)."""
+    """Smooth sculpted 7-branched golden Menorah relief using rounded cylindrical branches (zero Z-fighting!)."""
     bm = bmesh.new()
-    bar = min(width, height) * 0.085
+    bar = min(width, height) * 0.044
 
-    def _seg(x0, z0, x1, z1, w=bar):
-        dx, dz = x1 - x0, z1 - z0
-        ln = math.hypot(dx, dz)
-        if ln < 1e-6:
-            return
-        ang = math.atan2(dz, dx)
-        res = bmesh.ops.create_cube(bm, size=1.0)
-        bmesh.ops.scale(bm, vec=(ln + w * 0.4, depth, w), verts=res["verts"])
-        bmesh.ops.rotate(bm, matrix=Matrix.Rotation(-ang, 3, "Y"), verts=res["verts"])
-        bmesh.ops.translate(bm, vec=Vector(((x0 + x1) * 0.5, 0, (z0 + z1) * 0.5)), verts=res["verts"])
+    def _tube(pts, r=bar):
+        segs = 8
+        rings = []
+        for i, (px, pz) in enumerate(pts):
+            if i == 0:
+                tx, tz = pts[1][0] - px, pts[1][1] - pz
+            elif i == len(pts) - 1:
+                tx, tz = px - pts[-2][0], pz - pts[-2][1]
+            else:
+                tx, tz = pts[i + 1][0] - pts[i - 1][0], pts[i + 1][1] - pts[i - 1][1]
+            ln = math.hypot(tx, tz) or 1.0
+            nx, nz = -tz / ln, tx / ln
+            ring = []
+            for j in range(segs):
+                a = (j / segs) * math.tau
+                ring.append(bm.verts.new((px + nx * math.cos(a) * r, math.sin(a) * (depth * 0.45), pz + nz * math.cos(a) * r)))
+            rings.append(ring)
+        for k in range(len(rings) - 1):
+            for j in range(segs):
+                nj = (j + 1) % segs
+                bm.faces.new((rings[k][j], rings[k][nj], rings[k + 1][nj], rings[k + 1][j]))
+        bm.faces.new(list(reversed(rings[0])))
+        bm.faces.new(rings[-1])
 
     # Central stem & stepped base
-    _seg(0, -height * 0.46, 0, height * 0.44, bar * 1.15)
-    _seg(-width * 0.24, -height * 0.46, width * 0.24, -height * 0.46, bar * 1.4)
-    _seg(-width * 0.14, -height * 0.38, width * 0.14, -height * 0.38, bar * 1.1)
+    _tube([(0.0, -height * 0.46), (0.0, height * 0.44)], bar * 1.15)
+    for w_f, z_f, h_f in [(0.44, -0.46, 0.08), (0.28, -0.39, 0.07)]:
+        res = bmesh.ops.create_cube(bm, size=1.0)
+        bmesh.ops.scale(bm, vec=(width * w_f, depth * 0.95, height * h_f), verts=res["verts"])
+        bmesh.ops.translate(bm, vec=Vector((0.0, 0.0, height * z_f)), verts=res["verts"])
 
-    # 3 nested U-shaped semicircular branches
-    for r_frac, z_c in [(0.16, 0.16), (0.31, 0.16), (0.46, 0.16)]:
+    # 3 smooth nested U-shaped semicircular branches + 7 tiny candle cups at top!
+    for r_frac, z_c in [(0.16, 0.14), (0.31, 0.14), (0.46, 0.14)]:
         rx = width * r_frac
-        rz = height * (0.20 + r_frac * 0.65)
+        rz = height * (0.20 + r_frac * 0.62)
         zc = height * z_c
-        segs = 10
-        pts = []
-        for s in range(segs + 1):
-            a = math.pi + (s / segs) * math.pi
-            px = math.cos(a) * rx
-            pz = zc + math.sin(a) * rz * 0.72
-            pts.append((px, pz))
-        pts = [(-rx, height * 0.44)] + pts + [(rx, height * 0.44)]
-        for i in range(len(pts) - 1):
-            _seg(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], bar * 0.92)
+        segs_u = 14
+        pts = [(-rx, height * 0.44)]
+        for s in range(segs_u + 1):
+            a = math.pi + (s / segs_u) * math.pi
+            pts.append((math.cos(a) * rx, zc + math.sin(a) * rz * 0.72))
+        pts.append((rx, height * 0.44))
+        _tube(pts, bar * 0.92)
 
     if rot_euler != (0, 0, 0):
         bmesh.ops.rotate(bm, verts=bm.verts, matrix=Euler(rot_euler).to_matrix())
     if center != (0, 0, 0):
         bmesh.ops.translate(bm, verts=bm.verts, vec=Vector(center))
-    return new_mesh_obj(name, bm, mat=mat, smooth=False)
+    return new_mesh_obj(name, bm, mat=mat, smooth=True)
 
 
 def make_lion_relief(name, width, height, depth, facing=1, center=(0, 0, 0),

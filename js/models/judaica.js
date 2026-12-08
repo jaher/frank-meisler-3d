@@ -1,6 +1,5 @@
 /**
- * Procedural Three.js Sculptures for JUDAICA Rooms:
- * - Mezuzahs
+ * Procedural Three.js Sculptures for remaining unbuilt JUDAICA Rooms:
  * - Candlesticks & Menorahs
  * - Jewish Artifacts (Kiddush Cups, Torah, Ketubah, Dreidel, Plaques, Hamsa)
  * - Jewish Figures (King David, Moses, Fiddler on the Roof, Hasidic Dancers, Kindertransport)
@@ -15,129 +14,10 @@ import {
   fitGroupToDimensions,
   buildStarOfDavid,
   buildCitySphereGlobe,
-} from './common.js?v=20261208-05';
+} from './common.js?v=20261208-06';
 
 /* ============================================================================
-   1. MEZUZAHS & KLAF SCROLL
-   ============================================================================ */
-export function buildMezuzahModel(product) {
-  const rand = makeRand(product.id || 1);
-  const mats = getSculptureMaterials(product);
-  const name = (product.name || '').toLowerCase();
-  const root = new THREE.Group();
-
-  // Parchment / Klaf rolled scroll
-  if (name.includes('klaf') || name.includes('parchment') || name.includes('свиток') || name.includes('клаф')) {
-    const parchmentMat = new THREE.MeshStandardMaterial({ color: 0xe8dcc2, roughness: 0.78, metalness: 0.02 });
-    const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.12, 16), parchmentMat);
-    roll.position.y = 0.06;
-    roll.castShadow = true;
-    root.add(roll);
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.0118, 0.0118, 0.016, 16), mats.gold);
-    band.position.y = 0.06;
-    root.add(band);
-    return fitGroupToDimensions(root, product.dimensions_cm);
-  }
-
-  // Stand-mounted Bar Mitzvah Mezuzah or tilted architectural doorpost Mezuzah on subtle display cradle
-  const onBase = name.includes('base') || name.includes('подставк');
-  let baseTop = 0;
-  if (onBase) {
-    baseTop = buildGraniteBlockBase(root, 0.072, 0.024, 0.052, mats, false);
-  }
-
-  const caseH = 0.135;
-  const caseW = 0.044;
-  const caseD = 0.022;
-  const caseGrp = new THREE.Group();
-  caseGrp.position.y = baseTop + caseH * 0.5;
-  if (!onBase) {
-    // Subtle dark museum easel stand behind freestanding mezuzah case
-    const easel = new THREE.Mesh(new THREE.BoxGeometry(caseW * 0.7, 0.012, caseD * 1.4), mats.granite);
-    easel.position.set(0, -caseH * 0.5 + 0.006, 0);
-    caseGrp.add(easel);
-  }
-
-  // Main silver/bronze architectural case housing
-  const body = new THREE.Mesh(new THREE.BoxGeometry(caseW, caseH * 0.84, caseD * 0.78), mats.primary);
-  body.castShadow = true;
-  caseGrp.add(body);
-
-  // Arched Moorish / Jerusalem top crown
-  const crown = new THREE.Mesh(new THREE.CylinderGeometry(caseW * 0.48, caseW * 0.48, caseD * 0.80, 18), mats.primary);
-  crown.rotation.x = Math.PI / 2;
-  crown.position.y = caseH * 0.40;
-  caseGrp.add(crown);
-
-  // Decorative gold architectural frame pillars
-  for (const dir of [-1, 1]) {
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.0032, 0.0036, caseH * 0.78, 8), mats.secondary);
-    col.position.set(dir * caseW * 0.42, 0, caseD * 0.34);
-    caseGrp.add(col);
-  }
-
-  // Variant motif relief on front face
-  if (name.includes('twelve') || name.includes('двенадцат')) {
-    // 12 Tribes jeweled grid
-    const gemCols = [0x1c4587, 0x992028, 0x206e44, 0xc89a2c];
-    for (let r = 0; r < 4; r++) {
-      for (let c = 0; c < 3; c++) {
-        const gem = new THREE.Mesh(
-          new THREE.BoxGeometry(0.007, 0.009, 0.006),
-          new THREE.MeshStandardMaterial({ color: gemCols[(r * 3 + c) % 4], metalness: 0.25, roughness: 0.2 })
-        );
-        gem.position.set((c - 1) * 0.010, (1.5 - r) * 0.018, caseD * 0.44);
-        caseGrp.add(gem);
-      }
-    }
-  } else if (name.includes('menorah') || name.includes('менор')) {
-    const stem = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.045, 0.005), mats.gold);
-    stem.position.set(0, 0.005, caseD * 0.44);
-    caseGrp.add(stem);
-    for (let b = 1; b <= 3; b++) {
-      const arc = new THREE.Mesh(new THREE.TorusGeometry(0.005 * b, 0.0014, 6, 14, Math.PI), mats.gold);
-      arc.rotation.z = Math.PI;
-      arc.position.set(0, 0.016, caseD * 0.44);
-      caseGrp.add(arc);
-    }
-  } else if (name.includes('magen') || name.includes('давид')) {
-    const star = buildStarOfDavid(0.013, 0.004, mats.gold);
-    star.position.set(0, 0.012, caseD * 0.46);
-    caseGrp.add(star);
-  } else {
-    // Toledo / Jerusalem / Gate / Shalom: gold Shin + lapis cabochon + tiny relief domes
-    const lapis = new THREE.Mesh(new THREE.SphereGeometry(0.0065, 12, 10), mats.lapis);
-    lapis.scale.set(1, 1.15, 0.5);
-    lapis.position.set(0, caseH * 0.26, caseD * 0.44);
-    caseGrp.add(lapis);
-
-    // Sculpted gold Shin emblem
-    for (const sx of [-0.007, 0, 0.007]) {
-      const prong = new THREE.Mesh(new THREE.BoxGeometry(0.0028, 0.016, 0.004), mats.gold);
-      prong.position.set(sx, -0.005, caseD * 0.44);
-      caseGrp.add(prong);
-    }
-    const sBase = new THREE.Mesh(new THREE.BoxGeometry(0.017, 0.003, 0.004), mats.gold);
-    sBase.position.set(0, -0.013, caseD * 0.44);
-    caseGrp.add(sBase);
-
-    // Lower Jerusalem mini domes
-    for (let i = -1; i <= 1; i++) {
-      const bldg = new THREE.Mesh(new THREE.BoxGeometry(0.009, 0.014, 0.006), mats.secondary);
-      bldg.position.set(i * 0.010, -caseH * 0.25, caseD * 0.42);
-      caseGrp.add(bldg);
-      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.0045, 8, 6), mats.gold);
-      dome.position.set(i * 0.010, -caseH * 0.19, caseD * 0.42);
-      caseGrp.add(dome);
-    }
-  }
-
-  root.add(caseGrp);
-  return fitGroupToDimensions(root, product.dimensions_cm);
-}
-
-/* ============================================================================
-   2. CANDLESTICKS & HANUKKAH MENORAHS
+   1. CANDLESTICKS & HANUKKAH MENORAHS
    ============================================================================ */
 export function buildCandlestickModel(product) {
   const rand = makeRand(product.id || 1);

@@ -114,7 +114,7 @@ def _make_bsdf_mat(name, base_color=(0.8, 0.8, 0.8, 1.0), metallic=0.0, roughnes
 
 
 def _fbm_noise(size=256, seed=1, octaves=4):
-    """Tileable smooth multi-octave numpy noise in [0, 1]."""
+    """Truly seamless toroidal multi-octave numpy noise in [0, 1] (zero wrap seams!)."""
     rng = np.random.default_rng(seed)
     acc = np.zeros((size, size), dtype=np.float32)
     amp = 1.0
@@ -122,8 +122,14 @@ def _fbm_noise(size=256, seed=1, octaves=4):
     for o in range(octaves):
         freq = 4 * (2 ** o)
         grid = rng.random((freq, freq)).astype(np.float32)
-        im = Image.fromarray((grid * 255).astype(np.uint8), mode="L").resize((size, size), Image.BICUBIC)
-        acc += (np.asarray(im, dtype=np.float32) / 255.0) * amp
+        # Wrap-pad by 1 cell on every side so BICUBIC interpolation is 100% periodic
+        pad = 1
+        g_pad = np.pad(grid, pad, mode="wrap")
+        up = int(round(size * (freq + 2 * pad) / freq))
+        im = Image.fromarray((g_pad * 255).astype(np.uint8), mode="L").resize((up, up), Image.BICUBIC)
+        arr = np.asarray(im, dtype=np.float32) / 255.0
+        off = (up - size) // 2
+        acc += arr[off:off + size, off:off + size] * amp
         total += amp
         amp *= 0.5
     return acc / total
@@ -146,35 +152,54 @@ def _gen_granite_texture(name, base_rgb, speck_rgb, speck2_rgb, seed=10, size=25
     return _load_packed_image(name, img, "sRGB")
 
 
-def _gen_pink_marble_texture(name="tex_pink_marble", size=512, seed=42):
-    """Warm salmon-pink / rose veined Jerusalem marble matching M03B photo."""
+def _gen_veined_marble_texture(name, base, warm, cream, rust, size=512, seed=42):
+    """Truly seamless veined marble texture (zero tile seams at integer UV boundaries)."""
     y, x = np.mgrid[0:size, 0:size].astype(np.float32) / size
     n1 = _fbm_noise(size, seed=seed, octaves=5)
     n2 = _fbm_noise(size, seed=seed + 11, octaves=5)
     n3 = _fbm_noise(size, seed=seed + 29, octaves=4)
 
-    # Organic swirling veins
-    vein_field = np.sin((x * 5.0 + y * 3.5 + n1 * 3.2) * math.pi)
-    thin_vein = np.exp(-((np.abs(vein_field)) * 11.0))
+    # Strictly integer multiples of 2*pi so sin() wraps seamlessly at x=0/1 and y=0/1!
+    vein_field = np.sin((x * 2.0 + y * 2.0) * math.tau + n1 * 4.2)
+    thin_vein = np.exp(-((np.abs(vein_field)) * 10.5))
     pale_patch = np.clip((n2 - 0.52) * 2.8, 0.0, 1.0)
-    dark_crack = np.exp(-((np.abs(np.sin((x * 3.0 - y * 6.0 + n3 * 4.5) * math.pi))) * 26.0))
+    dark_crack = np.exp(-((np.abs(np.sin((x * 2.0 - y * 3.0) * math.tau + n3 * 5.0))) * 24.0))
 
-    # Base terracotta-rose / peach marble RGB with bolder cream clouds & terracotta veins matching M03B
-    base = np.array([0.74, 0.43, 0.31], dtype=np.float32)
-    warm = np.array([0.85, 0.56, 0.42], dtype=np.float32)
-    cream = np.array([0.94, 0.89, 0.82], dtype=np.float32)
-    rust = np.array([0.36, 0.14, 0.09], dtype=np.float32)
+    base = np.array(base, dtype=np.float32)
+    warm = np.array(warm, dtype=np.float32)
+    cream = np.array(cream, dtype=np.float32)
+    rust = np.array(rust, dtype=np.float32)
 
     rgb = np.zeros((size, size, 3), dtype=np.float32)
     for c in range(3):
         col = base[c] * (1.0 - n1 * 0.5) + warm[c] * (n1 * 0.5)
-        col = col * (1.0 - pale_patch * 0.85) + cream[c] * (pale_patch * 0.85)
-        col = col * (1.0 - thin_vein * 0.58) + cream[c] * (thin_vein * 0.58)
-        col = col * (1.0 - dark_crack * 0.72) + rust[c] * (dark_crack * 0.72)
+        col = col * (1.0 - pale_patch * 0.78) + cream[c] * (pale_patch * 0.78)
+        col = col * (1.0 - thin_vein * 0.52) + cream[c] * (thin_vein * 0.52)
+        col = col * (1.0 - dark_crack * 0.62) + rust[c] * (dark_crack * 0.62)
         rgb[:, :, c] = col
 
     img = Image.fromarray(np.clip(rgb * 255, 0, 255).astype(np.uint8), mode="RGB")
     return _load_packed_image(name, img, "sRGB")
+
+
+def _gen_pink_marble_texture(name="tex_pink_marble", size=512, seed=42):
+    """Warm salmon-pink / rose veined Jerusalem marble matching M03B & F050 photos."""
+    return _gen_veined_marble_texture(
+        name,
+        base=(0.74, 0.43, 0.31), warm=(0.85, 0.56, 0.42),
+        cream=(0.94, 0.89, 0.82), rust=(0.36, 0.14, 0.09),
+        size=size, seed=seed,
+    )
+
+
+def _gen_beige_marble_texture(name="tex_beige_marble", size=512, seed=204):
+    """Warm honey-tan / cream veined Jerusalem marble matching F045, F070, F080, F100, F140."""
+    return _gen_veined_marble_texture(
+        name,
+        base=(0.74, 0.58, 0.41), warm=(0.84, 0.70, 0.53),
+        cream=(0.94, 0.88, 0.77), rust=(0.48, 0.30, 0.17),
+        size=size, seed=seed,
+    )
 
 
 def _gen_cast_metal_rough_and_normal(name, lo=0.22, hi=0.40, seed=5, size=256, n_strength=1.2):
@@ -201,6 +226,8 @@ def get_material_palette():
         "tex_grey_granite", (0.14, 0.145, 0.15), (0.34, 0.35, 0.36), (0.05, 0.055, 0.06), seed=202
     )
     t_pink_marble = _gen_pink_marble_texture("tex_pink_marble", size=512, seed=203)
+    # Warm cream-honey / beige veined Jerusalem marble for Mezuzah stands (F045, F070, F080, F100, F140)
+    t_beige_marble = _gen_beige_marble_texture("tex_beige_marble", size=512, seed=204)
 
     return {
         # Bright cast sterling silver / pewter (Frank Meisler signature silver)
@@ -265,6 +292,14 @@ def get_material_palette():
         "pink_marble": _make_bsdf_mat(
             "FM_PinkMarble", (0.76, 0.50, 0.38, 1.0), metallic=0.02, roughness=0.16,
             coat=0.25, coat_roughness=0.06, color_img=t_pink_marble, uv_scale=1.2
+        ),
+        "beige_marble": _make_bsdf_mat(
+            "FM_BeigeMarble", (0.78, 0.64, 0.48, 1.0), metallic=0.02, roughness=0.20,
+            coat=0.22, coat_roughness=0.08, color_img=t_beige_marble, uv_scale=1.5
+        ),
+        "bronze_mahogany": _make_bsdf_mat(
+            "FM_BronzeMahogany", (0.18, 0.065, 0.028, 1.0), metallic=0.80, roughness=0.26,
+            coat=0.20, coat_roughness=0.10, rough_img=r_bronze, normal_img=n_bronze, normal_strength=0.16, uv_scale=3.5
         ),
         "obsidian_back": _make_bsdf_mat(
             "FM_ObsidianBack", (0.012, 0.012, 0.014, 1.0), metallic=0.03, roughness=0.18,
@@ -457,3 +492,70 @@ def make_photo_print_metal_material(name, photo_path):
         name, metallic=0.42, roughness=0.36, coat=0.14, coat_roughness=0.16,
         color_img=c_img, rough_img=r_img, normal_img=n_img, normal_strength=0.22
     )
+
+
+def make_klaf_scroll_material(name="FM_KlafScroll", mode="exposed"):
+    """
+    Generate realistic kosher Hebrew parchment scroll ('Klaf') texture:
+    - mode='exposed': Cream-white parchment filled with neat black calligraphic Hebrew Shema lines
+    - mode='rolled_shaddai': Aged natural ivory-tan parchment roll with crisp black 'שדי' on outer roll
+    """
+    w, h = 512, 768
+    n = _fbm_noise(256, seed=701 if mode == "exposed" else 702, octaves=4)
+    n_im = Image.fromarray((n * 255).astype(np.uint8), mode="L").resize((w, h), Image.BICUBIC)
+    n_arr = np.asarray(n_im, dtype=np.float32) / 255.0
+
+    arr = np.zeros((h, w, 3), dtype=np.float32)
+    if mode == "exposed":
+        base = (0.93, 0.90, 0.83)
+        for c in range(3):
+            arr[:, :, c] = base[c] * (0.92 + 0.12 * n_arr)
+    else:
+        base = (0.76, 0.67, 0.52)
+        for c in range(3):
+            arr[:, :, c] = base[c] * (0.86 + 0.24 * n_arr)
+    img = Image.fromarray(np.clip(arr * 255, 0, 255).astype(np.uint8), mode="RGB")
+    d = ImageDraw.Draw(img)
+
+    if mode == "exposed":
+        f = ImageFont.truetype(FONT_SANS_BOLD, 24)
+        he_lines = [
+            "שמע ישראל ה' אלהינו ה' אחד",
+            "ואהבת את ה' אלהיך בכל לבבך",
+            "ובכל נפשך ובכל מאדך והיו",
+            "הדברים האלה אשר אנכי מצוך",
+            "היום על לבבך ושננתם לבניך",
+            "ודברת בם בשבתך בביתך ובלכתך",
+            "בדרך ובשכבך ובקומך וקשרתם",
+            "לאות על ידך והיו לטטפת בין",
+            "עיניך וכתבתם על מזזות ביתך",
+            "ובשעריך והיה אם שמע תשמעו",
+            "אל מצותי אשר אנכי מצוה אתכם",
+            "היום לאהבה את ה' אלהיכם",
+            "ולעבדו בכל לבבכם ובכל נפשכם",
+            "ונתתי מטר ארצכם בעתו יורה",
+            "ומלקוש ואספת דגנך ותירשך",
+            "ויצהרך ונתתי עשב בשדך לבהמתך",
+            "ואכלת ושבעת השמרו לכם פן",
+            "יפתה לבבכם וסרתם ועבדתם",
+            "אלהים אחרים והשתחויתם להם",
+            "למען ירבו ימיכם וימי בניכם",
+            "על האדמה אשר נשבע ה' לאבתיכם",
+        ]
+        y = 32
+        for line in he_lines:
+            bb = d.textbbox((0, 0), line, font=f)
+            tw = bb[2] - bb[0]
+            d.text(((w - tw) / 2, y), line, fill=(22, 18, 16), font=f)
+            y += 33
+    else:
+        # Subtle vertical parchment seam line + bold black 'שדי' in upper-middle right
+        d.line([(int(w * 0.12), 0), (int(w * 0.12), h)], fill=(120, 102, 76), width=3)
+        f = ImageFont.truetype(FONT_SANS_BOLD, 64)
+        txt = "שדי"
+        bb = d.textbbox((0, 0), txt, font=f)
+        tw = bb[2] - bb[0]
+        d.text(((w - tw) / 2, int(h * 0.24)), txt, fill=(32, 24, 18), font=f)
+
+    c_img = _load_packed_image(f"tex_{name}", img, "sRGB", use_jpeg=True)
+    return _make_bsdf_mat(name, metallic=0.0, roughness=0.72, color_img=c_img)
