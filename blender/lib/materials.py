@@ -113,6 +113,28 @@ def _make_bsdf_mat(name, base_color=(0.8, 0.8, 0.8, 1.0), metallic=0.0, roughnes
     return mat
 
 
+def _make_glass_mat(name="FM_CrystalGlass"):
+    """glTF-compatible clear optical crystal glass material."""
+    if name in bpy.data.materials:
+        return bpy.data.materials[name]
+    mat = bpy.data.materials.new(name=name)
+    mat.use_nodes = True
+    mat.blend_method = "BLEND" if hasattr(mat, "blend_method") else "OPAQUE"
+    bsdf = mat.node_tree.nodes.get("Principled BSDF")
+    bsdf.inputs["Base Color"].default_value = (0.86, 0.93, 0.98, 1.0)
+    bsdf.inputs["Metallic"].default_value = 0.05
+    bsdf.inputs["Roughness"].default_value = 0.06
+    bsdf.inputs["Alpha"].default_value = 0.34
+    if "Transmission Weight" in bsdf.inputs:
+        bsdf.inputs["Transmission Weight"].default_value = 0.82
+    if "IOR" in bsdf.inputs:
+        bsdf.inputs["IOR"].default_value = 1.52
+    if "Coat Weight" in bsdf.inputs:
+        bsdf.inputs["Coat Weight"].default_value = 0.6
+        bsdf.inputs["Coat Roughness"].default_value = 0.04
+    return mat
+
+
 def _fbm_noise(size=256, seed=1, octaves=4):
     """Truly seamless toroidal multi-octave numpy noise in [0, 1] (zero wrap seams!)."""
     rng = np.random.default_rng(seed)
@@ -315,6 +337,28 @@ def get_material_palette():
             "FM_Aluminum", (0.68, 0.69, 0.70, 1.0), metallic=0.90, roughness=0.34,
             rough_img=r_silver
         ),
+        # Creamy ivory Shabbat/Hanukkah wax candle & dark wick
+        "white_wax": _make_bsdf_mat(
+            "FM_WhiteWax", (0.92, 0.89, 0.82, 1.0), metallic=0.0, roughness=0.42
+        ),
+        "wick": _make_bsdf_mat(
+            "FM_Wick", (0.04, 0.035, 0.03, 1.0), metallic=0.0, roughness=0.90
+        ),
+        # Clear optical crystal glass insert (glTF-friendly semi-transparent glass)
+        "crystal_glass": _make_glass_mat("FM_CrystalGlass"),
+        # Rich polished wood & polychrome enamels (used in Jewish Artifacts, Color, Modern, Jewellery)
+        "walnut_wood": _make_bsdf_mat(
+            "FM_WalnutWood", (0.14, 0.068, 0.032, 1.0), metallic=0.02, roughness=0.28,
+            coat=0.30, coat_roughness=0.10
+        ),
+        "enamel_red": _make_bsdf_mat("FM_EnamelRed", (0.58, 0.035, 0.035, 1.0), metallic=0.08, roughness=0.14, coat=0.5, coat_roughness=0.06),
+        "enamel_blue": _make_bsdf_mat("FM_EnamelBlue", (0.025, 0.14, 0.52, 1.0), metallic=0.08, roughness=0.14, coat=0.5, coat_roughness=0.06),
+        "enamel_turquoise": _make_bsdf_mat("FM_EnamelTurq", (0.03, 0.42, 0.48, 1.0), metallic=0.08, roughness=0.14, coat=0.5, coat_roughness=0.06),
+        "enamel_green": _make_bsdf_mat("FM_EnamelGreen", (0.04, 0.34, 0.10, 1.0), metallic=0.08, roughness=0.14, coat=0.5, coat_roughness=0.06),
+        "enamel_yellow": _make_bsdf_mat("FM_EnamelYellow", (0.88, 0.62, 0.03, 1.0), metallic=0.08, roughness=0.14, coat=0.5, coat_roughness=0.06),
+        "enamel_orange": _make_bsdf_mat("FM_EnamelOrange", (0.82, 0.24, 0.02, 1.0), metallic=0.08, roughness=0.14, coat=0.5, coat_roughness=0.06),
+        "enamel_purple": _make_bsdf_mat("FM_EnamelPurple", (0.28, 0.04, 0.38, 1.0), metallic=0.08, roughness=0.14, coat=0.5, coat_roughness=0.06),
+        "enamel_white": _make_bsdf_mat("FM_EnamelWhite", (0.90, 0.89, 0.86, 1.0), metallic=0.04, roughness=0.16, coat=0.4, coat_roughness=0.06),
     }
 
 
@@ -421,22 +465,35 @@ def make_trophy_ribbon_material(name="FM_TrophyRibbon"):
     return _make_bsdf_mat(name, metallic=0.92, roughness=0.26, color_img=c_img, normal_img=n_img, normal_strength=0.45)
 
 
-def make_hebrew_banner_material(name, text, bg_rgb=(218, 174, 68), ink_rgb=(68, 44, 12), font_size=68):
-    """Curved gold ribbon banner with crisp Hebrew inscription (DejaVuSans-Bold has full Hebrew!)."""
-    w, h = 1024, 144
+def make_hebrew_banner_material(name, text, bg_rgb=(218, 174, 68), ink_rgb=(68, 44, 12), font_size=68, border=True):
+    """Curved gold ribbon banner or flush granite plaque with crisp Hebrew inscription."""
+    lines = text.split("\n")
+    w = 1024 if len(lines) == 1 else 512
+    h = 144 if len(lines) == 1 else max(256, len(lines) * (font_size + 28) + 40)
     img = Image.new("RGB", (w, h), bg_rgb)
     d = ImageDraw.Draw(img)
-    d.rectangle([0, 0, w, 10], fill=(244, 210, 118))
-    d.rectangle([0, h - 10, w, h], fill=(244, 210, 118))
-    d.rectangle([0, 10, w, 14], fill=ink_rgb)
-    d.rectangle([0, h - 14, w, h - 10], fill=ink_rgb)
+    if border:
+        d.rectangle([0, 0, w, 10], fill=(244, 210, 118))
+        d.rectangle([0, h - 10, w, h], fill=(244, 210, 118))
+        d.rectangle([0, 10, w, 14], fill=ink_rgb)
+        d.rectangle([0, h - 14, w, h - 10], fill=ink_rgb)
     f = ImageFont.truetype(FONT_SANS_BOLD, font_size)
-    bb = d.textbbox((0, 0), text, font=f)
-    tw, th = bb[2] - bb[0], bb[3] - bb[1]
-    d.text(((w - tw) / 2, (h - th) / 2 - 6), text, fill=ink_rgb, font=f)
+    if len(lines) == 1:
+        bb = d.textbbox((0, 0), text, font=f)
+        tw, th = bb[2] - bb[0], bb[3] - bb[1]
+        d.text(((w - tw) / 2 - bb[0], (h - th) / 2 - bb[1]), text, fill=ink_rgb, font=f)
+    else:
+        total_h = len(lines) * (font_size + 18)
+        y = (h - total_h) / 2
+        for ln in lines:
+            bb = d.textbbox((0, 0), ln, font=f)
+            tw = bb[2] - bb[0]
+            d.text(((w - tw) / 2, y), ln, fill=ink_rgb, font=f)
+            y += font_size + 18
     c_img = _load_packed_image(f"tex_{name}_col", img, "sRGB", use_jpeg=False)
     n_img = _load_normal_image(f"tex_{name}_nrm", img.convert("L"), strength=1.4)
-    return _make_bsdf_mat(name, metallic=0.88, roughness=0.26, color_img=c_img, normal_img=n_img, normal_strength=0.40)
+    return _make_bsdf_mat(name, metallic=0.88 if border else 0.16, roughness=0.26 if border else 0.18,
+                          color_img=c_img, normal_img=n_img, normal_strength=0.40 if border else 0.20)
 
 
 def make_round_hebrew_medallion_material(name, lines):

@@ -15,9 +15,9 @@ import {
   buildGraniteBlockBase,
   fitGroupToDimensions,
   buildCitySphereGlobe,
-} from './common.js?v=20261208-06';
-import { buildStylizedPerson } from './judaica.js?v=20261208-06';
-import { buildAnimalModel } from './animals.js?v=20261208-06';
+} from './common.js?v=20261208-07';
+import { buildStylizedPerson } from './judaica.js?v=20261208-07';
+import { buildAnimalModel } from './animals.js?v=20261208-07';
 
 /** Build any City Sphere (Moscow, Samara, Kazakhstan, Emirates, Concrete) */
 function buildWorldCitySphere(product, mats, rand) {
