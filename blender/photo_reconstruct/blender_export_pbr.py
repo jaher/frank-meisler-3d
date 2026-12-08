@@ -60,6 +60,28 @@ def main():
         for i in range(3):
             mins[i] = min(mins[i], w[i])
             maxs[i] = max(maxs[i], w[i])
+
+    # Clamp single-view depth exaggeration on slim plaques/mezuzahs/books to authentic catalog thickness
+    if cfg.get("clamp_depth_to_catalog", False):
+        cur_h = max(maxs[2] - mins[2], 1e-5)
+        cur_d = max(maxs[1] - mins[1], 1e-5)
+        cat_h = float(cfg["dims_cm"].get("height") or 18.0)
+        cat_d = float(cfg["dims_cm"].get("length") or 3.0)
+        target_ratio = cat_d / max(cat_h, 1.0)
+        cur_ratio = cur_d / cur_h
+        lo_r, hi_r = target_ratio * 0.72, target_ratio * 1.18
+        if cur_ratio > hi_r or cur_ratio < lo_r:
+            clamped_r = max(lo_r, min(hi_r, cur_ratio))
+            obj.scale.y *= (clamped_r / cur_ratio)
+            bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+            mins = [1e9, 1e9, 1e9]
+            maxs = [-1e9, -1e9, -1e9]
+            for c in obj.bound_box:
+                w = obj.matrix_world @ Vector(c)
+                for i in range(3):
+                    mins[i] = min(mins[i], w[i])
+                    maxs[i] = max(maxs[i], w[i])
+
     obj.location = (-(mins[0] + maxs[0]) * 0.5, -(mins[1] + maxs[1]) * 0.5, -mins[2])
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 

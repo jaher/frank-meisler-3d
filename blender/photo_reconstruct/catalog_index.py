@@ -27,7 +27,7 @@ def classify_material_profile(room, sku, name, desc):
 
     if s.startswith("WA-"):
         return "wall_relief"
-    if s == "C230" or "book" in text and "vistula" in text:
+    if s in ("C230", "Q") or ("book" in text and "vistula" in text):
         return "book_matte"
     if s in ("MM-001", "MM-003") or ("concrete" in text and s != "MM-004"):
         return "concrete"

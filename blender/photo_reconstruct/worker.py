@@ -266,10 +266,10 @@ def synthesize_pbr_maps(tex_rgb, mask_u8, uv_pos, profile, out_dir):
         is_metal = np.clip(1.0 - is_stone_wood + is_gold * 0.85, 0.0, 1.0)
         metallic = np.clip(0.88 * is_metal + 0.05 * (1.0 - is_metal), 0.04, 0.95)
         roughness = np.clip((0.46 - 0.28 * lum) * is_metal + (0.22 + 0.18 * (1.0 - lum)) * (1.0 - is_metal) + micro * 0.022, 0.12, 0.65)
-        n_amp = 2.4
-        micro_n = 0.028
+        n_amp = 1.7
+        micro_n = 0.020
         alb_out = rgb_f * (1.0 - is_metal[:, :, None] * 0.75) + rgb_metal_lifted * (is_metal[:, :, None] * 0.75)
-        coat, coat_r, n_str = 0.18, 0.14, 0.44
+        coat, coat_r, n_str = 0.18, 0.14, 0.35
     else:
         # Classic Frank Meisler sculpture: Silver / Gold / Bronze on Granite / Marble / Walnut base
         is_base_stone = (
@@ -387,8 +387,17 @@ def reconstruct_single_sku(task, shape_pipe, paint_pipe, rembg_fn, args):
     renderer = MeshRender(default_resolution=512, texture_size=1024, device="cpu", raster_mode="cr")
     renderer.load_mesh(tri_mesh)
 
-    azims = [0, 90, 180, 270, 0, 180]
-    elevs = [0, 0, 0, 0, 90, -90]
+    if args.paint_views == 4:
+        azims = [0, 90, 180, 270]
+        elevs = [0, 12, 12, 12]
+        cam_ids = [[0, 1, 2, 3]]
+        bake_weights = [1.6, 0.45, 0.65, 0.45]
+    else:
+        azims = [0, 90, 180, 270, 0, 180]
+        elevs = [0, 0, 0, 0, 90, -90]
+        cam_ids = [[0, 1, 2, 3, 4, 5]]
+        bake_weights = [1.5, 0.35, 0.55, 0.35, 0.25, 0.15]
+
     normals = [renderer.render_normal(e, a, use_abs_coor=True, return_type="pl") for e, a in zip(elevs, azims)]
     positions = [renderer.render_position(e, a, return_type="pl") for e, a in zip(elevs, azims)]
 
@@ -402,8 +411,8 @@ def reconstruct_single_sku(task, shape_pipe, paint_pipe, rembg_fn, args):
             num_inference_steps=15,
             generator=torch.Generator(device="cpu").manual_seed(0),
             width=512, height=512,
-            num_in_batch=6,
-            camera_info_gen=[[0, 1, 2, 3, 4, 5]],
+            num_in_batch=len(azims),
+            camera_info_gen=cam_ids,
             camera_info_ref=[[0]],
             normal_imgs=[normals],
             position_imgs=[positions],
@@ -432,8 +441,7 @@ def reconstruct_single_sku(task, shape_pipe, paint_pipe, rembg_fn, args):
         real_front_rgb = v0_up.clip(0, 255).astype(np.uint8)
 
     views_hi = [Image.fromarray(real_front_rgb)] + [v.resize((1024, 1024), Image.LANCZOS) for v in views[1:]]
-    weights = [1.5, 0.35, 0.55, 0.35, 0.25, 0.15]
-    tex, mask = renderer.bake_texture(views_hi, elevs, azims, exp=4, weights=weights)
+    tex, mask = renderer.bake_texture(views_hi, elevs, azims, exp=4, weights=bake_weights)
     tex_np = (tex.cpu().numpy() * 255).clip(0, 255).astype(np.uint8)
     mask_np = (mask.squeeze(-1).cpu().numpy().astype(np.uint8)) * 255
 
@@ -466,6 +474,7 @@ def reconstruct_single_sku(task, shape_pipe, paint_pipe, rembg_fn, args):
         "ref_photo": task["ref_photo"],
         "dims_cm": task["dims_cm"],
         "is_wall": False,
+        "clamp_depth_to_catalog": task["room"] == "mezuzahs" or task["profile"] == "book_matte",
         "compare_png": task["compare_png"],
         "out_glb": task["out_glb"],
         "front_elev_deg": 7.0,
@@ -492,8 +501,9 @@ def main():
     parser.add_argument("--room", required=True)
     parser.add_argument("--skus", nargs="*", default=None, help="Explicit list of fnames/SKUs to process")
     parser.add_argument("--threads", type=int, default=5)
-    parser.add_argument("--shape-steps", type=int, default=6)
-    parser.add_argument("--octree-res", type=int, default=280)
+    parser.add_argument("--shape-steps", type=int, default=5)
+    parser.add_argument("--octree-res", type=int, default=256)
+    parser.add_argument("--paint-views", type=int, choices=[4, 6], default=4)
     parser.add_argument("--skip-existing", action="store_true")
     args = parser.parse_args()
 

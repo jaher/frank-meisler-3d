@@ -22,8 +22,9 @@ def main():
     parser.add_argument("room", help="Gallery room slug (e.g. jerusalem)")
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--threads", type=int, default=5)
-    parser.add_argument("--shape-steps", type=int, default=6)
-    parser.add_argument("--octree-res", type=int, default=280)
+    parser.add_argument("--shape-steps", type=int, default=5)
+    parser.add_argument("--octree-res", type=int, default=256)
+    parser.add_argument("--paint-views", type=int, choices=[4, 6], default=4)
     parser.add_argument("--skus", nargs="*", default=None)
     parser.add_argument("--skip-existing", action="store_true")
     args = parser.parse_args()
@@ -64,6 +65,7 @@ def main():
             "--threads", str(threads),
             "--shape-steps", str(args.shape_steps),
             "--octree-res", str(args.octree_res),
+            "--paint-views", str(args.paint_views),
             "--skus", *shard,
         ]
         if args.skip_existing:
