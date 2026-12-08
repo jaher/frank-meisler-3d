@@ -14,10 +14,10 @@ import {
   buildSteppedHexBase,
   buildGraniteBlockBase,
   fitGroupToDimensions,
-} from './common.js?v=20261208-03';
-import { buildCitySphereGlobe } from './jerusalem.js?v=20261208-03';
-import { buildStylizedPerson } from './judaica.js?v=20261208-03';
-import { buildAnimalModel } from './animals.js?v=20261208-03';
+} from './common.js?v=20261208-04';
+import { buildCitySphereGlobe } from './jerusalem.js?v=20261208-04';
+import { buildStylizedPerson } from './judaica.js?v=20261208-04';
+import { buildAnimalModel } from './animals.js?v=20261208-04';
 
 /** Build any City Sphere (Moscow, Samara, Kazakhstan, Emirates, Concrete) */
 function buildWorldCitySphere(product, mats, rand) {

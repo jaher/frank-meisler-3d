@@ -2,17 +2,17 @@
  * Unified Procedural Sculpture Dispatcher — Covers All 599 Products Across All 14 Rooms
  */
 
-import { buildJerusalemModel } from './jerusalem.js?v=20261208-03';
+import { buildJerusalemModel } from './jerusalem.js?v=20261208-04';
 import {
   buildMezuzahModel,
   buildCandlestickModel,
   buildJewishArtifactModel,
   buildJewishFigureModel,
   buildKlezmerModel,
-} from './judaica.js?v=20261208-03';
-import { buildAnimalModel } from './animals.js?v=20261208-03';
-import { buildProfessionModel, buildUniversalOrSpecialModel } from './universal.js?v=20261208-03';
-import { buildJewelleryModel } from './jewellery.js?v=20261208-03';
+} from './judaica.js?v=20261208-04';
+import { buildAnimalModel } from './animals.js?v=20261208-04';
+import { buildProfessionModel, buildUniversalOrSpecialModel } from './universal.js?v=20261208-04';
+import { buildJewelleryModel } from './jewellery.js?v=20261208-04';
 
 export function buildSculptureForProduct(roomId, product) {
   switch (roomId) {

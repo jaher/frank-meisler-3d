@@ -272,7 +272,7 @@ def main():
         print("Saved:", shot_jump)
         cdp.eval("window.galleryApp.closeRoomJumpMenu();")
 
-        # 4. Verify Click-a-Product Walk-Up + Product Window (Detail or Folio)
+        # 4. Verify Click-a-Product Camera Glide -> Illuminated Folio Opens After Framing
         walkup_info = cdp.eval("""(() => {
             const app = window.galleryApp;
             const target = app.currentRoom.interactables.find(e => /LARGE BRONZE JERUSALEM SPHERE/i.test(e.product.name))
@@ -280,45 +280,60 @@ def main():
             const distBefore = app.walkthrough.pos.distanceTo(target.focusPos);
             app.selectEntry(target);
             const glideActiveRightAfterClick = Boolean(app.walkthrough.glide);
-            // Step the camera walk-up glide smoothly to arrival
+            const folio = document.getElementById('product-folio-modal');
+            const openBeforeGlideEnds = folio.classList.contains('open');
+            // Step the camera glide smoothly to arrival
             for (let i = 0; i < 60; i++) app.walkthrough.update(0.03);
             const distAfter = app.walkthrough.pos.distanceTo(target.focusPos);
             app.renderer.render(app.scene, app.camera);
-            const folio = document.getElementById('product-folio-modal');
-            const detail = document.getElementById('detail-panel');
-            const isFolio = Boolean(folio);
-            const modalOpen = isFolio ? folio.classList.contains('open') : !detail.classList.contains('hidden');
             return {
                 distBefore: Number(distBefore.toFixed(2)),
                 distAfter: Number(distAfter.toFixed(2)),
                 glideActiveRightAfterClick,
-                isFolio,
-                modalOpen,
-                title: (document.getElementById('folio-name') || document.getElementById('detail-name')).textContent,
-                price: (document.getElementById('folio-price') || document.getElementById('detail-price')).textContent,
-                dims: (document.getElementById('folio-dims') || document.getElementById('detail-dims')).textContent,
-                buyHref: (document.getElementById('folio-buy-link') || document.getElementById('detail-buy-link')).href,
+                openBeforeGlideEnds,
+                modalOpen: folio.classList.contains('open'),
+                category: document.getElementById('folio-category').textContent,
+                sku: document.getElementById('folio-sku').textContent,
+                title: document.getElementById('folio-name').textContent,
+                price: document.getElementById('folio-price').textContent,
+                dimsCm: document.getElementById('folio-dims').textContent,
+                dimsIn: document.getElementById('folio-dims-in').textContent,
+                buyHref: document.getElementById('folio-buy-link').href,
             };
         })()""")
-        print("WALK-UP & PRODUCT WINDOW:", json.dumps(walkup_info, indent=2, ensure_ascii=False))
+        print("WALK-UP & FOLIO:", json.dumps(walkup_info, indent=2, ensure_ascii=False))
         assert walkup_info["glideActiveRightAfterClick"] is True
+        assert walkup_info["openBeforeGlideEnds"] is False, "Folio should wait for camera glide to frame piece!"
         assert walkup_info["distAfter"] < 0.08
         assert walkup_info["modalOpen"] is True
+        assert "cm" in walkup_info["dimsCm"] and "″" in walkup_info["dimsIn"]
         assert "frank-meisler.com" in walkup_info["buyHref"]
         time.sleep(1.5)
-        shot_modal = os.path.join(OUT_DIR, "03_folio_open.png" if mode == "folio" else "03_fp_walkup.png")
+        shot_modal = os.path.join(OUT_DIR, "03_folio_open.png")
         cdp.screenshot(shot_modal)
         print("Saved:", shot_modal)
 
-        # Verify Esc closes modal cleanly
+        # Verify Esc closes folio cleanly & returns to room
         esc_closed = cdp.eval("""(() => {
             window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
             const folio = document.getElementById('product-folio-modal');
-            const detail = document.getElementById('detail-panel');
-            return folio ? !folio.classList.contains('open') : detail.classList.contains('hidden');
+            return { closed: !folio.classList.contains('open'), walkReEnabled: window.galleryApp.walkthrough.enabled };
         })()""")
-        print("ESC CLOSES PRODUCT WINDOW:", esc_closed)
-        assert esc_closed is True
+        print("ESC CLOSES FOLIO:", esc_closed)
+        assert esc_closed["closed"] is True and esc_closed["walkReEnabled"] is True
+
+        # Verify ✕ button closes folio cleanly too
+        x_closed = cdp.eval("""(() => {
+            const app = window.galleryApp;
+            const target = app.currentRoom.interactables[1];
+            app.selectEntry(target, { instant: true });
+            const wasOpen = document.getElementById('product-folio-modal').classList.contains('open');
+            document.getElementById('folio-close').click();
+            const isClosed = !document.getElementById('product-folio-modal').classList.contains('open');
+            return { wasOpen, isClosed };
+        })()""")
+        print("X BUTTON CLOSES FOLIO:", x_closed)
+        assert x_closed["wasOpen"] is True and x_closed["isClosed"] is True
 
         # 5. Verify Mobile Viewport Virtual Joystick + Drag Look
         cdp.call("Emulation.setDeviceMetricsOverride", {
@@ -344,6 +359,17 @@ def main():
         shot_mob = os.path.join(OUT_DIR, "04_fp_mobile_joystick.png")
         cdp.screenshot(shot_mob)
         print("Saved:", shot_mob)
+
+        # Also capture mobile folio screenshot
+        cdp.eval("""(() => {
+            const app = window.galleryApp;
+            const target = app.currentRoom.interactables[0];
+            app.selectEntry(target, { instant: true });
+        })()""")
+        time.sleep(0.8)
+        shot_mob_folio = os.path.join(OUT_DIR, "05_folio_mobile.png")
+        cdp.screenshot(shot_mob_folio)
+        print("Saved:", shot_mob_folio)
 
         print("CONSOLE ERRORS:", cdp.console_errors)
         assert len(cdp.console_errors) == 0, f"Console errors: {cdp.console_errors}"

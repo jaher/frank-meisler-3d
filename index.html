@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,300;0,400;0,700;1,300&family=Oranienbaum&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261208-03" />
+  <link rel="stylesheet" href="styles.css?v=20261208-04" />
   <script type="importmap">
     {
       "imports": {
@@ -125,63 +125,86 @@
     </footer>
   </div>
 
-  <!-- Product Detail Dossier Panel -->
-  <aside id="detail-panel" class="detail-panel hidden" aria-label="Sculpture details" aria-hidden="true">
-    <div class="detail-topbar">
-      <span id="detail-category" class="detail-category">JUDAICA · JERUSALEM</span>
-      <div class="detail-nav-btns">
-        <button id="detail-prev" class="icon-btn" type="button" title="Previous piece in room (←)" aria-label="Previous piece">‹</button>
-        <button id="detail-next" class="icon-btn" type="button" title="Next piece in room (→)" aria-label="Next piece">›</button>
-        <button id="detail-close" class="icon-btn" type="button" title="Close panel (Esc)" aria-label="Close panel">✕</button>
+  <!-- Illuminated Fine Art Product Folio (modeled on hanukkah-3d's Book of the Maccabees folio) -->
+  <div id="product-folio-modal" class="folio-modal hidden" role="dialog" aria-modal="true" aria-labelledby="folio-name" aria-hidden="true">
+    <div id="product-folio" class="product-folio">
+      <div class="folio-topbar">
+        <div class="folio-brand">
+          <span class="folio-brand-crest" aria-hidden="true">◆</span>
+          <span class="folio-brand-title">FRANK MEISLER</span>
+          <span class="folio-brand-sep" aria-hidden="true">·</span>
+          <span id="folio-brand-room" class="folio-brand-room">JUDAICA · JERUSALEM</span>
+        </div>
+        <div class="folio-topbar-actions">
+          <span id="folio-piece-counter" class="folio-piece-counter">Folio 1 of 25</span>
+          <button id="folio-close" class="folio-close-btn" type="button" aria-label="Close product folio and return to gallery" title="Close (Esc)">✕</button>
+        </div>
+      </div>
+
+      <div class="folio-spread-wrap">
+        <div id="folio-spread" class="folio-spread">
+          <!-- Left Page: Gold-Framed Product Art Plate -->
+          <div class="folio-page folio-page-left">
+            <div class="folio-art-frame">
+              <img id="folio-img" class="folio-art-img" alt="" loading="lazy" decoding="async" />
+              <div id="folio-no-img" class="folio-no-img hidden">NO PHOTOGRAPH AVAILABLE</div>
+              <div class="folio-art-vignette" aria-hidden="true"></div>
+            </div>
+            <div id="folio-thumbs" class="folio-thumbs"></div>
+          </div>
+
+          <!-- Center Open-Book Spine Gutter -->
+          <div class="folio-gutter" aria-hidden="true"></div>
+
+          <!-- Right Page: Fine Art Monograph Dossier -->
+          <div id="folio-page-right" class="folio-page folio-page-right">
+            <div class="folio-meta-row">
+              <span id="folio-category" class="folio-category-badge">JUDAICA · JERUSALEM</span>
+              <span id="folio-sku" class="folio-sku">Catalog # K020-2</span>
+            </div>
+
+            <h2 id="folio-name" class="folio-title"></h2>
+
+            <div class="folio-ornament" aria-hidden="true"><span>✦</span></div>
+
+            <div class="folio-price-block">
+              <span id="folio-price" class="folio-price"></span>
+              <span id="folio-stock" class="folio-stock">Available</span>
+            </div>
+
+            <div class="folio-dims-card">
+              <div class="folio-dims-main">
+                <span class="folio-spec-label">DIMENSIONS</span>
+                <span id="folio-dims" class="folio-dims-cm"></span>
+              </div>
+              <div class="folio-dims-sub">
+                <span id="folio-dims-source" class="folio-dims-source"></span>
+                <span id="folio-dims-in" class="folio-dims-in"></span>
+              </div>
+            </div>
+
+            <p id="folio-desc" class="folio-desc"></p>
+
+            <div class="folio-cta-wrap">
+              <a id="folio-buy-link" class="folio-buy-btn" href="#" target="_blank" rel="noopener noreferrer">
+                VIEW ON FRANK-MEISLER.COM <span aria-hidden="true">↗</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="folio-footer">
+        <button id="folio-prev" class="folio-nav-btn" type="button" title="Previous piece in room (←)">
+          <span aria-hidden="true">←</span> Previous Piece
+        </button>
+        <span id="folio-footer-note" class="folio-footer-note"></span>
+        <button id="folio-next" class="folio-nav-btn folio-nav-primary" type="button" title="Next piece in room (→)">
+          Next Piece <span aria-hidden="true">→</span>
+        </button>
       </div>
     </div>
-
-    <div class="detail-scroll">
-      <div class="detail-photo-stage">
-        <img id="detail-img" class="detail-img" alt="" loading="lazy" decoding="async" />
-        <div id="detail-no-img" class="detail-no-img hidden">NO PHOTOGRAPH AVAILABLE</div>
-      </div>
-      <div id="detail-thumbs" class="detail-thumbs"></div>
-
-      <div class="detail-body">
-        <div class="detail-sku-row">
-          <span id="detail-sku" class="detail-sku"></span>
-          <span id="detail-stock" class="detail-stock"></span>
-        </div>
-        <h2 id="detail-name" class="detail-name"></h2>
-        <div class="detail-price-row">
-          <span id="detail-price" class="detail-price"></span>
-        </div>
-
-        <div class="detail-rule"></div>
-
-        <div class="detail-specs">
-          <div class="spec-row">
-            <span class="spec-label">DIMENSIONS</span>
-            <span id="detail-dims" class="spec-value"></span>
-          </div>
-          <div class="spec-row">
-            <span class="spec-label">MEASUREMENT</span>
-            <span id="detail-dims-source" class="spec-value spec-muted"></span>
-          </div>
-          <div id="detail-raw-row" class="spec-row">
-            <span class="spec-label">CATALOG NOTE</span>
-            <span id="detail-dims-raw" class="spec-value spec-muted"></span>
-          </div>
-        </div>
-
-        <div class="detail-rule"></div>
-
-        <p id="detail-desc" class="detail-desc"></p>
-      </div>
-    </div>
-
-    <div class="detail-footer">
-      <a id="detail-buy-link" class="buy-btn" href="#" target="_blank" rel="noopener noreferrer">
-        VIEW ON FRANK-MEISLER.COM <span aria-hidden="true">↗</span>
-      </a>
-    </div>
-  </aside>
+  </div>
 
   <!-- Catalog Search & Browse Drawer -->
   <aside id="catalog-drawer" class="catalog-drawer hidden" aria-label="Search full catalog" aria-hidden="true">
@@ -198,6 +221,6 @@
     <div id="catalog-list" class="drawer-list"></div>
   </aside>
 
-  <script type="module" src="js/main.js?v=20261208-03"></script>
+  <script type="module" src="js/main.js?v=20261208-04"></script>
 </body>
 </html>

@@ -5,24 +5,26 @@
  *   drag-to-look + mobile virtual joystick + solid wall & plinth collisions)
  * - Starts at the gallery entrance looking down the main hall
  * - Room-jump quick-travel menu + clickable adjoining-room doorways
- * - Click any product to walk right up to it and open its detail window
+ * - Clicking any product glides the camera to frame the sculpture, then opens
+ *   the Illuminated Fine Art Product Folio (modeled on hanukkah-3d's Maccabees folio)
  * - All 599 products from data/catalog.json across all 14 rooms & 4 wings
  */
 
 import * as THREE from 'three';
-import { buildGalleryEnvironment } from './shaders.js?v=20261208-03';
+import { buildGalleryEnvironment } from './shaders.js?v=20261208-04';
 import {
   WINGS,
   ROOM_META_MAP,
   loadCatalog,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261208-03';
-import { buildGalleryRoom } from './gallery.js?v=20261208-03';
-import { buildSculptureForProduct } from './models/index.js?v=20261208-03';
-import { FirstPersonWalkthrough } from './walkthrough.js?v=20261208-03';
+} from './catalog.js?v=20261208-04';
+import { buildGalleryRoom } from './gallery.js?v=20261208-04';
+import { buildSculptureForProduct } from './models/index.js?v=20261208-04';
+import { FirstPersonWalkthrough } from './walkthrough.js?v=20261208-04';
+import { ProductFolioModal } from './product-folio.js?v=20261208-04';
 
-export const ASSET_VERSION = '20261208-03';
+export const ASSET_VERSION = '20261208-04';
 
 const ORDERED_ROOM_IDS = Array.from(ROOM_META_MAP.keys());
 
@@ -37,7 +39,7 @@ class FrankMeislerGalleryApp {
     this.loadingDetail = document.getElementById('loading-detail');
     this.loadingPct = document.getElementById('loading-pct');
 
-    // HUD & Panels
+    // HUD & Navigation
     this.wingNav = document.getElementById('wing-nav');
     this.roomPills = document.getElementById('room-pills');
     this.roomCounter = document.getElementById('room-counter');
@@ -55,22 +57,6 @@ class FrankMeislerGalleryApp {
     this.joystickBase = document.getElementById('joystick-base');
     this.joystickKnob = document.getElementById('joystick-knob');
 
-    this.detailPanel = document.getElementById('detail-panel');
-    this.detailCategory = document.getElementById('detail-category');
-    this.detailImg = document.getElementById('detail-img');
-    this.detailNoImg = document.getElementById('detail-no-img');
-    this.detailThumbs = document.getElementById('detail-thumbs');
-    this.detailSku = document.getElementById('detail-sku');
-    this.detailStock = document.getElementById('detail-stock');
-    this.detailName = document.getElementById('detail-name');
-    this.detailPrice = document.getElementById('detail-price');
-    this.detailDims = document.getElementById('detail-dims');
-    this.detailDimsSource = document.getElementById('detail-dims-source');
-    this.detailDimsRaw = document.getElementById('detail-dims-raw');
-    this.detailRawRow = document.getElementById('detail-raw-row');
-    this.detailDesc = document.getElementById('detail-desc');
-    this.detailBuyLink = document.getElementById('detail-buy-link');
-
     this.catalogDrawer = document.getElementById('catalog-drawer');
     this.catalogSearch = document.getElementById('catalog-search');
     this.catalogList = document.getElementById('catalog-list');
@@ -80,6 +66,7 @@ class FrankMeislerGalleryApp {
     this.camera = null;
     this.renderer = null;
     this.walkthrough = null;
+    this.folio = null;
     this.clock = new THREE.Clock();
 
     this.catalog = null;
@@ -119,6 +106,14 @@ class FrankMeislerGalleryApp {
 
       this.setProgress(45, 'Initializing WebGL renderer & studio lighting…', 'PMREM environment & GLSL shaders');
       this.setupThree();
+
+      this.folio = new ProductFolioModal({
+        onClose: () => {
+          this.selectedEntry = null;
+          this.walkthrough.enabled = true;
+        },
+        onStep: (delta) => this.stepFolio(delta),
+      });
 
       this.setProgress(75, `Opening the ${initialMeta.label} Gallery…`, `${this.catalog.byRoom.get(initialRoom).length} pieces at true scale`);
       this.loadRoom(initialRoom);
@@ -176,8 +171,8 @@ class FrankMeislerGalleryApp {
         }
       },
       onManualMove: () => {
-        if (this.selectedEntry && !this.detailPanel.classList.contains('hidden')) {
-          this.closeDetail(false);
+        if (this.folio && this.folio.isOpen) {
+          this.folio.close();
         }
       },
     });
@@ -271,7 +266,9 @@ class FrankMeislerGalleryApp {
     const roomMeta = ROOM_META_MAP.get(roomId);
     if (!roomMeta) return;
 
-    this.closeDetail(false);
+    if (this.folio) this.folio.close(true);
+    this.selectedEntry = null;
+    this.walkthrough.enabled = true;
     this.hoveredEntry = null;
     this.hideTooltip();
 
@@ -294,7 +291,6 @@ class FrankMeislerGalleryApp {
     this.currentRoom.scaleGroup.visible = this.scaleVisible;
     this.scene.add(this.currentRoom.root);
 
-    // Spawn visitor at the room entrance looking down the main hall!
     this.walkthrough.setRoom(this.currentRoom);
 
     this.footerWing.textContent = roomMeta.wingLabel;
@@ -304,114 +300,58 @@ class FrankMeislerGalleryApp {
   }
 
   /**
-   * Clicking a product smoothly walks the visitor up to frame the piece,
-   * then opens its product window upon arrival.
+   * Clicking a product smoothly glides the camera to frame the sculpture in 3D,
+   * then opens the Illuminated Product Folio upon arrival (matching hanukkah-3d).
    */
-  selectEntry(entry, { instant = false } = {}) {
+  selectEntry(entry, { instant = false, direction = 0 } = {}) {
     if (!entry) return;
     if (this.walkthrough.isPointerLocked) {
       this.walkthrough.exitPointerLock();
     }
-    if (!this.selectedEntry) {
-      this.walkthrough.saveCurrentView();
-    }
+    this.closeRoomJumpMenu();
     this.selectedEntry = entry;
     this.hideTooltip();
 
+    const list = this.currentRoom?.interactables || [];
+    const idx = Math.max(0, list.indexOf(entry));
+    const total = Math.max(1, list.length);
+
     if (instant) {
       this.walkthrough.teleportTo(entry.focusPos, entry.focusTarget);
-      this.openDetail(entry.product);
+      this.walkthrough.enabled = false;
+      this.folio.open(entry.product, { index: idx, total, direction });
       return;
     }
 
+    // If folio is already open (stepping Prev/Next), swap content while camera glides behind it!
+    if (this.folio.isOpen) {
+      this.folio.renderProduct(entry.product, { index: idx, total, direction });
+      this.walkthrough.walkTo(entry.focusPos, entry.focusTarget, 0.72);
+      return;
+    }
+
+    // Camera glides smoothly to frame the piece BEFORE the folio opens
     const dist = this.walkthrough.pos.distanceTo(entry.focusPos);
-    const duration = Math.max(0.45, Math.min(1.05, 0.42 + dist * 0.11));
+    const duration = Math.max(0.45, Math.min(0.95, 0.42 + dist * 0.10));
     this.walkthrough.walkTo(entry.focusPos, entry.focusTarget, duration, () => {
       if (this.selectedEntry === entry) {
-        this.openDetail(entry.product);
+        this.walkthrough.enabled = false;
+        this.folio.open(entry.product, { index: idx, total });
       }
     });
   }
 
-  openDetail(product) {
-    const meta = ROOM_META_MAP.get(product._roomId);
-    this.detailCategory.textContent = `${meta ? meta.wingLabel : 'GALLERY'} · ${meta ? meta.label.toUpperCase() : ''}`;
-    this.detailSku.textContent = product.sku ? `CATALOG # ${product.sku}` : `ID # ${product.id}`;
-    this.detailStock.textContent = product.in_stock ? 'AVAILABLE' : 'BY INQUIRY';
-    this.detailName.textContent = product.name || '';
-    this.detailPrice.textContent = formatPrice(product.price_usd);
-    this.detailDims.textContent = formatDims(product.dimensions_cm);
-    this.detailDimsSource.textContent =
-      product.dimensions_source === 'page'
-        ? 'Published on frank-meisler.com'
-        : 'Estimated from gallery photograph';
-
-    if (product.dimensions_raw && product.dimensions_raw.length > 2) {
-      this.detailRawRow.classList.remove('hidden');
-      this.detailDimsRaw.textContent = product.dimensions_raw;
-    } else {
-      this.detailRawRow.classList.add('hidden');
-    }
-
-    this.detailDesc.textContent =
-      product.description ||
-      'Handmade Frank Meisler fine art metal sculpture crafted in Old Jaffa, Israel. Accompanied by an official Frank Meisler Gallery certificate of authenticity.';
-
-    this.detailBuyLink.href = product.url || 'https://frank-meisler.com/';
-
-    const imgs = product.images || [];
-    this.detailThumbs.innerHTML = '';
-    if (imgs.length > 0) {
-      this.detailImg.classList.remove('hidden');
-      this.detailNoImg.classList.add('hidden');
-      this.detailImg.src = imgs[0];
-      this.detailImg.alt = product.name || '';
-
-      if (imgs.length > 1) {
-        imgs.slice(0, 8).forEach((url, idx) => {
-          const thumb = document.createElement('img');
-          thumb.src = url;
-          thumb.alt = `${product.name} view ${idx + 1}`;
-          thumb.loading = 'lazy';
-          thumb.decoding = 'async';
-          thumb.className = `detail-thumb${idx === 0 ? ' active' : ''}`;
-          thumb.addEventListener('click', () => {
-            this.detailImg.src = url;
-            this.detailThumbs.querySelectorAll('.detail-thumb').forEach((el) => el.classList.remove('active'));
-            thumb.classList.add('active');
-          });
-          this.detailThumbs.appendChild(thumb);
-        });
-      }
-    } else {
-      this.detailImg.classList.add('hidden');
-      this.detailImg.removeAttribute('src');
-      this.detailNoImg.classList.remove('hidden');
-    }
-
-    this.detailPanel.classList.remove('hidden');
-    this.detailPanel.setAttribute('aria-hidden', 'false');
-  }
-
-  closeDetail(restoreView = false) {
-    this.selectedEntry = null;
-    this.detailPanel.classList.add('hidden');
-    this.detailPanel.setAttribute('aria-hidden', 'true');
-    if (restoreView && this.walkthrough) {
-      this.walkthrough.restoreSavedView(0.55);
-    }
-  }
-
-  stepDetail(delta) {
+  stepFolio(delta) {
     if (!this.currentRoom || !this.currentRoom.interactables.length) return;
     const list = this.currentRoom.interactables;
     const idx = this.selectedEntry ? list.indexOf(this.selectedEntry) : -1;
     const nextIdx = (idx + delta + list.length) % list.length;
-    this.selectEntry(list[nextIdx]);
+    this.selectEntry(list[nextIdx], { direction: delta });
   }
 
   openCatalogDrawer() {
     this.closeRoomJumpMenu();
+    if (this.folio.isOpen) this.folio.close(true);
     this.walkthrough.exitPointerLock();
     this.walkthrough.enabled = false;
     this.catalogDrawer.classList.remove('hidden');
@@ -423,7 +363,9 @@ class FrankMeislerGalleryApp {
   closeCatalogDrawer() {
     this.catalogDrawer.classList.add('hidden');
     this.catalogDrawer.setAttribute('aria-hidden', 'true');
-    this.walkthrough.enabled = true;
+    if (!this.folio.isOpen) {
+      this.walkthrough.enabled = true;
+    }
   }
 
   renderCatalogList(query = '') {
@@ -527,7 +469,6 @@ class FrankMeislerGalleryApp {
       this.renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
-    // Close Room-Jump menu on outside click
     document.addEventListener('pointerdown', (e) => {
       if (!this.roomJumpMenu.classList.contains('hidden')) {
         if (!this.roomJumpMenu.contains(e.target) && !this.roomJumpBtn.contains(e.target)) {
@@ -541,7 +482,7 @@ class FrankMeislerGalleryApp {
     });
 
     this.canvas.addEventListener('pointermove', (e) => {
-      if (this.walkthrough.isPointerLocked) return;
+      if (this.walkthrough.isPointerLocked || this.folio.isOpen) return;
       const rect = this.canvas.getBoundingClientRect();
       this.pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       this.pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -571,8 +512,8 @@ class FrankMeislerGalleryApp {
     });
 
     this.canvas.addEventListener('pointerup', (e) => {
+      if (this.folio.isOpen) return;
       if (this.walkthrough.isPointerLocked) {
-        // Click while pointer-locked inspects whatever is centered under the reticle!
         const hit = this.pickTarget(this.centerNdc);
         if (hit && hit.type === 'sculpture') {
           this.selectEntry(hit.entry);
@@ -586,7 +527,7 @@ class FrankMeislerGalleryApp {
 
       const dx = e.clientX - this.pointerDownPos.x;
       const dy = e.clientY - this.pointerDownPos.y;
-      if (Math.hypot(dx, dy) > 6) return; // drag-look, not a click
+      if (Math.hypot(dx, dy) > 6) return;
 
       const rect = this.canvas.getBoundingClientRect();
       this.pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -606,7 +547,7 @@ class FrankMeislerGalleryApp {
     this.pointerLockBtn.addEventListener('click', () => {
       if (this.walkthrough.isPointerLocked) this.walkthrough.exitPointerLock();
       else {
-        this.closeDetail(false);
+        if (this.folio.isOpen) this.folio.close();
         this.closeCatalogDrawer();
         this.closeRoomJumpMenu();
         this.walkthrough.requestPointerLock();
@@ -614,7 +555,7 @@ class FrankMeislerGalleryApp {
     });
 
     document.getElementById('btn-reset-view').addEventListener('click', () => {
-      this.closeDetail(false);
+      if (this.folio.isOpen) this.folio.close();
       if (this.currentRoom) {
         this.walkthrough.walkTo(this.currentRoom.entranceSpawn.pos, this.currentRoom.entranceSpawn.target, 0.8);
       }
@@ -634,26 +575,32 @@ class FrankMeislerGalleryApp {
     document.getElementById('drawer-close').addEventListener('click', () => this.closeCatalogDrawer());
     this.catalogSearch.addEventListener('input', () => this.renderCatalogList(this.catalogSearch.value));
 
-    document.getElementById('detail-close').addEventListener('click', () => this.closeDetail(false));
-    document.getElementById('detail-prev').addEventListener('click', () => this.stepDetail(-1));
-    document.getElementById('detail-next').addEventListener('click', () => this.stepDetail(1));
-
     window.addEventListener('keydown', (e) => {
       if (document.activeElement === this.catalogSearch) {
         if (e.key === 'Escape') this.closeCatalogDrawer();
         return;
       }
       if (e.key === 'Escape') {
-        this.closeDetail(false);
-        this.closeCatalogDrawer();
-        this.closeRoomJumpMenu();
+        if (this.folio.isOpen) {
+          this.folio.close();
+        } else {
+          this.closeCatalogDrawer();
+          this.closeRoomJumpMenu();
+        }
+      } else if (this.folio.isOpen) {
+        if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          this.stepFolio(1);
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          this.stepFolio(-1);
+        }
       } else if (e.key === '/' || e.key === 'k') {
         e.preventDefault();
         this.openCatalogDrawer();
       } else if (e.key === 'j' || e.key === 'J') {
         this.toggleRoomJumpMenu();
       } else if (e.key === 'r' || e.key === 'R') {
-        this.closeDetail(false);
         if (this.currentRoom) {
           this.walkthrough.walkTo(this.currentRoom.entranceSpawn.pos, this.currentRoom.entranceSpawn.target, 0.8);
         }
@@ -681,7 +628,6 @@ class FrankMeislerGalleryApp {
 
     this.walkthrough.update(dt);
 
-    // Update center-reticle target label when pointer-locked
     if (this.walkthrough.isPointerLocked && this.currentRoom) {
       const hit = this.pickTarget(this.centerNdc);
       if (hit && hit.type === 'sculpture') {
