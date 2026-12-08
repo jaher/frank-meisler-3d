@@ -843,9 +843,15 @@ def make_signature_plaque_material(name="FM_SigPlaque", text="Frank Meisler",
         d = ImageDraw.Draw(img)
         d.rectangle([6, 6, w - 7, h - 7], outline=(98, 72, 26), width=8)
         d.rectangle([18, 18, w - 19, h - 19], outline=(235, 198, 108), width=4)
-        f = ImageFont.truetype(FONT_SERIF_BOLD, 56 if len(text) <= 10 else 44)
+        fs = 56 if len(text) <= 10 else 44
+        f = ImageFont.truetype(FONT_SERIF_BOLD, fs)
         bbox = d.textbbox((0, 0), text, font=f)
         tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+        while tw > w - 54 and fs > 20:
+            fs -= 2
+            f = ImageFont.truetype(FONT_SERIF_BOLD, fs)
+            bbox = d.textbbox((0, 0), text, font=f)
+            tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
         d.text(((w - tw) / 2 + 2, (h - th) / 2 - 4 + 2), text, fill=(75, 52, 16), font=f)
         d.text(((w - tw) / 2, (h - th) / 2 - 4), text, fill=(238, 206, 122), font=f)
         img = _overlay_metal_grain_on_pil(img, 0.14, seed=901)

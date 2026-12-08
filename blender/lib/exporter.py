@@ -24,21 +24,23 @@ from mathutils.bvhtree import BVHTree
 
 # Keywords identifying materials with explicit UV-aligned artwork/text or transparency
 _PRESERVE_UV_KEYWORDS = (
-    "photo", "print", "sig", "plaque", "ribbon", "banner", "medallion",
-    "inscribed", "back", "klaf", "filigree", "logo", "emblem", "flag",
-    "card", "glass", "crystal", "dial", "clock", "face", "label", "art",
-    "relief", "engrave", "portrait", "canvas", "scroll",
+    "photo", "print", "sig", "plaque", "plq", "plate", "ribbon", "banner",
+    "medallion", "inscribed", "back", "klaf", "filigree", "logo", "emblem",
+    "flag", "card", "glass", "crystal", "dial", "clock", "face", "label",
+    "art", "relief", "engrave", "portrait", "canvas", "scroll", "stele",
+    "pic", "cover", "dedication", "shaddai", "tribe",
 )
 
 # Keywords identifying materials that should NOT receive darkened crevice vertex-color patina
 _SKIP_VC_KEYWORDS = (
-    "photo", "print", "sig", "plaque", "ribbon", "banner", "medallion",
-    "inscribed", "klaf", "logo", "emblem", "flag", "glass", "crystal",
-    "cavity", "wick", "wax", "dial", "clock", "canvas", "art",
+    "photo", "print", "sig", "plaque", "plq", "plate", "ribbon", "banner",
+    "medallion", "inscribed", "klaf", "logo", "emblem", "flag", "glass",
+    "crystal", "cavity", "wick", "wax", "dial", "clock", "canvas", "art",
+    "stele", "pic", "cover", "dedication",
 )
 
 
-def _material_matches(mat, keywords):
+def _material_matches(mat, keywords, preserve_custom_tex=False):
     if mat is None:
         return False
     nm = mat.name.lower()
@@ -48,8 +50,15 @@ def _material_matches(mat, keywords):
         for node in mat.node_tree.nodes:
             if node.type == "TEX_IMAGE" and node.image is not None:
                 inm = node.image.name.lower()
-                if any(k in inm for k in ("photo", "print", "sig", "plaque", "ribbon", "banner", "medallion", "klaf", "inscribed", "scroll", "tex_fm_")):
+                if preserve_custom_tex and inm.startswith("tex_") and "conc" not in inm:
                     return True
+                if any(k in inm for k in (
+                    "photo", "print", "sig", "plaque", "plq", "plate", "ribbon",
+                    "banner", "medallion", "klaf", "inscribed", "scroll",
+                    "stele", "pic", "cover", "dedication", "tex_fm_",
+                )):
+                    if "conc" not in inm:
+                        return True
     return False
 
 
@@ -170,7 +179,7 @@ def apply_foundry_surface_detail():
             continue
 
         # Identify per-slot flags
-        preserve_uv_slots = {idx for idx, m in enumerate(mats) if _material_matches(m, _PRESERVE_UV_KEYWORDS)}
+        preserve_uv_slots = {idx for idx, m in enumerate(mats) if _material_matches(m, _PRESERVE_UV_KEYWORDS, preserve_custom_tex=True)}
         skip_vc_slots = {idx for idx, m in enumerate(mats) if _material_matches(m, _SKIP_VC_KEYWORDS)}
         all_skip_vc = len(skip_vc_slots) == len(mats)
 
