@@ -3,10 +3,9 @@
  * (zero procedural geometry for rebuilt rooms), transitioning room-by-room across all 14 rooms.
  */
 
-import { BLENDER_ROOMS, buildGlbSculpture } from './glb-loader.js?v=20261208-15';
-import { buildAnimalModel } from './animals.js?v=20261208-15';
-import { buildUniversalOrSpecialModel } from './universal.js?v=20261208-15';
-import { buildJewelleryModel } from './jewellery.js?v=20261208-15';
+import { BLENDER_ROOMS, buildGlbSculpture } from './glb-loader.js?v=20261208-16';
+import { buildAnimalModel } from './animals.js?v=20261208-16';
+import { buildJewelleryModel } from './jewellery.js?v=20261208-16';
 
 export function buildSculptureForProduct(roomId, product, assetVersion) {
   if (BLENDER_ROOMS.has(roomId)) {
@@ -16,9 +15,7 @@ export function buildSculptureForProduct(roomId, product, assetVersion) {
     case 'animals':
       return buildAnimalModel(product);
     case 'jewellery':
-      return buildJewelleryModel(product);
-    case 'universal-sculptures':
     default:
-      return buildUniversalOrSpecialModel(product);
+      return buildJewelleryModel(product);
   }
 }
