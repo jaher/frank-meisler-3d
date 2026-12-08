@@ -108,6 +108,7 @@ export class FirstPersonWalkthrough {
     this.canvas = canvas;
     this.onPointerLockChange = callbacks.onPointerLockChange || (() => {});
     this.onManualMove = callbacks.onManualMove || (() => {});
+    this.canDblClickLock = callbacks.canDblClickLock || (() => true);
 
     this.camera.rotation.order = 'YXZ';
 
@@ -355,8 +356,9 @@ export class FirstPersonWalkthrough {
     window.addEventListener('pointerup', endDrag);
     window.addEventListener('pointercancel', endDrag);
 
-    this.canvas.addEventListener('dblclick', () => {
+    this.canvas.addEventListener('dblclick', (e) => {
       if (!this.enabled) return;
+      if (!this.canDblClickLock(e)) return;
       if (this.isPointerLocked) this.exitPointerLock();
       else this.requestPointerLock();
     });
@@ -367,6 +369,7 @@ export class FirstPersonWalkthrough {
       this.glide = null;
       const step = -Math.sign(e.deltaY) * 0.42;
       this.moveByInput(step, 0, 1.0 / 3.0, false);
+      this.onManualMove();
     }, { passive: false });
 
     window.addEventListener('keydown', (e) => {

@@ -10,20 +10,20 @@
  */
 
 import * as THREE from 'three';
-import { buildGalleryEnvironment } from './shaders.js?v=20261208-37';
+import { buildGalleryEnvironment } from './shaders.js?v=20261208-38';
 import {
   WINGS,
   ROOM_META_MAP,
   loadCatalog,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261208-37';
-import { buildGalleryRoom } from './gallery.js?v=20261208-37';
-import { buildSculptureForProduct } from './models/index.js?v=20261208-37';
-import { FirstPersonWalkthrough } from './walkthrough.js?v=20261208-37';
-import { ProductFolioModal } from './product-folio.js?v=20261208-37';
+} from './catalog.js?v=20261208-38';
+import { buildGalleryRoom } from './gallery.js?v=20261208-38';
+import { buildSculptureForProduct } from './models/index.js?v=20261208-38';
+import { FirstPersonWalkthrough } from './walkthrough.js?v=20261208-38';
+import { ProductFolioModal } from './product-folio.js?v=20261208-38';
 
-export const ASSET_VERSION = '20261208-37';
+export const ASSET_VERSION = '20261208-38';
 
 const ORDERED_ROOM_IDS = Array.from(ROOM_META_MAP.keys());
 
@@ -74,7 +74,12 @@ class FrankMeislerGalleryApp {
     this.activeRoomId = 'jerusalem';
     this.currentRoom = null;
     this.selectedEntry = null;
+    this.focusedEntry = null;
     this.hoveredEntry = null;
+    this.defaultFov = 54;
+    this.targetFov = 54;
+    this.lastTapEntry = null;
+    this.lastTapTime = 0;
     this.scaleVisible = true;
     this.isLoaded = false;
 
@@ -112,6 +117,8 @@ class FrankMeislerGalleryApp {
       this.folio = new ProductFolioModal({
         onClose: () => {
           this.selectedEntry = null;
+          this.focusedEntry = null;
+          this.targetFov = this.defaultFov;
           this.walkthrough.enabled = true;
         },
         onStep: (delta) => this.stepFolio(delta),
@@ -184,6 +191,16 @@ class FrankMeislerGalleryApp {
         if (this.folio && this.folio.isOpen) {
           this.folio.close();
         }
+        if (this.focusedEntry || Math.abs(this.targetFov - this.defaultFov) > 0.1) {
+          this.clearZoom();
+        }
+      },
+      canDblClickLock: (e) => {
+        if (!e || this.folio?.isOpen) return false;
+        const rect = this.canvas.getBoundingClientRect();
+        this.pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        this.pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        return !this.pickTarget(this.pointerNdc);
       },
     });
   }
@@ -191,6 +208,7 @@ class FrankMeislerGalleryApp {
   goToMezzanine(instant = false) {
     if (!this.currentRoom?.mezzanineSpawn) return;
     if (this.folio?.isOpen) this.folio.close();
+    this.clearZoom();
     this.closeRoomJumpMenu();
     const { pos, target } = this.currentRoom.mezzanineSpawn;
     if (instant) {
@@ -290,6 +308,9 @@ class FrankMeislerGalleryApp {
 
     if (this.folio) this.folio.close(true);
     this.selectedEntry = null;
+    this.clearZoom({ instant: true });
+    this.lastTapEntry = null;
+    this.lastTapTime = 0;
     this.walkthrough.enabled = true;
     this.hoveredEntry = null;
     this.hideTooltip();
@@ -327,6 +348,63 @@ class FrankMeislerGalleryApp {
     this.drawerSubtitle.textContent = `${this.catalog.items.length} pieces across ${ORDERED_ROOM_IDS.length} rooms`;
   }
 
+  getZoomFovForEntry(entry) {
+    const d = entry?.product?.dimensions_cm || {};
+    const maxDim = Math.max(Number(d.height) || 0, Number(d.width) || 0, Number(d.length) || 0);
+    if (maxDim > 0 && maxDim <= 14) return 26;
+    if (maxDim > 0 && maxDim <= 24) return 32;
+    if (maxDim > 0 && maxDim <= 38) return 38;
+    return 44;
+  }
+
+  zoomToEntry(entry) {
+    if (!entry) return;
+    this.closeRoomJumpMenu();
+    this.hideTooltip();
+    if (!this.focusedEntry) {
+      this.walkthrough.saveCurrentView();
+    }
+    this.focusedEntry = entry;
+    this.targetFov = this.getZoomFovForEntry(entry);
+
+    const dist = this.walkthrough.pos.distanceTo(entry.focusPos);
+    const duration = Math.max(0.38, Math.min(0.88, 0.36 + dist * 0.10));
+    this.walkthrough.walkTo(entry.focusPos, entry.focusTarget, duration);
+  }
+
+  clearZoom({ restoreView = false, instant = false } = {}) {
+    this.focusedEntry = null;
+    this.targetFov = this.defaultFov;
+    if (instant && this.camera) {
+      this.camera.fov = this.defaultFov;
+      this.camera.updateProjectionMatrix();
+    }
+    if (restoreView && this.walkthrough?.savedView) {
+      this.walkthrough.restoreSavedView(0.65);
+    }
+  }
+
+  handleSculptureTap(entry) {
+    if (!entry) return;
+    const now = performance.now();
+    const isDoubleTap =
+      (this.lastTapEntry === entry && (now - this.lastTapTime) < 500) ||
+      this.focusedEntry === entry;
+
+    this.lastTapEntry = entry;
+    this.lastTapTime = now;
+
+    if (isDoubleTap) {
+      this.lastTapEntry = null;
+      this.lastTapTime = 0;
+      const dist = this.walkthrough.pos.distanceTo(entry.focusPos);
+      // If already zoomed close in front of the piece, open specs immediately; otherwise glide & open!
+      this.selectEntry(entry, { instant: dist < 0.28 });
+    } else {
+      this.zoomToEntry(entry);
+    }
+  }
+
   selectEntry(entry, { instant = false, direction = 0 } = {}) {
     if (!entry) return;
     if (this.walkthrough.isPointerLocked) {
@@ -334,6 +412,8 @@ class FrankMeislerGalleryApp {
     }
     this.closeRoomJumpMenu();
     this.selectedEntry = entry;
+    this.focusedEntry = entry;
+    this.targetFov = this.getZoomFovForEntry(entry);
     this.hideTooltip();
 
     const list = this.currentRoom?.interactables || [];
@@ -524,7 +604,10 @@ class FrankMeislerGalleryApp {
         this.hoveredEntry = hit.entry;
         this.canvas.classList.add('pointer');
         this.hoverTitle.textContent = hit.entry.product.name;
-        this.hoverMeta.textContent = `${formatPrice(hit.entry.product.price_usd)} · ${formatDims(hit.entry.product.dimensions_cm)}`;
+        const actionHint = hit.entry === this.focusedEntry
+          ? 'TAP AGAIN FOR SPECS'
+          : 'TAP TO ZOOM · 2× FOR SPECS';
+        this.hoverMeta.textContent = `${formatPrice(hit.entry.product.price_usd)} · ${formatDims(hit.entry.product.dimensions_cm)} · ${actionHint}`;
         this.hoverTooltip.style.left = `${Math.min(e.clientX, window.innerWidth - 310)}px`;
         this.hoverTooltip.style.top = `${Math.max(84, e.clientY)}px`;
         this.hoverTooltip.classList.remove('hidden');
@@ -556,7 +639,7 @@ class FrankMeislerGalleryApp {
       if (this.walkthrough.isPointerLocked) {
         const hit = this.pickTarget(this.centerNdc);
         if (hit && hit.type === 'sculpture') {
-          this.selectEntry(hit.entry);
+          this.handleSculptureTap(hit.entry);
         } else if (hit && hit.type === 'door') {
           this.loadRoom(hit.roomMeta.id);
           this.renderNavigation();
@@ -569,20 +652,23 @@ class FrankMeislerGalleryApp {
 
       const dx = e.clientX - this.pointerDownPos.x;
       const dy = e.clientY - this.pointerDownPos.y;
-      if (Math.hypot(dx, dy) > 6) return;
+      const tapSlop = e.pointerType === 'touch' ? 12 : 6;
+      if (Math.hypot(dx, dy) > tapSlop) return;
 
       const rect = this.canvas.getBoundingClientRect();
       this.pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       this.pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       const hit = this.pickTarget(this.pointerNdc);
       if (hit && hit.type === 'sculpture') {
-        this.selectEntry(hit.entry);
+        this.handleSculptureTap(hit.entry);
       } else if (hit && hit.type === 'door') {
         this.loadRoom(hit.roomMeta.id);
         this.renderNavigation();
         this.renderRoomJumpMenu();
       } else if (hit && hit.type === 'lectern') {
         this.openLecternFolio();
+      } else if (this.focusedEntry) {
+        this.clearZoom();
       }
     });
 
@@ -604,6 +690,7 @@ class FrankMeislerGalleryApp {
 
     document.getElementById('btn-reset-view').addEventListener('click', () => {
       if (this.folio.isOpen) this.folio.close();
+      this.clearZoom();
       if (this.currentRoom) {
         this.walkthrough.walkTo(this.currentRoom.entranceSpawn.pos, this.currentRoom.entranceSpawn.target, 0.8);
       }
@@ -631,6 +718,8 @@ class FrankMeislerGalleryApp {
       if (e.key === 'Escape') {
         if (this.folio.isOpen) {
           this.folio.close();
+        } else if (this.focusedEntry) {
+          this.clearZoom({ restoreView: true });
         } else {
           this.closeCatalogDrawer();
           this.closeRoomJumpMenu();
@@ -651,6 +740,7 @@ class FrankMeislerGalleryApp {
       } else if (e.key === 'm' || e.key === 'M') {
         this.goToMezzanine(false);
       } else if (e.key === 'r' || e.key === 'R') {
+        this.clearZoom();
         if (this.currentRoom) {
           this.walkthrough.walkTo(this.currentRoom.entranceSpawn.pos, this.currentRoom.entranceSpawn.target, 0.8);
         }
@@ -679,11 +769,17 @@ class FrankMeislerGalleryApp {
 
     this.walkthrough.update(dt);
 
+    if (Math.abs(this.camera.fov - this.targetFov) > 0.05) {
+      this.camera.fov += (this.targetFov - this.camera.fov) * Math.min(1, dt * 7.5);
+      this.camera.updateProjectionMatrix();
+    }
+
     if (this.walkthrough.isPointerLocked && this.currentRoom) {
       const hit = this.pickTarget(this.centerNdc);
       if (hit && hit.type === 'sculpture') {
         this.hoveredEntry = hit.entry;
-        this.reticleLabel.textContent = `${hit.entry.product.name} · CLICK TO INSPECT`;
+        const hint = hit.entry === this.focusedEntry ? 'CLICK AGAIN FOR SPECS' : 'CLICK TO ZOOM · 2× FOR SPECS';
+        this.reticleLabel.textContent = `${hit.entry.product.name} · ${hint}`;
         this.reticleLabel.classList.remove('hidden');
       } else if (hit && hit.type === 'door') {
         this.hoveredEntry = null;
@@ -703,7 +799,7 @@ class FrankMeislerGalleryApp {
       for (const entry of this.currentRoom.interactables) {
         const rev = entry.revolveTarget || entry.sculpture?.userData?.revolveTarget;
         if (rev) {
-          const active = entry === this.selectedEntry || entry === this.hoveredEntry;
+          const active = entry === this.selectedEntry || entry === this.focusedEntry || entry === this.hoveredEntry;
           rev.rotation.y += dt * (active ? 0.55 : 0.10);
         }
       }

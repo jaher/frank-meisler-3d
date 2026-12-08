@@ -317,11 +317,48 @@ def main():
         cdp.screenshot(p_lectern)
         print("Saved:", p_lectern)
 
-        # 3. Click/open Folio on first piece and verify zero errors
-        cdp.eval("""(() => {
+        # 3. Verify Single-Tap Zoom (zooms in, specs closed) -> Second Tap opens Specs Folio!
+        tap_check = cdp.eval("""(() => {
             const app = window.galleryApp;
-            app.selectEntry(app.currentRoom.interactables[0], { instant: true });
+            const entry = app.currentRoom.interactables[0];
+            app.clearZoom({ instant: true });
+            app.walkthrough.setRoom(app.currentRoom);
+            // Tap 1: zoom in close without opening specs folio
+            app.handleSculptureTap(entry);
+            for (let i = 0; i < 45; i++) {
+                app.walkthrough.update(0.03);
+                app.camera.fov += (app.targetFov - app.camera.fov) * 0.25;
+                app.camera.updateProjectionMatrix();
+            }
+            const zoomState = {
+                focused: app.focusedEntry === entry,
+                fovZoomed: Number(app.camera.fov.toFixed(1)),
+                folioOpenAfterSingleTap: app.folio.isOpen,
+            };
+            app.renderer.render(app.scene, app.camera);
+            return zoomState;
         })()""")
+        print("SINGLE-TAP ZOOM CHECK:", tap_check)
+        assert tap_check["focused"] is True
+        assert tap_check["fovZoomed"] < 46.0
+        assert tap_check["folioOpenAfterSingleTap"] is False
+        p_zoom = os.path.join(out_dir, "98_tap_zoom.png")
+        cdp.screenshot(p_zoom)
+        print("Saved:", p_zoom)
+
+        # Tap 2 on the same item -> opens Specs Folio immediately!
+        dbl_check = cdp.eval("""(() => {
+            const app = window.galleryApp;
+            const entry = app.currentRoom.interactables[0];
+            app.handleSculptureTap(entry);
+            return {
+                folioOpenAfterDoubleTap: app.folio.isOpen,
+                title: document.getElementById('folio-name').textContent,
+                dims: document.getElementById('folio-dims').textContent,
+            };
+        })()""")
+        print("DOUBLE-TAP SPECS CHECK:", dbl_check)
+        assert dbl_check["folioOpenAfterDoubleTap"] is True
         time.sleep(0.8)
         p_fol = os.path.join(out_dir, "99_folio.png")
         cdp.screenshot(p_fol)
