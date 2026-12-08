@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Frank Meisler — Interactive 3D Fine Art Gallery</title>
+  <meta name="description" content="Walk through the Frank Meisler fine art metal sculpture gallery in true-scale 3D. Every piece from frank-meisler.com at exact physical dimensions." />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,300;0,400;0,700;1,300&family=Oranienbaum&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css?v=20261208-01" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="gallery-canvas" aria-label="Frank Meisler 3D Fine Art Gallery"></canvas>
+
+  <!-- Luxury Opening Veil -->
+  <div id="loading-overlay" role="dialog" aria-modal="true" aria-labelledby="loading-title">
+    <div class="loading-card">
+      <div class="loading-crest" aria-hidden="true">
+        <span class="crest-line"></span>
+        <span class="crest-diamond">◆</span>
+        <span class="crest-line"></span>
+      </div>
+      <h1 id="loading-title" class="brand-serif">FRANK MEISLER</h1>
+      <p class="loading-subtitle">FINE ART METAL SCULPTURES · 3D GALLERY</p>
+      <div class="loading-rule"></div>
+      <p id="loading-status" class="loading-status">Preparing gallery architecture &amp; shaders…</p>
+      <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress-track">
+        <div class="progress-fill" id="progress-fill"></div>
+      </div>
+      <div class="loading-meta">
+        <span id="loading-detail">Loading catalog…</span>
+        <span id="loading-pct">0%</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Interactive Gallery HUD -->
+  <div id="hud" class="hud hidden">
+    <!-- Top Luxury Bar (mirroring frank-meisler.com) -->
+    <header class="gallery-header">
+      <div class="brand-block">
+        <a class="brand-link" href="https://frank-meisler.com/" target="_blank" rel="noopener noreferrer" title="Visit frank-meisler.com">
+          <span class="brand-wordmark">FRANK MEISLER</span>
+          <span class="brand-tag">OLD JAFFA · 3D GALLERY</span>
+        </a>
+      </div>
+
+      <nav class="wing-nav" id="wing-nav" aria-label="Gallery wings and rooms"></nav>
+
+      <div class="header-actions">
+        <button id="btn-catalog" class="hdr-btn" type="button" title="Search &amp; browse all 599 pieces (/)">
+          <span class="hdr-btn-icon" aria-hidden="true">⌕</span>
+          <span>CATALOG</span>
+        </button>
+        <button id="btn-reset-view" class="hdr-btn" type="button" title="Reset room overview (R)">OVERVIEW</button>
+        <button id="btn-scale-guide" class="hdr-btn active" type="button" aria-pressed="true" title="Toggle human scale figure &amp; doorway markers">SCALE</button>
+      </div>
+    </header>
+
+    <!-- Sub-bar: Room switcher within active wing + Room info -->
+    <div class="room-subbar" id="room-subbar">
+      <div class="room-pills" id="room-pills" role="tablist" aria-label="Gallery rooms"></div>
+      <div class="room-counter" id="room-counter"></div>
+    </div>
+
+    <!-- Hover Tooltip (floating near cursor) -->
+    <div id="hover-tooltip" class="hover-tooltip hidden" aria-hidden="true">
+      <div id="hover-title" class="hover-title"></div>
+      <div id="hover-meta" class="hover-meta"></div>
+    </div>
+
+    <!-- Bottom Status & Controls Hint -->
+    <footer class="gallery-footer">
+      <div class="room-plaque">
+        <span id="footer-wing" class="plaque-wing">JUDAICA</span>
+        <span class="plaque-sep" aria-hidden="true">|</span>
+        <span id="footer-room" class="plaque-room">JERUSALEM</span>
+        <span class="plaque-sep" aria-hidden="true">|</span>
+        <span id="footer-scale" class="plaque-scale">TRUE SCALE 1:1 · DOOR 2.20 M · VISITOR 1.72 M</span>
+      </div>
+      <div class="controls-hint">
+        <span>DRAG TO ORBIT</span>
+        <span class="hint-dot">·</span>
+        <span>SCROLL TO ZOOM</span>
+        <span class="hint-dot">·</span>
+        <span>WASD TO WALK</span>
+        <span class="hint-dot">·</span>
+        <span>CLICK SCULPTURE FOR DETAILS</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Product Detail Dossier Panel -->
+  <aside id="detail-panel" class="detail-panel hidden" aria-label="Sculpture details" aria-hidden="true">
+    <div class="detail-topbar">
+      <span id="detail-category" class="detail-category">JUDAICA · JERUSALEM</span>
+      <div class="detail-nav-btns">
+        <button id="detail-prev" class="icon-btn" type="button" title="Previous piece in room (←)" aria-label="Previous piece">‹</button>
+        <button id="detail-next" class="icon-btn" type="button" title="Next piece in room (→)" aria-label="Next piece">›</button>
+        <button id="detail-close" class="icon-btn" type="button" title="Close panel (Esc)" aria-label="Close panel">✕</button>
+      </div>
+    </div>
+
+    <div class="detail-scroll">
+      <div class="detail-photo-stage">
+        <img id="detail-img" class="detail-img" alt="" loading="lazy" decoding="async" />
+        <div id="detail-no-img" class="detail-no-img hidden">NO PHOTOGRAPH AVAILABLE</div>
+      </div>
+      <div id="detail-thumbs" class="detail-thumbs"></div>
+
+      <div class="detail-body">
+        <div class="detail-sku-row">
+          <span id="detail-sku" class="detail-sku"></span>
+          <span id="detail-stock" class="detail-stock"></span>
+        </div>
+        <h2 id="detail-name" class="detail-name"></h2>
+        <div class="detail-price-row">
+          <span id="detail-price" class="detail-price"></span>
+        </div>
+
+        <div class="detail-rule"></div>
+
+        <div class="detail-specs">
+          <div class="spec-row">
+            <span class="spec-label">DIMENSIONS</span>
+            <span id="detail-dims" class="spec-value"></span>
+          </div>
+          <div class="spec-row">
+            <span class="spec-label">MEASUREMENT</span>
+            <span id="detail-dims-source" class="spec-value spec-muted"></span>
+          </div>
+          <div id="detail-raw-row" class="spec-row">
+            <span class="spec-label">CATALOG NOTE</span>
+            <span id="detail-dims-raw" class="spec-value spec-muted"></span>
+          </div>
+        </div>
+
+        <div class="detail-rule"></div>
+
+        <p id="detail-desc" class="detail-desc"></p>
+      </div>
+    </div>
+
+    <div class="detail-footer">
+      <a id="detail-buy-link" class="buy-btn" href="#" target="_blank" rel="noopener noreferrer">
+        VIEW ON FRANK-MEISLER.COM <span aria-hidden="true">↗</span>
+      </a>
+    </div>
+  </aside>
+
+  <!-- Catalog Search & Browse Drawer -->
+  <aside id="catalog-drawer" class="catalog-drawer hidden" aria-label="Search full catalog" aria-hidden="true">
+    <div class="drawer-header">
+      <div>
+        <h2 class="drawer-title">GALLERY CATALOG</h2>
+        <p id="drawer-subtitle" class="drawer-subtitle">599 sculptures at true scale</p>
+      </div>
+      <button id="drawer-close" class="icon-btn" type="button" aria-label="Close catalog">✕</button>
+    </div>
+    <div class="drawer-search-wrap">
+      <input id="catalog-search" class="drawer-search" type="search" placeholder="Search by title, SKU, or room…" autocomplete="off" />
+    </div>
+    <div id="catalog-list" class="drawer-list"></div>
+  </aside>
+
+  <script type="module" src="js/main.js?v=20261208-01"></script>
+</body>
+</html>
