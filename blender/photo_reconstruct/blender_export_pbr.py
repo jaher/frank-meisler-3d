@@ -150,10 +150,22 @@ def main():
     )
 
     # Export exact catalog-scale Draco + WebP GLB
+    # Sanity-guard: if catalog height includes unphotographed candles (e.g. G160 low tray), prevent unrealistic >2.2x width overhang!
+    export_dims = dict(cfg["dims_cm"])
+    if not bool(cfg.get("is_wall", False)):
+        bx = max(maxs[0] - mins[0], 1e-5)
+        bz = max(maxs[2] - mins[2], 1e-5)
+        cat_h = float(export_dims.get("height") or 20.0)
+        cat_w = float(export_dims.get("width") or 15.0)
+        pred_w = cat_h * (bx / bz)
+        if pred_w > max(cat_w * 2.2, 42.0) and bx > bz * 1.4:
+            export_dims["height"] = round(cat_w * (bz / bx), 2)
+            print(f"Scale guard [{cfg['fname']}]: low horizontal object — fitting width={cat_w}cm -> height={export_dims['height']}cm (avoiding {pred_w:.1f}cm overhang)")
+
     os.makedirs(os.path.dirname(cfg["out_glb"]), exist_ok=True)
     normalize_and_export_glb(
         out_glb_path=cfg["out_glb"],
-        dims_cm=cfg["dims_cm"],
+        dims_cm=export_dims,
         preserve_aspect=True,
         is_wall=bool(cfg.get("is_wall", False)),
     )

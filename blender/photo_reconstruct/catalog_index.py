@@ -39,6 +39,8 @@ def classify_material_profile(room, sku, name, desc):
         return "ceramic_white"
     if s in ("M03A", "M03B"):
         return "tall_stone_pedestal_metal"
+    if s in ("B040", "G010", "G070", "G110", "G120", "G140"):
+        return "candlesticks_wax_metal"
     if s in ("P050B", "P060B", "P050A", "P060A", "C005A", "C100A", "C100B"):
         return "dark_metal"
     if room == "mezuzahs":

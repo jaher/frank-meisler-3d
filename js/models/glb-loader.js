@@ -168,8 +168,13 @@ export function buildGlbSculpture(roomId, product, assetVersion) {
       const size = new THREE.Vector3();
       box.getSize(size);
       const tgtH = (product.dimensions_cm?.height || 0) / 100;
+      const tgtW = (product.dimensions_cm?.width || 0) / 100;
       if (tgtH > 0.01 && size.y > 0.001) {
-        const ratio = tgtH / size.y;
+        let ratio = tgtH / size.y;
+        // Preserve Blender's horizontal scale guard on low trays/sculptures where catalog height includes candles
+        if (tgtW > 0.01 && size.x > size.y * 1.35 && size.x * ratio > Math.max(tgtW * 2.1, 0.44)) {
+          ratio = tgtW / size.x;
+        }
         if (Math.abs(ratio - 1.0) > 0.03) {
           clone.scale.multiplyScalar(ratio);
           clone.updateMatrixWorld(true);

@@ -241,6 +241,49 @@ def synthesize_pbr_maps(tex_rgb, mask_u8, uv_pos, profile, out_dir):
         alb_out = rgb_f * (1.0 - m_blend[:, :, None]) + rgb_metal_lifted * m_blend[:, :, None]
         coat, coat_r, n_str = 0.22, 0.14, 0.42
         base_damp_override = stone_mask
+    elif profile == "candlesticks_wax_metal":
+        # Candlesticks / Menorahs photographed with tall creamy-white wax taper candles + metal body + marble/granite base
+        is_wax = (
+            ((h_norm > 0.50) & (lum > 0.56) & (sat < 0.22))
+            | ((h_norm > 0.62) & (lum > 0.45) & (sat < 0.24))
+        ).astype(np.float32)
+        is_wax = gaussian_filter(is_wax, sigma=2.2)
+
+        is_base_stone = (
+            (h_norm < 0.26) & (
+                ((lum < 0.34) & (sat < 0.40))
+                | ((hue >= 85) & (hue <= 175) & (sat > 0.14))
+                | (((hue <= 52) | (hue >= 338)) & (sat > 0.10) & (sat < 0.58) & (lum > 0.34))
+            )
+        ).astype(np.float32)
+        is_base_stone = gaussian_filter(is_base_stone, sigma=2.2)
+        plaque_gold = (h_norm < 0.14) & (is_gold > 0.5)
+
+        non_metal = np.clip(np.maximum(is_wax, is_base_stone), 0.0, 1.0)
+        metal_val = np.clip(0.68 + 0.27 * lum + 0.06 * is_gold, 0.55, 0.96)
+        metallic = metal_val * (1.0 - non_metal) + 0.02 * is_wax + 0.04 * is_base_stone * (1.0 - is_wax)
+        metallic = np.where(plaque_gold, 0.94, metallic)
+
+        metal_rough = np.clip(0.52 - 0.36 * lum, 0.14, 0.58)
+        stone_rough = np.clip(0.16 + 0.10 * (1.0 - lum), 0.14, 0.28)
+        wax_rough = np.clip(0.46 + 0.08 * (1.0 - lum), 0.38, 0.58)
+        roughness = (
+            metal_rough * (1.0 - non_metal)
+            + wax_rough * is_wax
+            + stone_rough * is_base_stone * (1.0 - is_wax)
+        )
+        roughness = np.where(plaque_gold, 0.22, roughness)
+        roughness = np.clip(roughness + micro * 0.018, 0.10, 0.72)
+
+        n_amp = 2.5
+        micro_n = 0.026
+        m_blend = np.clip(metallic * 0.80, 0.0, 0.82)
+        # Keep wax pure clean ivory (no grey/metallic tint!)
+        wax_ivory = np.clip(rgb_f * 1.06 + 0.05, 0.0, 0.96)
+        alb_out = rgb_f * (1.0 - m_blend[:, :, None]) + rgb_metal_lifted * m_blend[:, :, None]
+        alb_out = alb_out * (1.0 - is_wax[:, :, None]) + wax_ivory * is_wax[:, :, None]
+        coat, coat_r, n_str = 0.14, 0.16, 0.42
+        base_damp_override = np.clip(np.maximum(is_base_stone, is_wax * 0.95), 0.0, 1.0)
     elif profile == "dark_metal":
         # Burnished gunmetal/pewter dark sculptures on black granite
         is_base = ((h_norm < 0.24) & (lum < 0.26) & (sat < 0.28)).astype(np.float32)
@@ -431,12 +474,19 @@ def reconstruct_single_sku(task, shape_pipe, paint_pipe, rembg_fn, args):
         canvas_real = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
         canvas_real.paste(tight_rgba.resize((mw, mh), Image.LANCZOS), (mx0, my0))
         real_np = np.array(canvas_real)
-        real_a = (real_np[:, :, 3] > 40).astype(np.uint8) * 255
-        eroded = cv2.erode(real_a, np.ones((5, 5), np.uint8), iterations=1).astype(np.float32) / 255.0
-        eroded = cv2.GaussianBlur(eroded, (5, 5), 1.0)
-        real_front_rgb = (
-            real_np[:, :, :3].astype(np.float32) * eroded[:, :, None] + v0_up * (1.0 - eroded[:, :, None])
-        ).clip(0, 255).astype(np.uint8)
+        real_a = (real_np[:, :, 3] > 40)
+        inter = float(np.logical_and(sil_mask, real_a).sum())
+        union = float(np.logical_or(sil_mask, real_a).sum())
+        sil_iou = inter / max(union, 1.0)
+        if sil_iou >= 0.83:
+            eroded = cv2.erode(real_a.astype(np.uint8) * 255, np.ones((5, 5), np.uint8), iterations=1).astype(np.float32) / 255.0
+            eroded = cv2.GaussianBlur(eroded, (5, 5), 1.0)
+            real_front_rgb = (
+                real_np[:, :, :3].astype(np.float32) * eroded[:, :, None] + v0_up * (1.0 - eroded[:, :, None])
+            ).clip(0, 255).astype(np.uint8)
+        else:
+            print(f"[{fn}] Oblique ref photo detected (front silhouette IoU={sil_iou:.2f} < 0.83) — keeping 3D-aligned multiview front!", flush=True)
+            real_front_rgb = v0_up.clip(0, 255).astype(np.uint8)
     else:
         real_front_rgb = v0_up.clip(0, 255).astype(np.uint8)
 
