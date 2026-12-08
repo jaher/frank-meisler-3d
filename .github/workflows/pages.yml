@@ -1,0 +1,94 @@
+name: Deploy static site to GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  actions: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: '.'
+      - name: Deploy via Pages REST API
+        id: deploy
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          # Poll artifacts list up to 60s to avoid the post-upload indexing race
+          ARTIFACT_ID=""
+          for attempt in $(seq 1 30); do
+            ARTIFACT_ID=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts" \
+              --jq '[.artifacts[] | select(.name=="github-pages" and (.expired | not))] | sort_by(.created_at) | last | .id // empty' || true)
+            if [ -n "${ARTIFACT_ID}" ] && [ "${ARTIFACT_ID}" != "null" ]; then
+              echo "Found github-pages artifact id: ${ARTIFACT_ID} (attempt ${attempt}/30)"
+              break
+            fi
+            echo "Waiting for github-pages artifact to appear in API (attempt ${attempt}/30)..."
+            sleep 2
+          done
+          if [ -z "${ARTIFACT_ID}" ] || [ "${ARTIFACT_ID}" = "null" ]; then
+            echo "ERROR: github-pages artifact not found after 60s"
+            exit 1
+          fi
+
+          ID_TOKEN=$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}" | jq -r '.value // empty')
+          if [ -z "${ID_TOKEN}" ] || [ "${ID_TOKEN}" = "null" ]; then
+            echo "ERROR: failed to obtain OIDC id_token"
+            exit 1
+          fi
+
+          DEPLOY_JSON=$(curl -fsS -X POST \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/pages/deployments" \
+            -d "{\"artifact_id\": ${ARTIFACT_ID}, \"pages_build_version\": \"${GITHUB_SHA}\", \"oidc_token\": \"${ID_TOKEN}\"}")
+          echo "${DEPLOY_JSON}"
+          DEPLOY_ID=$(echo "${DEPLOY_JSON}" | jq -r '.id // ((.status_url // "") | split("/") | last) // empty')
+          if [ -z "${DEPLOY_ID}" ] || [ "${DEPLOY_ID}" = "null" ]; then
+            echo "ERROR: failed to parse deployment id from response"
+            exit 1
+          fi
+
+          for i in $(seq 1 30); do
+            STATUS_JSON=$(curl -fsS -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${GITHUB_REPOSITORY}/pages/deployments/${DEPLOY_ID}")
+            STATUS=$(echo "${STATUS_JSON}" | jq -r '.status // empty')
+            echo "deployment status: ${STATUS}"
+            case "${STATUS}" in
+              succeed)
+                PAGE_URL=$(echo "${STATUS_JSON}" | jq -r '.page_url // empty')
+                echo "page_url=${PAGE_URL}" >> "${GITHUB_OUTPUT}"
+                echo "deployed: ${PAGE_URL}"
+                exit 0
+                ;;
+              error|failed)
+                echo "${STATUS_JSON}"
+                exit 1
+                ;;
+            esac
+            sleep 10
+          done
+          echo "deployment did not finish within 5 minutes"
+          exit 1
