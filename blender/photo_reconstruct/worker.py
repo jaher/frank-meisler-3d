@@ -241,11 +241,14 @@ def synthesize_pbr_maps(tex_rgb, mask_u8, uv_pos, profile, out_dir):
         alb_out = rgb_f * is_conc[:, :, None] + rgb_metal_lifted * (1.0 - is_conc[:, :, None])
         coat, coat_r, n_str = 0.08, 0.25, 0.45
     elif profile == "lacquer_gloss":
-        metallic = np.where(is_gold > 0.5, 0.88, 0.04).astype(np.float32)
-        roughness = np.clip(0.10 + 0.07 * (1.0 - lum_clean), 0.07, 0.22)
-        n_amp = 0.55
+        # Pure lacquered resin/enamel — never treat orange/yellow/red lacquer as metallic gold!
+        # Satin-gloss dielectric finish: crisp highlights without chrome whitewash on deep black/red.
+        is_dark_satin = np.clip((0.24 - lum_clean) / 0.16, 0.0, 1.0)
+        metallic = np.full((H, W), 0.02, dtype=np.float32)
+        roughness = np.clip(0.18 + 0.14 * is_dark_satin + 0.06 * (1.0 - lum_clean), 0.16, 0.38)
+        n_amp = 0.45
         alb_out = rgb_f
-        coat, coat_r, n_str = 0.90, 0.05, 0.14
+        coat, coat_r, n_str = 0.45, 0.14, 0.12
     elif profile == "ceramic_white":
         metallic = np.where(is_gold > 0.5, 0.90, 0.03).astype(np.float32)
         roughness = np.clip(0.11 + 0.08 * (1.0 - lum_clean), 0.07, 0.24)

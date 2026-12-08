@@ -256,7 +256,7 @@ def project_perspective_photo_onto_uv(base_tex_np, base_mask_np, align_info):
     Zero triangle scatter webs, zero white halos, 100% full-resolution crispness!
     """
     canvas = align_info.get("canvas_rgba")
-    if canvas is None or align_info["iou"] < 0.78:
+    if canvas is None or align_info["iou"] < 0.68:
         return base_tex_np, False
 
     arr = np.array(canvas)
