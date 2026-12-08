@@ -40,6 +40,7 @@ export const BLENDER_ROOMS = new Set([
   'special',
   'modern',
   'jewish-figures',
+  'klezmers',
 ]);
 
 /**

@@ -1,14 +1,9 @@
 /**
- * Procedural Three.js Sculptures for remaining unbuilt JUDAICA Room:
- * - Klezmers (Full Orchestra with bespoke instruments)
+ * Shared temporary stylized figure helper (still used by remaining procedural universal.js rooms;
+ * all 6 JUDAICA rooms are now 100% Blender GLBs!).
  */
 
 import * as THREE from 'three';
-import {
-  getSculptureMaterials,
-  buildGraniteBlockBase,
-  fitGroupToDimensions,
-} from './common.js?v=20261208-13';
 
 /* ============================================================================
    4. STYLIZED FRANK MEISLER HUMAN FIGURES (Jewish Figures & Klezmer Musicians)
@@ -95,114 +90,4 @@ export function buildStylizedPerson(mats, opts = {}) {
 
   fig.rotation.z = tilt;
   return fig;
-}
-
-/* ============================================================================
-   5. KLEZMER & PHILHARMONIC ORCHESTRA MUSICIANS
-   ============================================================================ */
-export function buildKlezmerModel(product) {
-  const mats = getSculptureMaterials(product);
-  const name = (product.name || '').toLowerCase();
-  const root = new THREE.Group();
-
-  const topY = buildGraniteBlockBase(root, 0.095, 0.026, 0.085, mats, false);
-  const isPhilharmonic = name.includes('philharmonic') || name.includes('филармони');
-  const fig = buildStylizedPerson(mats, {
-    hasHat: !isPhilharmonic,
-    coatMat: isPhilharmonic ? mats.obsidianBack : mats.primary,
-    armPose: 'instrument',
-    tilt: 0.05,
-  });
-  fig.position.y = topY;
-  root.add(fig);
-
-  // Bespoke Musical Instrument in gleaming gold/silver
-  if (name.includes('contrabass') || name.includes('контрабас')) {
-    const bass = new THREE.Mesh(new THREE.CapsuleGeometry(0.030, 0.11, 8, 12), mats.gold);
-    bass.scale.set(1.15, 1, 0.55);
-    bass.position.set(0.036, topY + 0.135, 0.038);
-    bass.rotation.z = -0.18;
-    root.add(bass);
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.006, 0.12, 8), mats.goldAntique);
-    neck.position.set(0.022, topY + 0.24, 0.038);
-    neck.rotation.z = -0.18;
-    root.add(neck);
-  } else if (name.includes('sax') || name.includes('саксофон')) {
-    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.009, 0.095, 10), mats.gold);
-    tube.position.set(0.015, topY + 0.175, 0.042);
-    tube.rotation.x = 0.25;
-    root.add(tube);
-    const bell = new THREE.Mesh(new THREE.ConeGeometry(0.020, 0.035, 12), mats.gold);
-    bell.position.set(0.022, topY + 0.145, 0.056);
-    bell.rotation.x = -0.6;
-    root.add(bell);
-  } else if (name.includes('tromb') || name.includes('тромбон')) {
-    const slide = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.15, 8), mats.gold);
-    slide.rotation.x = Math.PI / 2 - 0.18;
-    slide.position.set(0.012, topY + 0.228, 0.072);
-    root.add(slide);
-    const bell = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.036, 12), mats.gold);
-    bell.rotation.x = -Math.PI / 2;
-    bell.position.set(-0.008, topY + 0.236, 0.068);
-    root.add(bell);
-  } else if (name.includes('trumpet') || name.includes('труб') || name.includes('clarinet') || name.includes('кларнет') || name.includes('flut') || name.includes('флейт')) {
-    const isFlute = name.includes('flut') || name.includes('флейт');
-    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.007, 0.11, 10), mats.gold);
-    if (isFlute) {
-      pipe.rotation.z = Math.PI / 2 - 0.12;
-      pipe.position.set(0.035, topY + 0.242, 0.036);
-    } else {
-      pipe.rotation.x = Math.PI / 2 - 0.25;
-      pipe.position.set(0, topY + 0.225, 0.062);
-    }
-    root.add(pipe);
-  } else if (name.includes('drum') || name.includes('барабан') || name.includes('percussion')) {
-    const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.046, 18), mats.gold);
-    drum.rotation.x = Math.PI / 2;
-    drum.position.set(0, topY + 0.125, 0.055);
-    root.add(drum);
-  } else if (name.includes('accordion') || name.includes('аккордеон')) {
-    const bellows = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.056, 0.036), mats.gold);
-    bellows.position.set(0, topY + 0.182, 0.042);
-    root.add(bellows);
-  } else if (name.includes('pian') || name.includes('пиан')) {
-    const piano = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.09, 0.065), mats.obsidianBack);
-    piano.position.set(0, topY + 0.09, 0.065);
-    root.add(piano);
-    const keys = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.008, 0.024), mats.silver);
-    keys.position.set(0, topY + 0.138, 0.045);
-    root.add(keys);
-  } else if (name.includes('sousa') || name.includes('сузафон') || name.includes('tuba')) {
-    const coil = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.011, 10, 20), mats.gold);
-    coil.position.set(0, topY + 0.195, 0.025);
-    root.add(coil);
-    const bell = new THREE.Mesh(new THREE.ConeGeometry(0.034, 0.042, 14), mats.gold);
-    bell.position.set(-0.022, topY + 0.275, 0.028);
-    bell.rotation.x = 0.5;
-    root.add(bell);
-  } else if (name.includes('guitar') || name.includes('гитар') || name.includes('balalaika') || name.includes('балалайк')) {
-    const isBala = name.includes('balalaika') || name.includes('балалайк');
-    const body = isBala
-      ? new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.062, 3), mats.gold)
-      : new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.044, 6, 10), mats.gold);
-    body.position.set(0.008, topY + 0.165, 0.042);
-    body.rotation.z = -0.55;
-    root.add(body);
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.0045, 0.085, 8), mats.silver);
-    neck.position.set(-0.028, topY + 0.215, 0.042);
-    neck.rotation.z = 0.85;
-    root.add(neck);
-  } else {
-    // Fiddler / Violinist (signature Frank Meisler Klezmer!)
-    const violin = new THREE.Mesh(new THREE.CapsuleGeometry(0.015, 0.044, 6, 10), mats.gold);
-    violin.position.set(-0.024, topY + 0.218, 0.038);
-    violin.rotation.z = 0.52;
-    root.add(violin);
-    const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.002, 0.002, 0.095, 6), mats.silver);
-    bow.position.set(0.014, topY + 0.215, 0.048);
-    bow.rotation.z = -0.68;
-    root.add(bow);
-  }
-
-  return fitGroupToDimensions(root, product.dimensions_cm);
 }
