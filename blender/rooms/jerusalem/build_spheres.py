@@ -54,36 +54,44 @@ def build_jerusalem_globe(radius, center_z, mats, style="silver_gold",
 
     if style == "bronze_rich":
         m_main = mats["bronze_rich"]
+        m_city = mats["bronze_chased_city"]
+        m_city_gold = mats["bronze_chased_city"]
         m_satin = mats["bronze_dark"]
         m_accent = mats["bronze_highlight"]
-        m_gold_hi = mats["bronze_highlight"]
+        m_gold_hi = mats["bronze_chased_city"]
         m_core = mats["bronze_dark"]
-        gold_wall_prob = 0.28
+        gold_wall_prob = 0.24
         gold_panel_mod = 4
     elif style == "bronze_gold":
         m_main = mats["bronze_gold"]
+        m_city = mats["bronze_gold_chased_city"]
+        m_city_gold = mats["bronze_gold_chased_city"]
         m_satin = mats["bronze_rich"]
         m_accent = mats["bronze_gold_hi"]
-        m_gold_hi = mats["bronze_gold_hi"]
+        m_gold_hi = mats["bronze_gold_chased_city"]
         m_core = mats["bronze_dark"]
-        gold_wall_prob = 0.34
+        gold_wall_prob = 0.30
         gold_panel_mod = 3
     elif style == "silver_dominant":
-        # M03A & M03B Trophy Sphere: ~85% bright gleaming silver with selective gold accents & domes!
+        # M03A & M03B Trophy Sphere: ~85% bright chased silver with selective gold accents & domes!
         m_main = mats["silver"]
+        m_city = mats["silver_chased_city"]
+        m_city_gold = mats["gold_chased_city"]
         m_satin = mats["silver_satin"]
         m_accent = mats["gold"]
-        m_gold_hi = mats["gold_antique"]
+        m_gold_hi = mats["gold_chased_city"]
         m_core = dark
-        gold_wall_prob = 0.10
+        gold_wall_prob = 0.12
         gold_panel_mod = 6
     else:
         m_main = mats["silver"]
+        m_city = mats["silver_chased_city"]
+        m_city_gold = mats["gold_chased_city"]
         m_satin = mats["silver_satin"]
         m_accent = mats["gold"]
-        m_gold_hi = mats["gold_antique"]
+        m_gold_hi = mats["gold_chased_city"]
         m_core = dark
-        gold_wall_prob = 0.22
+        gold_wall_prob = 0.24
         gold_panel_mod = 3
 
     parts = []
@@ -110,8 +118,9 @@ def build_jerusalem_globe(radius, center_z, mats, style="silver_gold",
             az = (iu / u_seg) * math.tau
             # Crisp flowing rocky Judean hillside ridges & carved olive branches
             env = math.sin(t * math.pi)
-            wave = 1.0 + 0.055 * math.sin(az * 6.0 + t * 7.5) * env
-            wave += 0.032 * abs(math.cos(az * 11.0 - t * 4.5)) * env
+            wave = 1.0 + 0.068 * math.sin(az * 7.0 + t * 8.0) * env
+            wave += 0.042 * abs(math.cos(az * 13.0 - t * 5.2)) * env
+            wave += 0.022 * math.sin(az * 21.0 + t * 11.0) * env
             rr = r_base * wave
             ring.append(bm_cup.verts.new((math.sin(az) * rr, -math.cos(az) * rr, z_v)))
         rings.append(ring)
@@ -257,7 +266,7 @@ def build_jerusalem_globe(radius, center_z, mats, style="silver_gold",
             bmesh.ops.translate(bm_wall_dark, vec=Vector((0, -R * 0.008, R * 0.015)), verts=res_sl["verts"])
             bmesh.ops.transform(bm_wall_dark, matrix=panel_mat, verts=res_sl["verts"])
 
-    parts.append(new_mesh_obj("_G_WallMain", bm_wall_main, mat=m_main, smooth=False))
+    parts.append(new_mesh_obj("_G_WallMain", bm_wall_main, mat=m_city, smooth=False))
     parts.append(new_mesh_obj("_G_WallGold", bm_wall_gold, mat=m_gold_hi, smooth=False))
     parts.append(new_mesh_obj("_G_WallDark", bm_wall_dark, mat=dark, smooth=False))
     parts.append(new_mesh_obj("_G_Beads", bm_beads, mat=m_main, smooth=True))
@@ -348,8 +357,8 @@ def build_jerusalem_globe(radius, center_z, mats, style="silver_gold",
                 arch_w_ratio=0.47, arch_h_ratio=0.55
             )
 
-    parts.append(new_mesh_obj("_G_CityMain", bm_city_main, mat=m_main, smooth=False))
-    parts.append(new_mesh_obj("_G_CityGold", bm_city_gold, mat=m_gold_hi, smooth=False))
+    parts.append(new_mesh_obj("_G_CityMain", bm_city_main, mat=m_city, smooth=False))
+    parts.append(new_mesh_obj("_G_CityGold", bm_city_gold, mat=m_city_gold, smooth=False))
     parts.append(new_mesh_obj("_G_CityDark", bm_city_cav, mat=dark, smooth=False))
     parts.append(new_mesh_obj("_G_CityDomes", bm_city_domes, mat=m_accent, smooth=True))
 
@@ -375,8 +384,8 @@ def build_jerusalem_globe(radius, center_z, mats, style="silver_gold",
                                     center=s_pos2, rot_euler=(math.radians(40), 0, az_s), mat=m_accent, ring=True))
 
     # 5. Stepped Citadel Apex Platform & Refined Compact Crowning Golden Dome (tapered conical apex!)
-    cit1 = make_beveled_box("_G_Citadel1", (R * 0.36, R * 0.36, R * 0.12), (0, 0, R * 0.99), bevel=R * 0.008, mat=m_main)
-    cit2 = make_beveled_box("_G_Citadel2", (R * 0.24, R * 0.24, R * 0.10), (0, 0, R * 1.09), bevel=R * 0.006, mat=m_main)
+    cit1 = make_beveled_box("_G_Citadel1", (R * 0.36, R * 0.36, R * 0.12), (0, 0, R * 0.99), bevel=R * 0.008, mat=m_city)
+    cit2 = make_beveled_box("_G_Citadel2", (R * 0.24, R * 0.24, R * 0.10), (0, 0, R * 1.09), bevel=R * 0.006, mat=m_city)
     parts.extend([cit1, cit2])
     for ang_d in (0, 90, 180, 270):
         ar = math.radians(ang_d)
@@ -521,14 +530,14 @@ def build_sku(sku):
     reset_scene()
     mats = get_material_palette()
     if spec["style"] == "bronze_rich":
-        mats["collar_mat"] = mats["bronze_highlight"]
+        mats["collar_mat"] = mats["gold_polished"]
     elif spec["style"] == "bronze_gold":
-        mats["collar_mat"] = mats["bronze_gold"]
+        mats["collar_mat"] = mats["gold_polished"]
     else:
         mats["collar_mat"] = mats["gold_polished"]
 
     base_objs, top_z = make_stepped_hex_base(
-        mats, spec["radii_heights"], spec["collar_r"], spec["collar_h"],
+        mats, spec["radii_heights"], spec["collar_r"], spec["collar_h"] * 1.25,
         sig_mode=spec["sig_mode"], sig_facet_idx=spec["sig_facet"]
     )
     join_objects(base_objs, name=f"{sku}_Base")

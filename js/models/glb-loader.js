@@ -1,8 +1,9 @@
 /**
- * Three.js Blender GLB Model Loader with Draco Decompression & Shared Scene Caching.
+ * Three.js Blender GLB Model Loader with Draco Decompression, PBR Calibration & Shared Caching.
  *
  * Loads real Blender-built .glb sculptures exported per SKU, guarantees exact
  * true-scale placement resting flush at y = 0, preserves revolving globe pivots,
+ * enforces 100% PBR materials with anisotropic filtering on all micro-detail maps,
  * and caches parsed glTF assets across English/Russian catalog entries.
  */
 
@@ -28,7 +29,6 @@ function getLoader() {
 
 /**
  * Rooms whose products are 100% Blender-built .glb models (zero procedural geometry).
- * Updated room-by-room as each room passes full visual & browser verification.
  */
 export const BLENDER_ROOMS = new Set([
   'jerusalem',
@@ -63,29 +63,63 @@ export function getGlbUrl(roomId, product, assetVersion) {
   return `models/${roomId}/${fname}.glb${ver}`;
 }
 
+function calibratePbrMaterial(m, hasVertexColor) {
+  if (!m) return m;
+  // Guarantee 100% PBR (never allow Basic/Lambert/Phong materials from any GLB)
+  let mat = m;
+  if (!mat.isMeshStandardMaterial && !mat.isMeshPhysicalMaterial) {
+    mat = new THREE.MeshStandardMaterial({
+      color: m.color ? m.color.clone() : new THREE.Color(0xffffff),
+      map: m.map || null,
+      roughness: 0.45,
+      metalness: 0.25,
+    });
+  }
+
+  // Crisp anisotropic filtering on all foundry micro-detail maps so textures stay sharp up close
+  for (const key of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) {
+    const tex = mat[key];
+    if (tex && tex.isTexture) {
+      tex.anisotropy = 8;
+      tex.needsUpdate = true;
+    }
+  }
+
+  // Ensure baked geometric crevice AO & edge-wear vertex colors (COLOR_0) are active when present
+  if (hasVertexColor && !mat.vertexColors) {
+    mat.vertexColors = true;
+  }
+
+  // Calibrate physical environment reflections per material class
+  if (typeof mat.metalness === 'number' && mat.metalness >= 0.7) {
+    const lum = mat.color ? (0.299 * mat.color.r + 0.587 * mat.color.g + 0.114 * mat.color.b) : 0.5;
+    mat.envMapIntensity = lum < 0.22 ? 0.85 : lum < 0.45 ? 1.05 : 1.18;
+  } else if (typeof mat.transmission === 'number' && mat.transmission > 0.1) {
+    mat.envMapIntensity = 1.45;
+  } else if (typeof mat.roughness === 'number' && mat.roughness <= 0.25) {
+    mat.envMapIntensity = 1.05;
+  } else {
+    mat.envMapIntensity = 0.85;
+  }
+
+  mat.needsUpdate = true;
+  return mat;
+}
+
 function loadCachedGltf(url) {
   if (!_glbCache.has(url)) {
     const p = new Promise((resolve, reject) => {
       getLoader().load(
         url,
         (gltf) => {
-          // Optimize materials once on the cached master scene
           gltf.scene.traverse((obj) => {
             if (!obj.isMesh) return;
             obj.userData.sharedAsset = true;
-            const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-            for (const m of mats) {
-              if (!m) continue;
-              if (typeof m.metalness === 'number' && m.metalness >= 0.7) {
-                const lum = m.color ? (0.299 * m.color.r + 0.587 * m.color.g + 0.114 * m.color.b) : 0.5;
-                // Keep dark patinated bronzes deep & rich without blowing out under museum PMREM!
-                m.envMapIntensity = lum < 0.22 ? 0.72 : lum < 0.45 ? 0.92 : 1.05;
-              } else if (typeof m.roughness === 'number' && m.roughness <= 0.25) {
-                m.envMapIntensity = 0.95;
-              } else {
-                m.envMapIntensity = 0.78;
-              }
-              m.needsUpdate = true;
+            const hasVC = Boolean(obj.geometry?.attributes?.color);
+            if (Array.isArray(obj.material)) {
+              obj.material = obj.material.map((m) => calibratePbrMaterial(m, hasVC));
+            } else {
+              obj.material = calibratePbrMaterial(obj.material, hasVC);
             }
           });
           resolve(gltf.scene);
@@ -128,7 +162,6 @@ export function buildGlbSculpture(roomId, product, assetVersion) {
       }
     });
 
-    // Ensure bottom rests cleanly at local y = 0 (preserve Blender exact true scale!)
     clone.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(clone);
     if (!box.isEmpty()) {
@@ -137,7 +170,6 @@ export function buildGlbSculpture(roomId, product, assetVersion) {
       const tgtH = (product.dimensions_cm?.height || 0) / 100;
       if (tgtH > 0.01 && size.y > 0.001) {
         const ratio = tgtH / size.y;
-        // Only rescale if catalog entry differs noticeably (>3%) from canonical SKU height
         if (Math.abs(ratio - 1.0) > 0.03) {
           clone.scale.multiplyScalar(ratio);
           clone.updateMatrixWorld(true);

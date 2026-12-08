@@ -221,6 +221,31 @@ def main():
 
         time.sleep(0.6)
 
+        # 0. STRICT 100% PBR AUDIT across the entire live Three.js scene graph!
+        pbr_audit = cdp.eval("""(() => {
+            const app = window.galleryApp;
+            const nonPbr = [];
+            let pbrStandard = 0;
+            let pbrPhysical = 0;
+            let meshesWithMaps = 0;
+            let totalMeshes = 0;
+            app.scene.traverse((obj) => {
+                if (!obj.isMesh && !obj.isPoints && !obj.isLine) return;
+                totalMeshes++;
+                const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+                for (const m of mats) {
+                    if (!m) continue;
+                    if (m.isMeshPhysicalMaterial) pbrPhysical++;
+                    else if (m.isMeshStandardMaterial) pbrStandard++;
+                    else nonPbr.push({ obj: obj.name || obj.type, matType: m.type, matName: m.name || '' });
+                    if (m.map || m.normalMap || m.roughnessMap) meshesWithMaps++;
+                }
+            });
+            return { totalMeshes, pbrStandard, pbrPhysical, meshesWithMaps, nonPbr };
+        })()""")
+        print("PBR SCENE AUDIT:", json.dumps(pbr_audit))
+        assert len(pbr_audit["nonPbr"]) == 0, f"Found non-PBR materials in scene: {pbr_audit['nonPbr']}"
+
         # 1. Entrance wide hall view
         cdp.eval("window.galleryApp.renderer.render(window.galleryApp.scene, window.galleryApp.camera);")
         p1 = os.path.join(out_dir, "01_entrance.png")
@@ -253,6 +278,44 @@ def main():
             path = os.path.join(out_dir, f"{k:02d}_{pk['tag']}.png")
             cdp.screenshot(path)
             print("Saved:", path)
+
+        # 2b. Mezzanine Overlook & Mezzanine Close-up Detail + 3D Folio Lectern screenshots
+        cdp.eval("""(() => {
+            const app = window.galleryApp;
+            const ms = app.currentRoom.mezzanineSpawn;
+            app.walkthrough.teleportTo(ms.pos, ms.target);
+            app.renderer.render(app.scene, app.camera);
+        })()""")
+        time.sleep(0.35)
+        p_mezz = os.path.join(out_dir, "07_mezzanine_overview.png")
+        cdp.screenshot(p_mezz)
+        print("Saved:", p_mezz)
+
+        cdp.eval("""(() => {
+            const app = window.galleryApp;
+            const md = app.currentRoom.mezzanineDetailPose;
+            app.walkthrough.teleportTo(md.pos, md.target);
+            app.renderer.render(app.scene, app.camera);
+        })()""")
+        time.sleep(0.35)
+        p_mezz_d = os.path.join(out_dir, "08_mezzanine_detail.png")
+        cdp.screenshot(p_mezz_d)
+        print("Saved:", p_mezz_d)
+
+        # 3D PBR Folio Lectern & South Mezzanine rear wall (fluted oak + travertine + bench + lectern)
+        cdp.eval("""(() => {
+            const app = window.galleryApp;
+            const d = app.currentRoom.depth;
+            app.walkthrough.teleportTo(
+                new app.camera.position.constructor(0.45, 3.12 + 1.56, d * 0.5 - 2.15),
+                new app.camera.position.constructor(-1.15, 3.12 + 1.05, d * 0.5 - 1.35)
+            );
+            app.renderer.render(app.scene, app.camera);
+        })()""")
+        time.sleep(0.30)
+        p_lectern = os.path.join(out_dir, "09_mezzanine_lectern_wall.png")
+        cdp.screenshot(p_lectern)
+        print("Saved:", p_lectern)
 
         # 3. Click/open Folio on first piece and verify zero errors
         cdp.eval("""(() => {

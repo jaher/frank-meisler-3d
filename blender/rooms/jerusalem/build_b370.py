@@ -85,13 +85,14 @@ def build():
     reset_scene()
     mats = get_material_palette()
     silver = mats["silver"]
-    silver_satin = mats["silver_satin"]
+    silver_city = mats["silver_chased_city"]
+    silver_satin = mats["silver_chased_city"]
     silver_dark = mats["silver_dark"]
     gold = mats["gold"]
     gold_ant = mats["gold_antique"]
     gold_pol = mats["gold_polished"]
     dark = mats["cavity_dark"]
-    obs = mats["obsidian_back"]
+    obs = mats["black_granite"]
 
     rng = random.Random(370)
     objs = []
@@ -160,7 +161,7 @@ def build():
     for iz in range(nz_h):
         for ix in range(nx_h):
             bm_hills.faces.new((h_grid[iz][ix], h_grid[iz][ix + 1], h_grid[iz + 1][ix + 1], h_grid[iz + 1][ix]))
-    objs.append(new_mesh_obj("JudeanMountainRange", bm_hills, mat=gold, smooth=True))
+    objs.append(new_mesh_obj("JudeanMountainRange", bm_hills, mat=gold_ant, smooth=True))
 
     # 4. Dense Panoramic 5-Tier Silver & Gold Old City Skyline climbing right into the golden hills!
     bm_silv = bmesh.new()
@@ -209,7 +210,7 @@ def build():
                                   n_arches=na, roof_style=rf, add_merlons=mer,
                                   arch_w_ratio=0.46, arch_h_ratio=0.52)
 
-    objs.append(new_mesh_obj("PanelSkylineSilver", bm_silv, mat=silver, smooth=False))
+    objs.append(new_mesh_obj("PanelSkylineSilver", bm_silv, mat=silver_city, smooth=False))
     objs.append(new_mesh_obj("PanelSkylineDark", bm_cav, mat=dark, smooth=False))
     objs.append(new_mesh_obj("PanelSkylineGold", bm_gold, mat=gold, smooth=True))
 
@@ -285,7 +286,7 @@ def build():
     gate_d = 0.210
     y_gate_front = y_back - gate_d
     objs.append(make_beveled_box("CentralGateMass", (gate_w, gate_d, gate_h),
-                                 (0.0, y_back - gate_d * 0.5, 0.022 + gate_h * 0.5), bevel=0.0028, mat=silver))
+                                 (0.0, y_back - gate_d * 0.5, 0.022 + gate_h * 0.5), bevel=0.0028, mat=silver_city))
 
     # LARGE Luminous Golden Dome of the Rock crowning directly behind the central gatehouse!
     objs.append(make_dome("CentralGoldenDome", radius=0.072, height_scale=0.82, segments=32, rings=14,

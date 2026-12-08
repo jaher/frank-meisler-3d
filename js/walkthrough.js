@@ -1,11 +1,12 @@
 /**
- * First-Person Gallery Walkthrough Controller
+ * First-Person Gallery Walkthrough Controller (Multi-Level: Ground Hall, Floating Stairs & Mezzanine)
  *
  * - True eye-level first-person movement (WASD + Arrow keys, Shift sprint)
- * - Pointer-lock mouse look (click Lock Look or double-click canvas; Esc releases)
+ * - Pointer-lock mouse look (click Mouse Look or double-click canvas; Esc releases)
  * - Smooth drag-to-look when pointer is unlocked (desktop & mobile)
- * - Circle-vs-AABB sliding collision against all room walls and every plinth
- * - Smooth walk-up glide to any clicked sculpture (with arrival callback)
+ * - Elevation-aware Circle-vs-AABB sliding collision against room walls, plinths & mezzanine railings
+ * - Smooth stair climbing & walkable Mezzanine balcony via room.getFloorY(x, z, currentFloorY)
+ * - Smooth walk-up glide to any clicked sculpture or Mezzanine overlook
  * - Mobile virtual joystick support
  */
 
@@ -15,8 +16,8 @@ export const PLAYER_EYE_HEIGHT = 1.64;
 export const PLAYER_RADIUS = 0.34;
 const WALK_SPEED = 2.75;
 const SPRINT_MULT = 1.65;
-const MIN_PITCH = -1.12;
-const MAX_PITCH = 1.05;
+const MIN_PITCH = -1.15;
+const MAX_PITCH = 1.08;
 
 /**
  * Push a 2D circle (x, z, r) cleanly out of an AABB [minX, maxX] x [minZ, maxZ].
@@ -37,7 +38,6 @@ function resolveCircleAABB(pos, r, box) {
     pos.x += (dx / dist) * push;
     pos.z += (dz / dist) * push;
   } else {
-    // Center is inside box: push out along shallowest axis
     const leftPen = pos.x - box.minX + r;
     const rightPen = box.maxX - pos.x + r;
     const backPen = pos.z - box.minZ + r;
@@ -52,12 +52,14 @@ function resolveCircleAABB(pos, r, box) {
 }
 
 /**
- * Resolve player position against room interior walls and all exhibit plinth colliders.
+ * Resolve player position against room interior walls and elevation-matching colliders.
  */
 export function resolvePlayerCollisions(pos, bounds, colliders, radius = PLAYER_RADIUS) {
   let hit = false;
+  const footY = Math.max(0, pos.y - PLAYER_EYE_HEIGHT);
+  const headY = pos.y + 0.14;
+
   for (let pass = 0; pass < 3; pass++) {
-    // Clamp inside walls
     const minX = bounds.minX + radius * 0.35;
     const maxX = bounds.maxX - radius * 0.35;
     const minZ = bounds.minZ + radius * 0.35;
@@ -69,7 +71,11 @@ export function resolvePlayerCollisions(pos, bounds, colliders, radius = PLAYER_
     if (pos.z > maxZ) { pos.z = maxZ; hit = true; }
 
     for (let i = 0; i < colliders.length; i++) {
-      if (resolveCircleAABB(pos, radius, colliders[i])) {
+      const box = colliders[i];
+      const bMinY = box.minY !== undefined ? box.minY : 0;
+      const bMaxY = box.maxY !== undefined ? box.maxY : 2.3;
+      if (headY <= bMinY || footY >= bMaxY) continue;
+      if (resolveCircleAABB(pos, radius, box)) {
         hit = true;
       }
     }
@@ -110,11 +116,12 @@ export class FirstPersonWalkthrough {
     this.pitch = -0.05;
     this.velocity = new THREE.Vector3();
 
-    this.bounds = { minX: -5, maxX: 5, minY: 0.3, maxY: 3.8, minZ: -5, maxZ: 5 };
+    this.bounds = { minX: -5, maxX: 5, minY: 0.3, maxY: 6.0, minZ: -5, maxZ: 5 };
     this.colliders = [];
+    this.getFloorY = null;
 
     this.keys = new Set();
-    this.joyVec = { x: 0, y: 0 }; // mobile virtual joystick (-1..1, -1..1)
+    this.joyVec = { x: 0, y: 0 };
     this.isPointerLocked = false;
     this.isDraggingLook = false;
     this.dragPointerId = null;
@@ -122,8 +129,8 @@ export class FirstPersonWalkthrough {
     this.dragDistance = 0;
     this.enabled = true;
 
-    this.glide = null; // smooth walk-up / reset animation
-    this.savedView = null; // saved pose before walking up to a piece
+    this.glide = null;
+    this.savedView = null;
 
     this._bindEvents();
   }
@@ -131,6 +138,7 @@ export class FirstPersonWalkthrough {
   setRoom(room) {
     this.bounds = room.bounds;
     this.colliders = room.colliders || [];
+    this.getFloorY = typeof room.getFloorY === 'function' ? room.getFloorY : null;
     this.glide = null;
     this.savedView = null;
     const spawn = room.entranceSpawn || {
@@ -151,12 +159,12 @@ export class FirstPersonWalkthrough {
   }
 
   /**
-   * Smoothly walk the camera to a target position & look target (e.g. framing a clicked sculpture).
+   * Smoothly walk/glide the camera to a target position & look target.
    * Calls onArrive once the glide finishes.
    */
   walkTo(endPos, lookTarget, duration = 0.85, onArrive = null) {
     const safeEnd = endPos.clone();
-    safeEnd.y = Math.max(0.82, Math.min(this.bounds.maxY - 0.2, safeEnd.y));
+    safeEnd.y = Math.max(0.82, Math.min(this.bounds.maxY - 0.15, safeEnd.y));
     resolvePlayerCollisions(safeEnd, this.bounds, this.colliders, PLAYER_RADIUS * 0.88);
     const { yaw: endYaw, pitch: endPitch } = computeLookAngles(safeEnd, lookTarget);
 
@@ -221,13 +229,12 @@ export class FirstPersonWalkthrough {
     }
   }
 
-  /** Step player directly (also used by automated verification tests). */
+  /** Step player directly (supports ground hall, climbing stairs & walking the mezzanine). */
   moveByInput(forwardAmt, rightAmt, dt, sprint = false) {
     const speed = WALK_SPEED * (sprint ? SPRINT_MULT : 1.0);
     const sinY = Math.sin(this.yaw);
     const cosY = Math.cos(this.yaw);
 
-    // Forward vector on XZ plane is (-sin(yaw), -cos(yaw)); Right is (cos(yaw), -sin(yaw))
     let mx = -sinY * forwardAmt + cosY * rightAmt;
     let mz = -cosY * forwardAmt - sinY * rightAmt;
     const mag = Math.hypot(mx, mz);
@@ -238,10 +245,15 @@ export class FirstPersonWalkthrough {
 
     this.pos.x += mx * speed * dt;
     this.pos.z += mz * speed * dt;
-    // Gently return to standing eye height while walking freely
-    this.pos.y += (PLAYER_EYE_HEIGHT - this.pos.y) * Math.min(1, dt * 6.0);
 
     const collided = resolvePlayerCollisions(this.pos, this.bounds, this.colliders);
+
+    // Smooth elevation tracking for stairs & mezzanine deck
+    const curFloorY = Math.max(0, this.pos.y - PLAYER_EYE_HEIGHT);
+    const targetFloorY = this.getFloorY ? this.getFloorY(this.pos.x, this.pos.z, curFloorY) : 0;
+    const targetEyeY = targetFloorY + PLAYER_EYE_HEIGHT;
+    this.pos.y += (targetEyeY - this.pos.y) * Math.min(1, dt * 10.0);
+
     this.syncCamera();
     return collided;
   }
@@ -279,11 +291,9 @@ export class FirstPersonWalkthrough {
     if (this.keys.has('d') || this.keys.has('arrowright')) right += 1;
     if (this.keys.has('a') || this.keys.has('arrowleft')) right -= 1;
 
-    // Add mobile virtual joystick vector (joyVec.y < 0 = push up = walk forward)
     fwd -= this.joyVec.y;
     right += this.joyVec.x;
 
-    // Optional keyboard smooth turn (Q / E)
     if (this.keys.has('q')) this.yaw += 1.55 * dt;
     if (this.keys.has('e')) this.yaw -= 1.55 * dt;
 
@@ -302,7 +312,6 @@ export class FirstPersonWalkthrough {
       this.onPointerLockChange(this.isPointerLocked);
     });
 
-    // Pointer-lock mouse look
     document.addEventListener('mousemove', (e) => {
       if (!this.isPointerLocked || !this.enabled) return;
       const sens = 0.0022;
@@ -312,7 +321,6 @@ export class FirstPersonWalkthrough {
       this.syncCamera();
     });
 
-    // Drag-to-look (both desktop mouse drag when unlocked and mobile single-finger drag)
     this.canvas.addEventListener('pointerdown', (e) => {
       if (this.isPointerLocked || !this.enabled) return;
       if (e.button !== 0 && e.pointerType === 'mouse') return;
@@ -347,14 +355,12 @@ export class FirstPersonWalkthrough {
     window.addEventListener('pointerup', endDrag);
     window.addEventListener('pointercancel', endDrag);
 
-    // Double-click canvas to toggle pointer lock for immersive desktop mouse-look
     this.canvas.addEventListener('dblclick', () => {
       if (!this.enabled) return;
       if (this.isPointerLocked) this.exitPointerLock();
       else this.requestPointerLock();
     });
 
-    // Mouse wheel gently steps forward/backward along view direction
     this.canvas.addEventListener('wheel', (e) => {
       if (!this.enabled) return;
       e.preventDefault();

@@ -12,6 +12,7 @@ import os
 import bpy
 from mathutils import Vector
 from PIL import Image, ImageDraw, ImageFont
+from blender.lib.exporter import apply_foundry_surface_detail
 
 FONT_SANS_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 
@@ -120,6 +121,7 @@ def render_verification_views(sku, ref_photo_path, out_compare_path,
     Render Front (matching reference angle) and Alternate (3/4 or Back) views in Cycles,
     clean up temporary studio objects, and composite a labeled 3-panel comparison PNG.
     """
+    apply_foundry_surface_detail()
     scene = bpy.context.scene
     mins, maxs = get_scene_bounds()
     center = (mins + maxs) * 0.5

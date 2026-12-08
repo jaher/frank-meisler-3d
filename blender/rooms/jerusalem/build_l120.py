@@ -205,7 +205,8 @@ def make_filigree_window(name, w, h, depth, center, mat_dark, mat_gold):
 def build():
     reset_scene()
     mats = get_material_palette()
-    silver = mats["silver"]
+    silver = mats["silver_satin"]
+    silver_city = mats["silver_chased_city"]
     silver_satin = mats["silver_satin"]
     gold = mats["gold"]
     gold_ant = mats["gold_antique"]
@@ -369,7 +370,7 @@ def build():
         objs.append(make_beveled_box(
             f"InnerTurret_{side}", (iw, id_, ih),
             center=(ix, 0.0, z_crown_base + ih * 0.5 - 0.001),
-            bevel=0.0007, mat=silver
+            bevel=0.0007, mat=silver_city
         ))
         # Dark recessed gold-filigree arched window on upper facade + slit below
         objs.extend(make_filigree_window(
@@ -396,7 +397,7 @@ def build():
         objs.append(make_beveled_box(
             f"OuterTurret_{side}", (ow, od, oh),
             center=(ox, 0.0, z_crown_base + oh * 0.5 - 0.0055),
-            bevel=0.0007, mat=silver
+            bevel=0.0007, mat=silver_city
         ))
         # Stepped bracket supporting outer turret onto palm shoulder
         objs.append(make_beveled_box(

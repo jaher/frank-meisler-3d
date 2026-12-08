@@ -1,30 +1,29 @@
 /**
- * Frank Meisler 3D Fine Art Gallery — Main Interactive Application
+ * Frank Meisler 3D Fine Art Gallery — Main Interactive Application (100% PBR + Mezzanine)
  *
- * - First-person museum walkthrough (WASD / Arrows + pointer-lock mouse look +
- *   drag-to-look + mobile virtual joystick + solid wall & plinth collisions)
- * - Starts at the gallery entrance looking down the main hall
- * - Room-jump quick-travel menu + clickable adjoining-room doorways
- * - Clicking any product glides the camera to frame the sculpture, then opens
- *   the Illuminated Fine Art Product Folio (modeled on hanukkah-3d's Maccabees folio)
+ * - First-person museum walkthrough across ground hall, floating staircase & Mezzanine Overlook
+ * - 100% Physically Based Rendering across every architectural surface, glass balustrade,
+ *   lighting fixture, 3D Folio Lectern, and Blender-built sculpture
+ * - Room-jump quick-travel menu + Mezzanine overlook shortcut (M) + clickable doorways & lecterns
+ * - Clicking any product glides the camera to frame the sculpture, then opens the Illuminated Folio
  * - All 599 products from data/catalog.json across all 14 rooms & 4 wings
  */
 
 import * as THREE from 'three';
-import { buildGalleryEnvironment } from './shaders.js?v=20261208-18';
+import { buildGalleryEnvironment } from './shaders.js?v=20261208-19';
 import {
   WINGS,
   ROOM_META_MAP,
   loadCatalog,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261208-18';
-import { buildGalleryRoom } from './gallery.js?v=20261208-18';
-import { buildSculptureForProduct } from './models/index.js?v=20261208-18';
-import { FirstPersonWalkthrough } from './walkthrough.js?v=20261208-18';
-import { ProductFolioModal } from './product-folio.js?v=20261208-18';
+} from './catalog.js?v=20261208-19';
+import { buildGalleryRoom } from './gallery.js?v=20261208-19';
+import { buildSculptureForProduct } from './models/index.js?v=20261208-19';
+import { FirstPersonWalkthrough } from './walkthrough.js?v=20261208-19';
+import { ProductFolioModal } from './product-folio.js?v=20261208-19';
 
-export const ASSET_VERSION = '20261208-18';
+export const ASSET_VERSION = '20261208-19';
 
 const ORDERED_ROOM_IDS = Array.from(ROOM_META_MAP.keys());
 
@@ -52,6 +51,7 @@ class FrankMeislerGalleryApp {
     this.roomJumpBtn = document.getElementById('btn-room-jump');
     this.roomJumpMenu = document.getElementById('room-jump-menu');
     this.pointerLockBtn = document.getElementById('btn-pointer-lock');
+    this.mezzanineBtn = document.getElementById('btn-mezzanine');
     this.fpReticle = document.getElementById('fp-reticle');
     this.reticleLabel = document.getElementById('reticle-label');
     this.joystickBase = document.getElementById('joystick-base');
@@ -100,11 +100,13 @@ class FrankMeislerGalleryApp {
       this.setProgress(15, 'Loading Frank Meisler catalog…', '599 fine art sculptures');
       this.catalog = await loadCatalog(ASSET_VERSION);
 
-      const urlRoom = new URLSearchParams(window.location.search).get('room');
+      const params = new URLSearchParams(window.location.search);
+      const urlRoom = params.get('room');
+      const urlView = params.get('view');
       const initialRoom = urlRoom && ROOM_META_MAP.has(urlRoom) ? urlRoom : 'jerusalem';
       const initialMeta = ROOM_META_MAP.get(initialRoom);
 
-      this.setProgress(45, 'Initializing WebGL renderer & studio lighting…', 'PMREM environment & GLSL shaders');
+      this.setProgress(45, 'Initializing WebGL PBR renderer & studio lighting…', 'HDR PMREM environment & PBR materials');
       this.setupThree();
 
       this.folio = new ProductFolioModal({
@@ -117,11 +119,14 @@ class FrankMeislerGalleryApp {
 
       this.setProgress(75, `Opening the ${initialMeta.label} Gallery…`, `${this.catalog.byRoom.get(initialRoom).length} pieces at true scale`);
       this.loadRoom(initialRoom);
+      if (urlView === 'mezzanine' && this.currentRoom?.mezzanineSpawn) {
+        this.walkthrough.teleportTo(this.currentRoom.mezzanineSpawn.pos, this.currentRoom.mezzanineSpawn.target);
+      }
       this.renderNavigation();
       this.renderRoomJumpMenu();
 
       if (this.currentRoom?.readyPromise) {
-        this.setProgress(88, `Loading Blender 3D sculptures…`, `${initialMeta.label} room`);
+        this.setProgress(88, 'Loading Blender 3D sculptures…', `${initialMeta.label} room`);
         await this.currentRoom.readyPromise;
       }
 
@@ -153,17 +158,17 @@ class FrankMeislerGalleryApp {
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.10;
+    this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0b0b0d);
-    this.scene.fog = new THREE.FogExp2(0x111012, 0.015);
+    this.scene.fog = new THREE.FogExp2(0x111012, 0.011);
     this.scene.environment = buildGalleryEnvironment(this.renderer);
-    this.scene.environmentIntensity = 1.12;
+    this.scene.environmentIntensity = 1.15;
 
-    this.camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.04, 75);
+    this.camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.04, 80);
 
     this.walkthrough = new FirstPersonWalkthrough(this.camera, this.canvas, {
       onPointerLockChange: (locked) => {
@@ -181,6 +186,18 @@ class FrankMeislerGalleryApp {
         }
       },
     });
+  }
+
+  goToMezzanine(instant = false) {
+    if (!this.currentRoom?.mezzanineSpawn) return;
+    if (this.folio?.isOpen) this.folio.close();
+    this.closeRoomJumpMenu();
+    const { pos, target } = this.currentRoom.mezzanineSpawn;
+    if (instant) {
+      this.walkthrough.teleportTo(pos, target);
+    } else {
+      this.walkthrough.walkTo(pos, target, 0.95);
+    }
   }
 
   renderNavigation() {
@@ -310,10 +327,6 @@ class FrankMeislerGalleryApp {
     this.drawerSubtitle.textContent = `${this.catalog.items.length} pieces across ${ORDERED_ROOM_IDS.length} rooms`;
   }
 
-  /**
-   * Clicking a product smoothly glides the camera to frame the sculpture in 3D,
-   * then opens the Illuminated Product Folio upon arrival (matching hanukkah-3d).
-   */
   selectEntry(entry, { instant = false, direction = 0 } = {}) {
     if (!entry) return;
     if (this.walkthrough.isPointerLocked) {
@@ -334,14 +347,12 @@ class FrankMeislerGalleryApp {
       return;
     }
 
-    // If folio is already open (stepping Prev/Next), swap content while camera glides behind it!
     if (this.folio.isOpen) {
       this.folio.renderProduct(entry.product, { index: idx, total, direction });
       this.walkthrough.walkTo(entry.focusPos, entry.focusTarget, 0.72);
       return;
     }
 
-    // Camera glides smoothly to frame the piece BEFORE the folio opens
     const dist = this.walkthrough.pos.distanceTo(entry.focusPos);
     const duration = Math.max(0.45, Math.min(0.95, 0.42 + dist * 0.10));
     this.walkthrough.walkTo(entry.focusPos, entry.focusTarget, duration, () => {
@@ -350,6 +361,16 @@ class FrankMeislerGalleryApp {
         this.folio.open(entry.product, { index: idx, total });
       }
     });
+  }
+
+  openLecternFolio() {
+    const list = this.currentRoom?.interactables || [];
+    if (!list.length) return;
+    const first = list[0];
+    this.selectedEntry = first;
+    this.walkthrough.exitPointerLock();
+    this.walkthrough.enabled = false;
+    this.folio.open(first.product, { index: 0, total: list.length });
   }
 
   stepFolio(delta) {
@@ -515,6 +536,14 @@ class FrankMeislerGalleryApp {
         this.hoverTooltip.style.left = `${Math.min(e.clientX, window.innerWidth - 310)}px`;
         this.hoverTooltip.style.top = `${Math.max(84, e.clientY)}px`;
         this.hoverTooltip.classList.remove('hidden');
+      } else if (hit && hit.type === 'lectern') {
+        this.hoveredEntry = null;
+        this.canvas.classList.add('pointer');
+        this.hoverTitle.textContent = 'ILLUMINATED MONOGRAPH FOLIO';
+        this.hoverMeta.textContent = 'CLICK TO OPEN CURATORIAL CATALOG';
+        this.hoverTooltip.style.left = `${Math.min(e.clientX, window.innerWidth - 310)}px`;
+        this.hoverTooltip.style.top = `${Math.max(84, e.clientY)}px`;
+        this.hoverTooltip.classList.remove('hidden');
       } else {
         this.hoveredEntry = null;
         this.canvas.classList.remove('pointer');
@@ -532,6 +561,8 @@ class FrankMeislerGalleryApp {
           this.loadRoom(hit.roomMeta.id);
           this.renderNavigation();
           this.renderRoomJumpMenu();
+        } else if (hit && hit.type === 'lectern') {
+          this.openLecternFolio();
         }
         return;
       }
@@ -550,6 +581,8 @@ class FrankMeislerGalleryApp {
         this.loadRoom(hit.roomMeta.id);
         this.renderNavigation();
         this.renderRoomJumpMenu();
+      } else if (hit && hit.type === 'lectern') {
+        this.openLecternFolio();
       }
     });
 
@@ -564,6 +597,10 @@ class FrankMeislerGalleryApp {
         this.walkthrough.requestPointerLock();
       }
     });
+
+    if (this.mezzanineBtn) {
+      this.mezzanineBtn.addEventListener('click', () => this.goToMezzanine(false));
+    }
 
     document.getElementById('btn-reset-view').addEventListener('click', () => {
       if (this.folio.isOpen) this.folio.close();
@@ -611,6 +648,8 @@ class FrankMeislerGalleryApp {
         this.openCatalogDrawer();
       } else if (e.key === 'j' || e.key === 'J') {
         this.toggleRoomJumpMenu();
+      } else if (e.key === 'm' || e.key === 'M') {
+        this.goToMezzanine(false);
       } else if (e.key === 'r' || e.key === 'R') {
         if (this.currentRoom) {
           this.walkthrough.walkTo(this.currentRoom.entranceSpawn.pos, this.currentRoom.entranceSpawn.target, 0.8);
@@ -624,18 +663,19 @@ class FrankMeislerGalleryApp {
     this.raycaster.setFromCamera(ndc, this.camera);
     const meshes = this.currentRoom.interactables.map((e) => e.hitMesh);
     if (this.currentRoom.doorPortalMesh) meshes.push(this.currentRoom.doorPortalMesh);
+    if (this.currentRoom.lecternHitMeshes) meshes.push(...this.currentRoom.lecternHitMeshes);
     const hits = this.raycaster.intersectObjects(meshes, false);
     if (!hits.length) return null;
     const obj = hits[0].object;
     if (obj.userData.interactable) return { type: 'sculpture', entry: obj.userData.interactable };
     if (obj.userData.doorTargetRoom) return { type: 'door', roomMeta: obj.userData.doorTargetRoom };
+    if (obj.userData.isFolioLectern) return { type: 'lectern' };
     return null;
   }
 
   animate() {
     requestAnimationFrame(() => this.animate());
     const dt = Math.min(this.clock.getDelta(), 0.05);
-    const elapsed = this.clock.getElapsedTime();
 
     this.walkthrough.update(dt);
 
@@ -649,6 +689,10 @@ class FrankMeislerGalleryApp {
         this.hoveredEntry = null;
         this.reticleLabel.textContent = `ENTER ${hit.roomMeta.label.toUpperCase()} · CLICK`;
         this.reticleLabel.classList.remove('hidden');
+      } else if (hit && hit.type === 'lectern') {
+        this.hoveredEntry = null;
+        this.reticleLabel.textContent = 'ILLUMINATED MONOGRAPH FOLIO · CLICK TO OPEN';
+        this.reticleLabel.classList.remove('hidden');
       } else {
         this.hoveredEntry = null;
         this.reticleLabel.classList.add('hidden');
@@ -656,10 +700,6 @@ class FrankMeislerGalleryApp {
     }
 
     if (this.currentRoom) {
-      this.currentRoom.goldDust.material.uniforms.uTime.value = elapsed;
-      this.currentRoom.floorMat.uniforms.uTime.value = elapsed;
-      this.currentRoom.lightConeMat.uniforms.uTime.value = elapsed;
-
       for (const entry of this.currentRoom.interactables) {
         const rev = entry.revolveTarget || entry.sculpture?.userData?.revolveTarget;
         if (rev) {

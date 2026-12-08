@@ -87,8 +87,10 @@ def build():
     reset_scene()
     mats = get_material_palette()
     silver = mats["silver"]
+    silver_city = mats["silver_chased_city"]
     silver_satin = mats["silver_satin"]
     gold = mats["gold"]
+    gold_city = mats["gold_chased_city"]
     gold_ant = mats["gold_antique"]
     gold_pol = mats["gold_polished"]
     dark = mats["cavity_dark"]
@@ -255,13 +257,13 @@ def build():
         (-0.056, z0 + 0.064), (-0.068, z0 + 0.064),
     ]
     objs.append(make_extruded_poly("GoldRamparts", wall_pts, 0.0095, plane="XZ",
-                                   offset_axis=y_front - 0.0045, bevel=0.0008, mat=gold_ant))
+                                   offset_axis=y_front - 0.0045, bevel=0.0008, mat=gold_city))
 
     # Central projecting Golden Gate Tower
     gt_w, gt_h = 0.044, 0.055
     gt_z0 = z0 + 0.008
     objs.append(make_beveled_box("GateTowerBody", (gt_w, 0.0135, gt_h),
-                                 (0.0, y_front - 0.0068, gt_z0 + gt_h * 0.5), bevel=0.0009, mat=gold_ant))
+                                 (0.0, y_front - 0.0068, gt_z0 + gt_h * 0.5), bevel=0.0009, mat=gold_city))
 
     # Recessed silver filigree mosaic rectangular surround around arched doorway (dark recessed pattern + silver frame!)
     objs.append(make_beveled_box("GateSilverMosaicFrame", (0.031, 0.0045, 0.030),
@@ -353,7 +355,7 @@ def build():
         objs.append(make_dome(f"PlaqueDome_{idx}", radius=dr, height_scale=0.88, segments=18, rings=8,
                               center=(dx, y_front - 0.0088, dz), mat=gold))
 
-    objs.append(new_mesh_obj("PlaqueCitySilver", bm_silv, mat=silver, smooth=False))
+    objs.append(new_mesh_obj("PlaqueCitySilver", bm_silv, mat=silver_city, smooth=False))
     objs.append(new_mesh_obj("PlaqueCityDark", bm_cav, mat=dark, smooth=False))
     objs.append(new_mesh_obj("PlaqueCityGold", bm_gold, mat=gold, smooth=True))
 

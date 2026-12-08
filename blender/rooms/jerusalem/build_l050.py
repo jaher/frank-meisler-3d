@@ -49,8 +49,10 @@ def build():
     reset_scene()
     mats = get_material_palette()
     silver = mats["silver"]
+    silver_city = mats["silver_chased_city"]
     silver_satin = mats["silver_satin"]
     gold = mats["gold"]
+    gold_city = mats["gold_chased_city"]
     gold_ant = mats["gold_antique"]
     gold_pol = mats["gold_polished"]
     dark = mats["cavity_dark"]
@@ -164,7 +166,7 @@ def build():
     ]
     wall_pts.extend(parapet)
     objs.append(make_extruded_poly("GoldLowerWalls", wall_pts, 0.0072, plane="XZ",
-                                   offset_axis=y_front - 0.0032, bevel=0.0007, mat=gold_ant, smooth=False))
+                                   offset_axis=y_front - 0.0032, bevel=0.0007, mat=gold_city, smooth=False))
 
     # Projecting Central Gold Gate Tower with crenellated ears, silver arch & dark filigree portal!
     gt_w = 0.0295
@@ -181,7 +183,7 @@ def build():
         (-gt_w * 0.5, gt_top),
     ]
     objs.append(make_extruded_poly("CentralGateTower", gt_pts, 0.0094, plane="XZ",
-                                   offset_axis=y_front - 0.0052, bevel=0.0008, mat=gold_ant, smooth=False))
+                                   offset_axis=y_front - 0.0052, bevel=0.0008, mat=gold_city, smooth=False))
 
     # Silver raised semicircular arch band over the central gateway (clean outward normals facing -Y!)
     arch_r_in = 0.0068
@@ -301,7 +303,7 @@ def build():
         objs.append(make_beveled_box(f"GoldPil_{px:.3f}", (0.0030, 0.0050, ph),
                                      (px, y_front - 0.0068, pz), bevel=0.0005, mat=gold))
 
-    objs.append(new_mesh_obj("CityBuildingsSilver", bm_silv, mat=silver, smooth=False))
+    objs.append(new_mesh_obj("CityBuildingsSilver", bm_silv, mat=silver_city, smooth=False))
     objs.append(new_mesh_obj("CityWindowsDark", bm_cav, mat=dark, smooth=False))
     objs.append(new_mesh_obj("CityAccentsGold", bm_gold, mat=gold, smooth=True))
 
