@@ -167,16 +167,26 @@ def make_filigree_metal_material(name="FM_Filigree", base_rgb=(198, 194, 186),
                 d.polygon(pts2, outline=base_rgb, width=4)
                 d.ellipse([x - 8, y - 8, x + 8, y + 8], outline=base_rgb, width=3)
     elif pattern == "stone":
-        img = Image.new("RGB", (w, h), (118, 108, 92))
+        img = Image.new("RGB", (w, h), dark_rgb)
         d = ImageDraw.Draw(img)
+        br, bg, bb = base_rgb
+        dr, dg, db = dark_rgb
         for row in range(16):
             y0 = row * 24
             off = (row % 2) * 18
             for col in range(-1, 12):
                 x0 = col * 36 + off
-                sh = 184 + ((row * 7 + col * 13) % 28)
-                d.rectangle([x0 + 2, y0 + 2, x0 + 34, y0 + 22], fill=(sh, sh - 4, sh - 10),
-                            outline=(98, 86, 68), width=2)
+                f = 0.84 + 0.16 * (((row * 7 + col * 13) % 7) / 6.0)
+                col_f = (int(min(255, br * f)), int(min(255, bg * f)), int(min(255, bb * f)))
+                out_f = (int((br + dr * 2) / 3), int((bg + dg * 2) / 3), int((bb + db * 2) / 3))
+                d.rectangle([x0 + 2, y0 + 2, x0 + 34, y0 + 22], fill=col_f, outline=out_f, width=2)
+    elif pattern == "ribs":
+        img = Image.new("RGB", (w, h), base_rgb)
+        d = ImageDraw.Draw(img)
+        for x in range(0, w, 24):
+            d.rectangle([x, 0, x + 5, h], fill=dark_rgb)
+        for y in range(0, h, 32):
+            d.rectangle([0, y, w, y + 3], fill=dark_rgb)
     else:
         step = 48
         for y in range(0, h + step, step):
@@ -301,117 +311,252 @@ def make_dove(name, scale, center, mat, flip_x=False, raised_wings=True):
 
 def make_sculpted_figure(name, height, base_center, mats,
                          coat_mat_key="silver", accent_mat_key="gold", face_mat_key="silver_satin",
-                         hat_style="fedora", beard=False, robe=False, pose="standing",
-                         left_arm_pts=None, right_arm_pts=None, rot_z=0.0):
+                         hat_mat_key=None, hat_style="fedora", beard=False, robe=False,
+                         pose="standing", vest_style="lapel",
+                         left_arm_pts=None, right_arm_pts=None, rot_z=0.0,
+                         head_tilt=(0.0, 0.0, 0.0), torso_lean=(0.0, 0.0)):
     """
     Expressive sculpted Frank Meisler cast-metal human figure (Rabbi, Klezmer, Bride/Groom, Executive, etc.).
-    Uses smooth Catmull-Rom lofted limbs, tailored coat/robe silhouette, sculpted head/nose/hat/beard.
+    Uses seamless rounded shoulder/hip transitions, Catmull-Rom limbs, tailored coat/robe silhouette,
+    sculpted head/nose/hat/hair/beard, and optional head tilt & torso lean for poetic Meisler poses.
     """
     H = height
     bm_coat = bmesh.new()
     bm_acc = bmesh.new()
     bm_face = bmesh.new()
+    bm_hat = bmesh.new()
+    hat_key = hat_mat_key if hat_mat_key else accent_mat_key
 
     # Shoes & Legs
-    leg_top = H * (0.42 if pose != "seated" else 0.32)
     if pose == "seated":
         for sx in (-1, 1):
             loft_tube(bm_coat, [
-                ((sx * H * 0.075, 0.0, H * 0.36), H * 0.050, H * 0.050),
-                ((sx * H * 0.085, -H * 0.14, H * 0.34), H * 0.044, H * 0.044),
-                ((sx * H * 0.085, -H * 0.15, H * 0.05), H * 0.036, H * 0.036),
+                ((sx * H * 0.070, 0.01 * H, H * 0.36), H * 0.052, H * 0.052),
+                ((sx * H * 0.088, -H * 0.125, H * 0.33), H * 0.046, H * 0.046),
+                ((sx * H * 0.092, -H * 0.140, H * 0.05), H * 0.036, H * 0.038),
             ], segs=12)
-            add_ellipsoid(bm_acc, (sx * H * 0.085, -H * 0.19, H * 0.025), (H * 0.038, H * 0.068, H * 0.026))
+            # Rounded knees & substantial boots/shoes
+            add_ellipsoid(bm_coat, (sx * H * 0.088, -H * 0.130, H * 0.325), (H * 0.047, H * 0.047, H * 0.047))
+            add_ellipsoid(bm_acc, (sx * H * 0.092, -H * 0.175, H * 0.028), (H * 0.040, H * 0.072, H * 0.028))
     elif robe:
-        # Flowing pleated robe / caftan / wedding gown down to feet!
         loft_tube(bm_coat, [
-            ((0, 0, H * 0.02), H * 0.17, H * 0.13),
-            ((0, 0, H * 0.24), H * 0.14, H * 0.11),
-            ((0, 0, H * 0.46), H * 0.115, H * 0.095),
-            ((0, 0, H * 0.64), H * 0.145, H * 0.105),
-            ((0, 0, H * 0.74), H * 0.115, H * 0.085),
+            ((0, 0, H * 0.02), H * 0.168, H * 0.128),
+            ((0, 0, H * 0.24), H * 0.138, H * 0.108),
+            ((0, 0, H * 0.46), H * 0.114, H * 0.094),
+            ((0, 0, H * 0.64), H * 0.142, H * 0.102),
+            ((0, 0, H * 0.72), H * 0.118, H * 0.084),
         ], segs=18)
+        add_ellipsoid(bm_coat, (0, 0, H * 0.705), (H * 0.136, H * 0.092, H * 0.054))
         for sx in (-1, 1):
             add_ellipsoid(bm_acc, (sx * H * 0.065, -H * 0.05, H * 0.018), (H * 0.034, H * 0.058, H * 0.020))
     else:
-        stride = H * 0.045 if pose == "dancing" else 0.0
+        stride = H * 0.048 if pose == "dancing" else 0.0
         for sx in (-1, 1):
             loft_tube(bm_coat, [
-                ((sx * H * 0.068, -sx * stride * 0.4, H * 0.03), H * 0.036, H * 0.038),
-                ((sx * H * 0.072, -sx * stride * 0.2, H * 0.24), H * 0.044, H * 0.046),
-                ((sx * H * 0.065, 0.0, H * 0.44), H * 0.055, H * 0.055),
+                ((sx * H * 0.066, -sx * stride * 0.4, H * 0.03), H * 0.036, H * 0.038),
+                ((sx * H * 0.070, -sx * stride * 0.2, H * 0.24), H * 0.045, H * 0.047),
+                ((sx * H * 0.062, 0.0, H * 0.44), H * 0.058, H * 0.058),
             ], segs=12)
-            add_ellipsoid(bm_acc, (sx * H * 0.070, -H * 0.035 - sx * stride * 0.4, H * 0.020), (H * 0.036, H * 0.065, H * 0.022))
+            add_ellipsoid(bm_acc, (sx * H * 0.068, -H * 0.035 - sx * stride * 0.4, H * 0.020), (H * 0.036, H * 0.066, H * 0.022))
 
-    # Tailored coat / jacket torso + lapels / vest / tallit accent
+    # Build upper body (torso + arms + head) in local sub-bmeshes so torso_lean can tilt naturally!
+    bm_c_up, bm_a_up, bm_f_up, bm_h_up = bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new()
+    pivot_torso = Vector((0, 0, H * 0.36))
+
     if not robe:
-        loft_tube(bm_coat, [
-            ((0, 0, H * 0.36), H * 0.132, H * 0.098),
-            ((0, 0, H * 0.50), H * 0.115, H * 0.088),
-            ((0, 0, H * 0.66), H * 0.148, H * 0.102),
-            ((0, 0, H * 0.75), H * 0.118, H * 0.082),
+        loft_tube(bm_c_up, [
+            ((0, 0, H * 0.35), H * 0.132, H * 0.098),
+            ((0, 0, H * 0.50), H * 0.114, H * 0.088),
+            ((0, 0, H * 0.65), H * 0.144, H * 0.100),
+            ((0, 0, H * 0.72), H * 0.116, H * 0.082),
         ], segs=16)
-        # Golden vest / tie / collar lapel trim on front chest
-        add_ellipsoid(bm_acc, (0, -H * 0.078, H * 0.62), (H * 0.052, H * 0.036, H * 0.105))
+        # Seamless rounded pelvis & broad rounded shoulder yoke (eliminates flat shoulder shelf!)
+        add_ellipsoid(bm_c_up, (0, 0, H * 0.365), (H * 0.132, H * 0.098, H * 0.058))
+        add_ellipsoid(bm_c_up, (0, 0, H * 0.700), (H * 0.146, H * 0.096, H * 0.058))
+        if vest_style == "lapel":
+            for sx in (-1, 1):
+                loft_tube(bm_a_up, [
+                    ((sx * H * 0.045, -H * 0.072, H * 0.735), H * 0.016, H * 0.010),
+                    ((sx * H * 0.036, -H * 0.092, H * 0.640), H * 0.018, H * 0.010),
+                    ((0.0, -H * 0.095, H * 0.545), H * 0.014, H * 0.008),
+                ], segs=8)
+        elif vest_style == "tie":
+            loft_tube(bm_a_up, [
+                ((0, -H * 0.086, H * 0.725), H * 0.016, H * 0.008),
+                ((0, -H * 0.096, H * 0.610), H * 0.022, H * 0.008),
+                ((0, -H * 0.094, H * 0.515), H * 0.014, H * 0.006),
+            ], segs=8)
 
-    # Neck & Expressive Sculpted Head (cranium, nose bridge, brow, ears)
-    loft_tube(bm_face, [((0, 0, H * 0.74), H * 0.044, H * 0.044), ((0, 0, H * 0.80), H * 0.042, H * 0.042)], segs=12)
+    # Neck & Expressive Sculpted Head (supports expressive head_tilt!)
+    loft_tube(bm_f_up, [((0, 0, H * 0.73), H * 0.044, H * 0.044), ((0, 0, H * 0.80), H * 0.040, H * 0.040)], segs=12)
     head_z = H * 0.855
-    add_ellipsoid(bm_face, (0, -H * 0.008, head_z), (H * 0.074, H * 0.082, H * 0.092))
-    add_ellipsoid(bm_face, (0, -H * 0.088, head_z - H * 0.004), (H * 0.018, H * 0.032, H * 0.024))  # prominent sculpted nose
+    bm_hf, bm_ha, bm_hh = bmesh.new(), bmesh.new(), bmesh.new()
+    add_ellipsoid(bm_hf, (0, -H * 0.008, 0.0), (H * 0.072, H * 0.080, H * 0.090))
+    add_ellipsoid(bm_hf, (0, -H * 0.086, -H * 0.004), (H * 0.017, H * 0.030, H * 0.022))  # nose
     for ex in (-1, 1):
-        add_ellipsoid(bm_face, (ex * H * 0.072, 0.0, head_z), (H * 0.016, H * 0.022, H * 0.028))
-        add_ellipsoid(bm_acc, (ex * H * 0.028, -H * 0.078, head_z + H * 0.024), (H * 0.020, H * 0.010, H * 0.008))  # brow ridge
-
+        add_ellipsoid(bm_hf, (ex * H * 0.070, 0.0, 0.0), (H * 0.015, H * 0.020, H * 0.026))
+        add_ellipsoid(bm_ha, (ex * H * 0.026, -H * 0.076, H * 0.022), (H * 0.019, H * 0.009, H * 0.007))
     if beard:
-        # Flowing sculpted Frank Meisler patriarch/rabbi beard & mustache
-        loft_tube(bm_acc, [
-            ((0, -H * 0.068, head_z - H * 0.035), H * 0.064, H * 0.042),
-            ((0, -H * 0.082, head_z - H * 0.095), H * 0.056, H * 0.038),
-            ((0, -H * 0.078, head_z - H * 0.145), H * 0.032, H * 0.022),
+        loft_tube(bm_hh, [
+            ((0, -H * 0.064, -H * 0.032), H * 0.062, H * 0.040),
+            ((0, -H * 0.076, -H * 0.088), H * 0.052, H * 0.036),
+            ((0, -H * 0.072, -H * 0.136), H * 0.028, H * 0.020),
         ], segs=12)
 
-    # Headwear (fedora, shtreimel, kippah, crown, cap, bob_hair, veil)
     if hat_style == "fedora":
-        add_ellipsoid(bm_acc, (0, -H * 0.008, head_z + H * 0.068), (H * 0.125, H * 0.132, H * 0.016))
-        add_ellipsoid(bm_acc, (0, -H * 0.005, head_z + H * 0.105), (H * 0.078, H * 0.084, H * 0.052))
+        add_ellipsoid(bm_hh, (0, -H * 0.008, H * 0.068), (H * 0.125, H * 0.132, H * 0.016))
+        add_ellipsoid(bm_hh, (0, -H * 0.005, H * 0.105), (H * 0.078, H * 0.084, H * 0.052))
     elif hat_style == "shtreimel":
-        add_ellipsoid(bm_acc, (0, -H * 0.005, head_z + H * 0.078), (H * 0.118, H * 0.118, H * 0.052))
+        add_ellipsoid(bm_hh, (0, -H * 0.005, H * 0.078), (H * 0.118, H * 0.118, H * 0.052))
     elif hat_style == "kippah":
-        add_ellipsoid(bm_acc, (0, H * 0.010, head_z + H * 0.074), (H * 0.056, H * 0.056, H * 0.028))
+        add_ellipsoid(bm_hh, (0, H * 0.012, H * 0.072), (H * 0.056, H * 0.056, H * 0.028))
     elif hat_style == "crown":
-        add_ellipsoid(bm_acc, (0, -H * 0.004, head_z + H * 0.085), (H * 0.082, H * 0.082, H * 0.048))
+        add_ellipsoid(bm_hh, (0, -H * 0.004, H * 0.085), (H * 0.082, H * 0.082, H * 0.048))
     elif hat_style == "cap":
-        add_ellipsoid(bm_acc, (0, -H * 0.008, head_z + H * 0.072), (H * 0.086, H * 0.094, H * 0.036))
-        add_ellipsoid(bm_acc, (0, -H * 0.082, head_z + H * 0.055), (H * 0.074, H * 0.052, H * 0.014))
+        add_ellipsoid(bm_hh, (0, -H * 0.004, H * 0.068), (H * 0.088, H * 0.096, H * 0.038))
+        add_ellipsoid(bm_hh, (0, -H * 0.080, H * 0.050), (H * 0.074, H * 0.052, H * 0.013))
     elif hat_style == "hair_bob":
-        add_ellipsoid(bm_acc, (0, H * 0.012, head_z + H * 0.025), (H * 0.090, H * 0.092, H * 0.096))
+        # Sculpted soft curved side-swept bob framing cheeks & nape (not a helmet ball!)
+        add_ellipsoid(bm_hh, (0, H * 0.018, H * 0.026), (H * 0.084, H * 0.084, H * 0.084))
+        for sx in (-1, 1):
+            add_ellipsoid(bm_hh, (sx * H * 0.068, -H * 0.005, -H * 0.018), (H * 0.032, H * 0.055, H * 0.074))
+        add_ellipsoid(bm_hh, (0, H * 0.048, -H * 0.038), (H * 0.076, H * 0.044, H * 0.058))
+    elif hat_style == "hair_long":
+        add_ellipsoid(bm_hh, (0, H * 0.018, H * 0.025), (H * 0.084, H * 0.084, H * 0.084))
+        add_ellipsoid(bm_hh, (0, H * 0.058, -H * 0.075), (H * 0.086, H * 0.048, H * 0.115))
+    elif hat_style == "top_hat":
+        add_ellipsoid(bm_hh, (0, 0, H * 0.068), (H * 0.115, H * 0.115, H * 0.012))
+        loft_tube(bm_hh, [((0, 0, H * 0.072), H * 0.068, H * 0.068), ((0, 0, H * 0.185), H * 0.076, H * 0.076)], segs=16)
 
-    # Arms (custom pose paths or expressive default)
+    mat_head = Matrix.Translation(Vector((0, 0, head_z))) @ Euler(head_tilt).to_matrix().to_4x4()
+    for src, dst in [(bm_hf, bm_f_up), (bm_ha, bm_a_up), (bm_hh, bm_h_up)]:
+        bmesh.ops.transform(src, matrix=mat_head, verts=src.verts)
+        # merge into dst
+        vmap = {}
+        for v in src.verts:
+            vmap[v] = dst.verts.new(v.co)
+        for f in src.faces:
+            try:
+                dst.faces.new([vmap[v] for v in f.verts])
+            except ValueError:
+                pass
+        src.free()
+
+    # Arms + Seamless Shoulder Deltoid Joints!
     if left_arm_pts is None:
         left_arm_pts = [
-            ((-H * 0.135, 0.0, H * 0.69), H * 0.042, H * 0.042),
-            ((-H * 0.175, -H * 0.04, H * 0.56), H * 0.034, H * 0.034),
-            ((-H * 0.125, -H * 0.11, H * 0.48), H * 0.030, H * 0.030),
+            ((-H * 0.125, 0.0, H * 0.69), H * 0.042, H * 0.042),
+            ((-H * 0.168, -H * 0.04, H * 0.56), H * 0.034, H * 0.034),
+            ((-H * 0.122, -H * 0.11, H * 0.48), H * 0.030, H * 0.030),
         ]
     if right_arm_pts is None:
         right_arm_pts = [
-            ((H * 0.135, 0.0, H * 0.69), H * 0.042, H * 0.042),
-            ((H * 0.175, -H * 0.04, H * 0.56), H * 0.034, H * 0.034),
-            ((H * 0.125, -H * 0.11, H * 0.48), H * 0.030, H * 0.030),
+            ((H * 0.125, 0.0, H * 0.69), H * 0.042, H * 0.042),
+            ((H * 0.168, -H * 0.04, H * 0.56), H * 0.034, H * 0.034),
+            ((H * 0.122, -H * 0.11, H * 0.48), H * 0.030, H * 0.030),
         ]
-    loft_tube(bm_coat, left_arm_pts, segs=10)
-    loft_tube(bm_coat, right_arm_pts, segs=10)
-    add_ellipsoid(bm_face, left_arm_pts[-1][0], (H * 0.030, H * 0.030, H * 0.026))
-    add_ellipsoid(bm_face, right_arm_pts[-1][0], (H * 0.030, H * 0.030, H * 0.026))
+    for arm_pts in (left_arm_pts, right_arm_pts):
+        p0, rx0, ry0 = arm_pts[0]
+        # Seamless shoulder ball blending arm root into torso yoke!
+        add_ellipsoid(bm_c_up, p0, (rx0 * 1.32, ry0 * 1.32, rx0 * 1.32))
+        loft_tube(bm_c_up, arm_pts, segs=10)
+        add_ellipsoid(bm_f_up, arm_pts[-1][0], (H * 0.030, H * 0.030, H * 0.026))
+
+    # Apply torso_lean around pelvis pivot and merge upper body into lower body bmeshes
+    mat_lean = Matrix.Translation(pivot_torso) @ Euler((torso_lean[0], torso_lean[1], 0.0)).to_matrix().to_4x4() @ Matrix.Translation(-pivot_torso)
+    for src, dst in [(bm_c_up, bm_coat), (bm_a_up, bm_acc), (bm_f_up, bm_face), (bm_h_up, bm_hat)]:
+        if torso_lean != (0.0, 0.0):
+            bmesh.ops.transform(src, matrix=mat_lean, verts=src.verts)
+        vmap = {}
+        for v in src.verts:
+            vmap[v] = dst.verts.new(v.co)
+        for f in src.faces:
+            try:
+                dst.faces.new([vmap[v] for v in f.verts])
+            except ValueError:
+                pass
+        src.free()
 
     # Transform to world pose
     mat_t = Matrix.Translation(Vector(base_center)) @ Matrix.Rotation(rot_z, 4, "Z")
     objs = []
-    for suffix, bm, mkey in [("_Coat", bm_coat, coat_mat_key), ("_Acc", bm_acc, accent_mat_key), ("_Face", bm_face, face_mat_key)]:
+    for suffix, bm, mkey in [
+        ("_Coat", bm_coat, coat_mat_key),
+        ("_Acc", bm_acc, accent_mat_key),
+        ("_Face", bm_face, face_mat_key),
+        ("_Hat", bm_hat, hat_key),
+    ]:
         if len(bm.verts) > 0:
             bmesh.ops.transform(bm, matrix=mat_t, verts=bm.verts)
             objs.append(new_mesh_obj(f"{name}{suffix}", bm, mat=mats[mkey], smooth=True))
         else:
             bm.free()
+    return objs
+
+
+def make_string_instrument(name, body_len, center, rot_euler, body_mat, dark_mat,
+                           bow_mat=None, is_cello=False):
+    """
+    Smooth curved figure-8 Catmull-Rom Violin / Viola / Cello / Double-Bass builder
+    with sculpted neck, pegbox scroll, bridge, tailpiece, and optional bow!
+    Local axes: Z = along body length (centered at Z=0), X = width, Y = thickness (-Y = front face).
+    """
+    L = body_len
+    stations = [
+        (-0.50, 0.00), (-0.49, 0.14), (-0.43, 0.25), (-0.30, 0.30),
+        (-0.14, 0.27), (-0.02, 0.17), (0.04, 0.16), (0.14, 0.22),
+        (0.29, 0.24), (0.43, 0.19), (0.49, 0.09), (0.50, 0.00),
+    ]
+    right_half = []
+    for i in range(len(stations) - 1):
+        z0, w0 = stations[max(0, i - 1)]
+        z1, w1 = stations[i]
+        z2, w2 = stations[i + 1]
+        z3, w3 = stations[min(len(stations) - 1, i + 2)]
+        for s in range(4):
+            t = s / 4.0
+            t2, t3 = t * t, t * t * t
+            z = 0.5 * ((2 * z1) + (-z0 + z2) * t + (2 * z0 - 5 * z1 + 4 * z2 - z3) * t2 + (-z0 + 3 * z1 - 3 * z2 + z3) * t3)
+            w = 0.5 * ((2 * w1) + (-w0 + w2) * t + (2 * w0 - 5 * w1 + 4 * w2 - w3) * t2 + (-w0 + 3 * w1 - 3 * w2 + w3) * t3)
+            right_half.append((max(0.0, w) * L, z * L))
+    right_half.append((0.0, 0.50 * L))
+    poly = right_half + [(-x, z) for (x, z) in reversed(right_half[1:-1])]
+
+    depth = L * (0.24 if is_cello else 0.18)
+    objs = []
+    mat_t = Matrix.Translation(Vector(center)) @ Euler(rot_euler).to_matrix().to_4x4()
+
+    # Body soundbox
+    body = make_extruded_poly(f"{name}_Body", poly, depth, plane="XZ", bevel=depth * 0.24, mat=body_mat, smooth=True)
+    body.matrix_world = mat_t
+    bpy_apply_bm = body.data
+    bmesh_tmp = bmesh.new()
+    bmesh_tmp.from_mesh(bpy_apply_bm)
+    bmesh.ops.transform(bmesh_tmp, matrix=mat_t, verts=bmesh_tmp.verts)
+    bmesh_tmp.to_mesh(bpy_apply_bm)
+    bmesh_tmp.free()
+    body.matrix_world = Matrix.Identity(4)
+    objs.append(body)
+
+    # Neck, fingerboard, tailpiece, bridge & scroll (all in dark_mat)
+    bm_d = bmesh.new()
+    # Neck + Fingerboard extending +Z
+    loft_tube(bm_d, [
+        ((0, -depth * 0.35, L * 0.16), L * 0.055, depth * 0.16),
+        ((0, -depth * 0.35, L * 0.48), L * 0.044, depth * 0.15),
+        ((0, -depth * 0.24, L * 0.96), L * 0.036, depth * 0.18),
+    ], segs=10)
+    # Scroll finial at tip of pegbox
+    add_ellipsoid(bm_d, (0, -depth * 0.15, L * 1.04), (L * 0.045, depth * 0.26, L * 0.065))
+    # Tailpiece & Chinrest on lower bout
+    loft_tube(bm_d, [
+        ((0, -depth * 0.45, -L * 0.44), L * 0.035, depth * 0.12),
+        ((0, -depth * 0.48, -L * 0.14), L * 0.058, depth * 0.12),
+    ], segs=8)
+    # Bridge
+    add_ellipsoid(bm_d, (0, -depth * 0.56, -L * 0.04), (L * 0.095, depth * 0.14, L * 0.022))
+    if is_cello:
+        loft_tube(bm_d, [((0, 0, -L * 0.50), L * 0.018, L * 0.018), ((0, 0, -L * 0.85), L * 0.014, L * 0.014)], segs=8)
+    bmesh.ops.transform(bm_d, matrix=mat_t, verts=bm_d.verts)
+    objs.append(new_mesh_obj(f"{name}_Details", bm_d, mat=dark_mat, smooth=True))
     return objs
