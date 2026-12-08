@@ -19,6 +19,7 @@ from blender.lib.materials import (
     _load_packed_image,
     _load_normal_image,
     _make_bsdf_mat,
+    _overlay_metal_grain_on_pil,
     get_material_palette,
     make_hebrew_banner_material,
     make_signature_plaque_material,
@@ -84,10 +85,14 @@ def make_filigree_metal_material(name="FM_FiligreeMetal", base_rgb=(190, 186, 17
                 d.ellipse([x - 20, y - 20, x + 20, y + 20], outline=base_rgb, width=4)
                 d.ellipse([x - 10, y - 10, x + 10, y + 10], outline=base_rgb, width=3)
                 d.arc([x, y, x + step, y + step], 0, 270, fill=base_rgb, width=4)
+    img = _overlay_metal_grain_on_pil(img, 0.16, seed=abs(hash(name)) % 5000 + 400)
+    gray = img.convert("L")
+    rough = Image.eval(gray, lambda v: int(182 - v * 0.54))
     c_img = _load_packed_image(f"tex_{name}_col", img, "sRGB", use_jpeg=True)
-    n_img = _load_normal_image(f"tex_{name}_nrm", img.convert("L"), strength=2.2)
+    r_img = _load_packed_image(f"tex_{name}_rgh", rough.resize((256, 256), Image.LANCZOS), "Non-Color", use_jpeg=True)
+    n_img = _load_normal_image(f"tex_{name}_nrm", gray.resize((256, 256), Image.LANCZOS), strength=2.3)
     return _make_bsdf_mat(name, metallic=metallic, roughness=roughness,
-                          color_img=c_img, normal_img=n_img, normal_strength=0.65)
+                          color_img=c_img, rough_img=r_img, normal_img=n_img, normal_strength=0.70, auto_detail=False)
 
 
 def make_uv_cylinder(name, radius, height, center=(0, 0, 0), segs=28, mat=None, u_span=2.0, v_span=1.0):
