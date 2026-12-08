@@ -60,28 +60,40 @@ GLB_BASE = "/workspace/models/modern"
 
 
 def _make_concrete_material(name, base_rgb, dark_rgb, roughness=0.90):
-    """Porous raw architectural cast-concrete material (toroidal seamless fBm + strong tactile pitting)."""
+    """Porous raw architectural cast-concrete material with aggregate sand speckles, air-bubble pits & tactile normal/roughness."""
+    import numpy as np
     w = 384
-    n1 = _fbm_noise(w, seed=11 if base_rgb[0] > 100 else 29, octaves=4)
-    n2 = _fbm_noise(w, seed=47, octaves=5)
-    img = Image.new("RGB", (w, w))
-    px = img.load()
-    br, bg, bb = base_rgb
-    dr, dg, db = dark_rgb
-    for y in range(w):
-        for x in range(w):
-            v = 0.58 * float(n1[y, x]) + 0.42 * float(n2[y, x])
-            pit = 0.46 if float(n2[y, x]) < 0.30 else 1.0
-            f = max(0.0, min(1.0, v * pit))
-            px[x, y] = (
-                int(dr + (br - dr) * f),
-                int(dg + (bg - dg) * f),
-                int(db + (bb - db) * f),
-            )
+    seed = 11 if base_rgb[0] > 100 else 29
+    rng = np.random.default_rng(seed + 77)
+    n1 = _fbm_noise(w, seed=seed, octaves=5, base_freq=8)
+    n2 = _fbm_noise(w, seed=seed + 37, octaves=5, base_freq=16)
+    sand = rng.normal(0.5, 0.22, (w, w)).astype(np.float32)
+    pits_raw = rng.random((w, w)).astype(np.float32)
+    # Scattered dark cast-concrete air-bubble pores & coarse aggregate grains
+    from PIL import ImageFilter
+    pit_im = Image.fromarray(((pits_raw > 0.965) * 255).astype(np.uint8), "L").filter(ImageFilter.GaussianBlur(radius=0.85))
+    pit_mask = np.clip(np.asarray(pit_im, dtype=np.float32) / 140.0, 0.0, 1.0)
+    speck_hi = (rng.random((w, w)) > 0.86).astype(np.float32)
+
+    br, bg, bb = [v / 255.0 for v in base_rgb]
+    dr, dg, db = [v / 255.0 for v in dark_rgb]
+    f = np.clip(0.50 * n1 + 0.34 * n2 + 0.22 * (sand - 0.5) + 0.14 * speck_hi - 0.58 * pit_mask, 0.0, 1.0)
+    rgb = np.zeros((w, w, 3), dtype=np.float32)
+    rgb[:, :, 0] = dr + (br - dr) * f
+    rgb[:, :, 1] = dg + (bg - dg) * f
+    rgb[:, :, 2] = db + (bb - db) * f
+
+    img = Image.fromarray(np.clip(rgb * 255.0, 0, 255).astype(np.uint8), "RGB")
+    r_arr = np.clip(roughness - 0.16 * n1 + 0.14 * pit_mask - 0.10 * speck_hi, 0.58, 0.98)
+    r_pil = Image.fromarray(np.clip(r_arr * 255.0, 0, 255).astype(np.uint8), "L").resize((256, 256), Image.LANCZOS)
+    h_pil = Image.fromarray(np.clip((0.58 * n2 + 0.28 * sand - 0.52 * pit_mask + 0.18 * speck_hi) * 255.0, 0, 255).astype(np.uint8), "L").resize((256, 256), Image.LANCZOS)
+
     c_img = _load_packed_image(f"tex_{name}_col", img, "sRGB", use_jpeg=True)
-    n_img = _load_normal_image(f"tex_{name}_nrm", img.convert("L"), strength=3.2)
+    r_img = _load_packed_image(f"tex_{name}_rgh", r_pil, "Non-Color", use_jpeg=True)
+    n_img = _load_normal_image(f"tex_{name}_nrm", h_pil, strength=3.4)
     return _make_bsdf_mat(name, metallic=0.0, roughness=roughness,
-                          color_img=c_img, normal_img=n_img, normal_strength=0.80)
+                          color_img=c_img, rough_img=r_img, normal_img=n_img,
+                          normal_strength=0.95, uv_scale=3.6, auto_detail=False)
 
 
 def _make_gloss_lacquer(name, rgba, roughness=0.10, coat=0.85):
@@ -92,6 +104,7 @@ def _make_gloss_lacquer(name, rgba, roughness=0.10, coat=0.85):
 def _make_photo_metal_mat(name, img_path, crop_box=None, metallic=0.82, roughness=0.32,
                           normal_strength=0.80, sobel_strength=2.4, max_sz=512,
                           replace_white_rgb=None):
+    import numpy as np
     im = Image.open(img_path).convert("RGB")
     if crop_box is not None:
         W, H = im.size
@@ -99,15 +112,20 @@ def _make_photo_metal_mat(name, img_path, crop_box=None, metallic=0.82, roughnes
     if max(im.size) > max_sz:
         im.thumbnail((max_sz, max_sz), Image.LANCZOS)
     if replace_white_rgb is not None:
-        import numpy as np
         arr = np.asarray(im, dtype=np.uint8).copy()
         wmask = (arr[:, :, 0] > 232) & (arr[:, :, 1] > 232) & (arr[:, :, 2] > 232)
         arr[wmask] = replace_white_rgb
         im = Image.fromarray(arr, mode="RGB")
+    gray = im.convert("L")
+    g_arr = np.asarray(gray.resize((256, 256), Image.LANCZOS), dtype=np.float32) / 255.0
+    r_arr = np.clip(0.14 + (1.0 - g_arr) * 0.48, 0.10, 0.72)
+    r_pil = Image.fromarray(np.clip(r_arr * 255.0, 0, 255).astype(np.uint8), "L")
     c_img = _load_packed_image(f"tex_{name}_col", im, "sRGB", use_jpeg=True)
-    n_img = _load_normal_image(f"tex_{name}_nrm", im.convert("L"), strength=sobel_strength)
+    r_img = _load_packed_image(f"tex_{name}_rgh", r_pil, "Non-Color", use_jpeg=True)
+    n_img = _load_normal_image(f"tex_{name}_nrm", gray, strength=sobel_strength)
     return _make_bsdf_mat(name, metallic=metallic, roughness=roughness,
-                          color_img=c_img, normal_img=n_img, normal_strength=normal_strength)
+                          color_img=c_img, rough_img=r_img, normal_img=n_img,
+                          normal_strength=normal_strength, auto_detail=False)
 
 
 def _make_relief_panel_mesh(name, w, h, depth, mat_front, mat_side, relief_fn=None, nx=48, ny=48,

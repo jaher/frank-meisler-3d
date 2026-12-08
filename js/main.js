@@ -10,20 +10,20 @@
  */
 
 import * as THREE from 'three';
-import { buildGalleryEnvironment } from './shaders.js?v=20261208-25';
+import { buildGalleryEnvironment } from './shaders.js?v=20261208-26';
 import {
   WINGS,
   ROOM_META_MAP,
   loadCatalog,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261208-25';
-import { buildGalleryRoom } from './gallery.js?v=20261208-25';
-import { buildSculptureForProduct } from './models/index.js?v=20261208-25';
-import { FirstPersonWalkthrough } from './walkthrough.js?v=20261208-25';
-import { ProductFolioModal } from './product-folio.js?v=20261208-25';
+} from './catalog.js?v=20261208-26';
+import { buildGalleryRoom } from './gallery.js?v=20261208-26';
+import { buildSculptureForProduct } from './models/index.js?v=20261208-26';
+import { FirstPersonWalkthrough } from './walkthrough.js?v=20261208-26';
+import { ProductFolioModal } from './product-folio.js?v=20261208-26';
 
-export const ASSET_VERSION = '20261208-25';
+export const ASSET_VERSION = '20261208-26';
 
 const ORDERED_ROOM_IDS = Array.from(ROOM_META_MAP.keys());
 
