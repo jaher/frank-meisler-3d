@@ -271,25 +271,53 @@ def main():
         cdp.screenshot(shot3)
         print(f"Shot 3 saved: {shot3}")
 
-        # Check room switching if additional rooms are passed via CLI args
+        # Check room switching across ALL rooms (or CLI args) and assert total placed == 599
         extra_rooms = sys.argv[1:]
-        for room_id in extra_rooms:
-            rstat = cdp.eval(f"""(() => {{
-                const app = window.galleryApp;
-                app.loadRoom({json.dumps(room_id)}, false);
-                app.renderNavigation();
-                app.renderer.render(app.scene, app.camera);
-                return {{
-                    room: app.activeRoomId,
-                    pieces: app.currentRoom.interactables.length,
-                    width: app.currentRoom.width,
-                    depth: app.currentRoom.depth,
-                }};
-            }})()""")
-            time.sleep(0.5)
-            rshot = os.path.join(OUT_DIR, f"room_{room_id}.png")
-            cdp.screenshot(rshot)
-            print(f"Room {room_id}: {rstat} -> {rshot}")
+        if extra_rooms == ["--all"]:
+            all_ids = cdp.eval("Array.from(window.galleryApp.catalog.byRoom.keys())")
+            total_placed = 0
+            shot_rooms = {"candlesticks", "klezmers", "animals", "jewellery", "color", "gulf", "universal-sculptures"}
+            for room_id in all_ids:
+                rstat = cdp.eval(f"""(() => {{
+                    const app = window.galleryApp;
+                    app.loadRoom({json.dumps(room_id)}, false);
+                    app.renderNavigation();
+                    app.renderer.render(app.scene, app.camera);
+                    return {{
+                        room: app.activeRoomId,
+                        pieces: app.currentRoom.interactables.length,
+                        width: Number(app.currentRoom.width.toFixed(1)),
+                        depth: Number(app.currentRoom.depth.toFixed(1)),
+                    }};
+                }})()""")
+                total_placed += rstat["pieces"]
+                if room_id in shot_rooms:
+                    time.sleep(0.35)
+                    rshot = os.path.join(OUT_DIR, f"room_{room_id}.png")
+                    cdp.screenshot(rshot)
+                    print(f"Room {room_id:22s}: {rstat['pieces']:3d} pieces ({rstat['width']}x{rstat['depth']}m) -> {rshot}")
+                else:
+                    print(f"Room {room_id:22s}: {rstat['pieces']:3d} pieces ({rstat['width']}x{rstat['depth']}m)")
+            print(f"TOTAL PLACED ACROSS ALL {len(all_ids)} ROOMS: {total_placed}")
+            assert total_placed == 599, f"Expected 599 placed products, got {total_placed}!"
+        else:
+            for room_id in extra_rooms:
+                rstat = cdp.eval(f"""(() => {{
+                    const app = window.galleryApp;
+                    app.loadRoom({json.dumps(room_id)}, false);
+                    app.renderNavigation();
+                    app.renderer.render(app.scene, app.camera);
+                    return {{
+                        room: app.activeRoomId,
+                        pieces: app.currentRoom.interactables.length,
+                        width: app.currentRoom.width,
+                        depth: app.currentRoom.depth,
+                    }};
+                }})()""")
+                time.sleep(0.4)
+                rshot = os.path.join(OUT_DIR, f"room_{room_id}.png")
+                cdp.screenshot(rshot)
+                print(f"Room {room_id}: {rstat} -> {rshot}")
 
         print("CONSOLE ERRORS:", cdp.console_errors)
         assert len(cdp.console_errors) == 0, f"Console errors occurred: {cdp.console_errors}"

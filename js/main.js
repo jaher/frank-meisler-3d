@@ -1,34 +1,31 @@
 /**
  * Frank Meisler 3D Fine Art Gallery — Main Interactive Application
  *
+ * - All 599 products from data/catalog.json across all 14 rooms & 4 wings
+ *   mirroring frank-meisler.com (JUDAICA, UNIVERSAL, NEW COLLECTIONS, SPECIAL PROJECTS)
  * - ACESFilmic WebGLRenderer + PCFSoftShadowMap + custom museum PMREM IBL
- * - Smooth OrbitControls + WASD/Arrow gallery walking + room containment bounds
+ * - Custom GLSL brushed anisotropic metal + patina, reflective obsidian floor,
+ *   warm spotlight pools, volumetric light cones & faint gold air shimmer
+ * - Smooth OrbitControls + WASD walking + clickable adjoining-room doorways
  * - Raycast hover tooltips & click-to-inspect detail panel with lazy-loaded photos
- * - Catalog search drawer & wing/room navigation mirroring frank-meisler.com
  */
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { buildGalleryEnvironment } from './shaders.js?v=20261208-01';
+import { buildGalleryEnvironment } from './shaders.js?v=20261208-02';
 import {
   WINGS,
   ROOM_META_MAP,
   loadCatalog,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261208-01';
-import { buildGalleryRoom } from './gallery.js?v=20261208-01';
-import { buildJerusalemModel } from './models/jerusalem.js?v=20261208-01';
+} from './catalog.js?v=20261208-02';
+import { buildGalleryRoom } from './gallery.js?v=20261208-02';
+import { buildSculptureForProduct } from './models/index.js?v=20261208-02';
 
-export const ASSET_VERSION = '20261208-01';
+export const ASSET_VERSION = '20261208-02';
 
-// Rooms currently built in this milestone (all remaining rooms wired next!)
-const BUILT_ROOMS = new Set(['jerusalem']);
-
-function buildModelForRoom(roomId, product) {
-  // Currently Jerusalem room has dedicated bespoke builders
-  return buildJerusalemModel(product);
-}
+const ORDERED_ROOM_IDS = Array.from(ROOM_META_MAP.keys());
 
 class FrankMeislerGalleryApp {
   constructor() {
@@ -110,17 +107,20 @@ class FrankMeislerGalleryApp {
       this.setProgress(15, 'Loading Frank Meisler catalog…', '599 fine art sculptures');
       this.catalog = await loadCatalog(ASSET_VERSION);
 
-      this.setProgress(42, 'Initializing WebGL renderer & studio lighting…', 'PMREM environment & GLSL shaders');
+      const urlRoom = new URLSearchParams(window.location.search).get('room');
+      const initialRoom = urlRoom && ROOM_META_MAP.has(urlRoom) ? urlRoom : 'jerusalem';
+      const initialMeta = ROOM_META_MAP.get(initialRoom);
+
+      this.setProgress(45, 'Initializing WebGL renderer & studio lighting…', 'PMREM environment & GLSL shaders');
       this.setupThree();
 
-      this.setProgress(70, 'Sculpting the Jerusalem Gallery…', `${this.catalog.byRoom.get('jerusalem').length} pieces at true scale`);
+      this.setProgress(75, `Sculpting the ${initialMeta.label} Gallery…`, `${this.catalog.byRoom.get(initialRoom).length} pieces at true scale`);
+      this.loadRoom(initialRoom, false);
       this.renderNavigation();
-      this.loadRoom('jerusalem', false);
 
       this.bindEvents();
       this.setProgress(100, 'Welcome to the Frank Meisler Gallery', 'Ready');
 
-      // Render one crisp initial frame before revealing
       this.renderer.render(this.scene, this.camera);
       this.isLoaded = true;
       this.canvas.classList.add('ready');
@@ -151,11 +151,11 @@ class FrankMeislerGalleryApp {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0b0b0d);
-    this.scene.fog = new THREE.FogExp2(0x111012, 0.018);
+    this.scene.fog = new THREE.FogExp2(0x111012, 0.015);
     this.scene.environment = buildGalleryEnvironment(this.renderer);
     this.scene.environmentIntensity = 1.12;
 
-    this.camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.05, 65);
+    this.camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.04, 75);
 
     this.controls = new OrbitControls(this.camera, this.canvas);
     this.controls.enableDamping = true;
@@ -163,54 +163,53 @@ class FrankMeislerGalleryApp {
     this.controls.rotateSpeed = 0.65;
     this.controls.zoomSpeed = 0.9;
     this.controls.panSpeed = 0.75;
-    this.controls.minDistance = 0.28;
-    this.controls.maxDistance = 16.0;
+    this.controls.minDistance = 0.22;
+    this.controls.maxDistance = 24.0;
     this.controls.maxPolarAngle = Math.PI * 0.495;
-    this.controls.minPolarAngle = 0.15;
+    this.controls.minPolarAngle = 0.14;
   }
 
   renderNavigation() {
-    // Wing buttons
     this.wingNav.innerHTML = '';
     for (const wing of WINGS) {
-      const hasBuilt = wing.rooms.some((r) => BUILT_ROOMS.has(r.id));
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `wing-btn${wing.id === this.activeWingId ? ' active' : ''}${hasBuilt ? '' : ' disabled'}`;
+      btn.className = `wing-btn${wing.id === this.activeWingId ? ' active' : ''}`;
       btn.textContent = wing.label;
       btn.dataset.wing = wing.id;
-      btn.title = hasBuilt ? `Explore ${wing.label}` : `${wing.label} wing — coming next`;
+      const wingTotal = wing.rooms.reduce((acc, r) => acc + (this.catalog.byRoom.get(r.id)?.length || 0), 0);
+      btn.title = `${wing.label} (${wingTotal} pieces)`;
       btn.addEventListener('click', () => {
-        if (!hasBuilt) return;
         this.activeWingId = wing.id;
-        const firstBuilt = wing.rooms.find((r) => BUILT_ROOMS.has(r.id)) || wing.rooms[0];
-        this.loadRoom(firstBuilt.id, true);
+        this.loadRoom(wing.rooms[0].id, false);
         this.renderNavigation();
       });
       this.wingNav.appendChild(btn);
     }
 
-    // Room pills for active wing
     this.roomPills.innerHTML = '';
     const activeWing = WINGS.find((w) => w.id === this.activeWingId) || WINGS[0];
     for (const room of activeWing.rooms) {
       const count = this.catalog.byRoom.get(room.id)?.length || 0;
-      const isBuilt = BUILT_ROOMS.has(room.id);
       const pill = document.createElement('button');
       pill.type = 'button';
       pill.role = 'tab';
       pill.className = `room-pill${room.id === this.activeRoomId ? ' active' : ''}`;
-      if (!isBuilt) pill.style.opacity = '0.45';
       pill.dataset.room = room.id;
       pill.innerHTML = `${room.label}<span class="pill-count">${count}</span>`;
-      pill.title = isBuilt ? `${room.label} (${count} pieces)` : `${room.label} (${count} pieces — next step)`;
+      pill.title = `${room.label} — ${room.subtitle} (${count} pieces)`;
       pill.addEventListener('click', () => {
-        if (!isBuilt) return;
-        this.loadRoom(room.id, true);
+        this.loadRoom(room.id, false);
         this.renderNavigation();
       });
       this.roomPills.appendChild(pill);
     }
+  }
+
+  getNextRoomMeta(roomId) {
+    const idx = ORDERED_ROOM_IDS.indexOf(roomId);
+    const nextId = ORDERED_ROOM_IDS[(idx + 1) % ORDERED_ROOM_IDS.length];
+    return ROOM_META_MAP.get(nextId);
   }
 
   loadRoom(roomId, animateCamera = false) {
@@ -223,42 +222,39 @@ class FrankMeislerGalleryApp {
 
     if (this.currentRoom) {
       this.scene.remove(this.currentRoom.root);
-      this.disposeRoom(this.currentRoom.root);
+      this.currentRoom.dispose();
     }
 
     this.activeRoomId = roomId;
     this.activeWingId = roomMeta.wingId;
     const products = this.catalog.byRoom.get(roomId) || [];
+    const nextRoomMeta = this.getNextRoomMeta(roomId);
 
     this.currentRoom = buildGalleryRoom({
       roomMeta,
+      nextRoomMeta,
       products,
-      buildModelFn: (p) => buildModelForRoom(roomId, p),
+      buildModelFn: (p) => buildSculptureForProduct(roomId, p),
     });
     this.currentRoom.scaleGroup.visible = this.scaleVisible;
     this.scene.add(this.currentRoom.root);
 
-    // Position camera at room overview
+    // Position camera cleanly at room overview
     const { pos, target } = this.currentRoom.overviewCam;
     if (animateCamera) {
       this.flyTo(pos, target, 0.9);
     } else {
+      this.camLerp = null;
       this.camera.position.copy(pos);
       this.controls.target.copy(target);
       this.controls.update();
     }
 
-    // Update HUD labels
+    // Sync HUD labels
     this.footerWing.textContent = roomMeta.wingLabel;
     this.footerRoom.textContent = roomMeta.label.toUpperCase();
     this.roomCounter.textContent = `${products.length} PIECES IN ROOM · ${this.catalog.items.length} TOTAL CATALOG`;
-    this.drawerSubtitle.textContent = `${products.length} in ${roomMeta.label} · ${this.catalog.items.length} total`;
-  }
-
-  disposeRoom(root) {
-    root.traverse((obj) => {
-      if (obj.geometry) obj.geometry.dispose();
-    });
+    this.drawerSubtitle.textContent = `${this.catalog.items.length} pieces across ${ORDERED_ROOM_IDS.length} rooms`;
   }
 
   flyTo(endPos, endTarget, duration = 0.85) {
@@ -305,7 +301,7 @@ class FrankMeislerGalleryApp {
 
     this.detailBuyLink.href = product.url || 'https://frank-meisler.com/';
 
-    // Lazy-load product photos only when the user opens this piece
+    // Lazy-load product photos only on demand
     const imgs = product.images || [];
     this.detailThumbs.innerHTML = '';
     if (imgs.length > 0) {
@@ -368,20 +364,24 @@ class FrankMeislerGalleryApp {
 
   renderCatalogList(query = '') {
     const q = query.trim().toLowerCase();
-    // Prioritize items in currently built rooms first
     const matches = this.catalog.items.filter((p) => {
-      if (!BUILT_ROOMS.has(p._roomId)) return false;
       if (!q) return true;
       const roomLabel = ROOM_META_MAP.get(p._roomId)?.label || '';
+      const wingLabel = ROOM_META_MAP.get(p._roomId)?.wingLabel || '';
       return (
         (p.name || '').toLowerCase().includes(q) ||
         (p.sku || '').toLowerCase().includes(q) ||
-        roomLabel.toLowerCase().includes(q)
+        roomLabel.toLowerCase().includes(q) ||
+        wingLabel.toLowerCase().includes(q)
       );
     });
 
+    this.drawerSubtitle.textContent = q
+      ? `${matches.length} matching pieces of ${this.catalog.items.length}`
+      : `${this.catalog.items.length} pieces across ${ORDERED_ROOM_IDS.length} rooms`;
+
     this.catalogList.innerHTML = '';
-    for (const p of matches.slice(0, 120)) {
+    for (const p of matches.slice(0, 180)) {
       const row = document.createElement('button');
       row.type = 'button';
       row.className = 'catalog-row';
@@ -417,10 +417,9 @@ class FrankMeislerGalleryApp {
       this.renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
-    // Pointer hover & click-to-inspect
     this.canvas.addEventListener('pointerdown', (e) => {
       this.pointerDownPos = { x: e.clientX, y: e.clientY };
-      this.camLerp = null; // user takes direct camera control immediately
+      this.camLerp = null;
     });
 
     this.canvas.addEventListener('pointermove', (e) => {
@@ -428,16 +427,25 @@ class FrankMeislerGalleryApp {
       this.pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       this.pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
 
-      const hit = this.pickInteractable();
-      this.hoveredEntry = hit;
-      if (hit) {
+      const hit = this.pickTarget();
+      if (hit && hit.type === 'sculpture') {
+        this.hoveredEntry = hit.entry;
         this.canvas.classList.add('pointer');
-        this.hoverTitle.textContent = hit.product.name;
-        this.hoverMeta.textContent = `${formatPrice(hit.product.price_usd)} · ${formatDims(hit.product.dimensions_cm)}`;
+        this.hoverTitle.textContent = hit.entry.product.name;
+        this.hoverMeta.textContent = `${formatPrice(hit.entry.product.price_usd)} · ${formatDims(hit.entry.product.dimensions_cm)}`;
+        this.hoverTooltip.style.left = `${Math.min(e.clientX, window.innerWidth - 310)}px`;
+        this.hoverTooltip.style.top = `${Math.max(84, e.clientY)}px`;
+        this.hoverTooltip.classList.remove('hidden');
+      } else if (hit && hit.type === 'door') {
+        this.hoveredEntry = null;
+        this.canvas.classList.add('pointer');
+        this.hoverTitle.textContent = `ENTER ${hit.roomMeta.label.toUpperCase()}`;
+        this.hoverMeta.textContent = `${hit.roomMeta.wingLabel} · CLICK DOORWAY TO WALK IN`;
         this.hoverTooltip.style.left = `${Math.min(e.clientX, window.innerWidth - 310)}px`;
         this.hoverTooltip.style.top = `${Math.max(84, e.clientY)}px`;
         this.hoverTooltip.classList.remove('hidden');
       } else {
+        this.hoveredEntry = null;
         this.canvas.classList.remove('pointer');
         this.hideTooltip();
       }
@@ -446,18 +454,20 @@ class FrankMeislerGalleryApp {
     this.canvas.addEventListener('pointerup', (e) => {
       const dx = e.clientX - this.pointerDownPos.x;
       const dy = e.clientY - this.pointerDownPos.y;
-      if (Math.hypot(dx, dy) > 6) return; // drag orbit, not click
+      if (Math.hypot(dx, dy) > 6) return;
 
       const rect = this.canvas.getBoundingClientRect();
       this.pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       this.pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-      const hit = this.pickInteractable();
-      if (hit) {
-        this.selectEntry(hit);
+      const hit = this.pickTarget();
+      if (hit && hit.type === 'sculpture') {
+        this.selectEntry(hit.entry);
+      } else if (hit && hit.type === 'door') {
+        this.loadRoom(hit.roomMeta.id, false);
+        this.renderNavigation();
       }
     });
 
-    // Header buttons
     document.getElementById('btn-reset-view').addEventListener('click', () => {
       this.closeDetail();
       if (this.currentRoom) {
@@ -483,7 +493,6 @@ class FrankMeislerGalleryApp {
     document.getElementById('detail-prev').addEventListener('click', () => this.stepDetail(-1));
     document.getElementById('detail-next').addEventListener('click', () => this.stepDetail(1));
 
-    // Keyboard shortcuts & WASD walking
     window.addEventListener('keydown', (e) => {
       if (document.activeElement === this.catalogSearch) {
         if (e.key === 'Escape') this.closeCatalogDrawer();
@@ -514,18 +523,22 @@ class FrankMeislerGalleryApp {
     });
   }
 
-  pickInteractable() {
+  pickTarget() {
     if (!this.currentRoom) return null;
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
     const meshes = this.currentRoom.interactables.map((e) => e.hitMesh);
+    if (this.currentRoom.doorPortalMesh) meshes.push(this.currentRoom.doorPortalMesh);
     const hits = this.raycaster.intersectObjects(meshes, false);
     if (!hits.length) return null;
-    return hits[0].object.userData.interactable || null;
+    const obj = hits[0].object;
+    if (obj.userData.interactable) return { type: 'sculpture', entry: obj.userData.interactable };
+    if (obj.userData.doorTargetRoom) return { type: 'door', roomMeta: obj.userData.doorTargetRoom };
+    return null;
   }
 
   updateWalkControls(dt) {
     if (!this.keysHeld.size || !this.currentRoom) return;
-    const speed = 2.6 * dt;
+    const speed = 2.8 * dt;
     const forward = new THREE.Vector3();
     this.camera.getWorldDirection(forward);
     forward.y = 0;
@@ -562,7 +575,6 @@ class FrankMeislerGalleryApp {
     const dt = Math.min(this.clock.getDelta(), 0.05);
     const elapsed = this.clock.getElapsedTime();
 
-    // Smooth camera fly-to easing
     if (this.camLerp) {
       this.camLerp.t += dt / this.camLerp.duration;
       const raw = Math.min(1, this.camLerp.t);
@@ -577,12 +589,10 @@ class FrankMeislerGalleryApp {
     this.clampCameraToRoom();
 
     if (this.currentRoom) {
-      // Animate custom GLSL shaders (gold air shimmer + subtle spotlight shimmer)
       this.currentRoom.goldDust.material.uniforms.uTime.value = elapsed;
       this.currentRoom.floorMat.uniforms.uTime.value = elapsed;
       this.currentRoom.lightConeMat.uniforms.uTime.value = elapsed;
 
-      // Gentle slow revolution of Frank Meisler's revolving city spheres!
       for (const entry of this.currentRoom.interactables) {
         if (entry.revolveTarget) {
           const active = entry === this.selectedEntry || entry === this.hoveredEntry;

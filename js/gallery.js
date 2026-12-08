@@ -17,8 +17,8 @@ import {
   createSpotlightPoolMaterial,
   createLightConeMaterial,
   createGoldDustSystem,
-} from './shaders.js?v=20261208-01';
-import { formatPrice, formatDims } from './catalog.js?v=20261208-01';
+} from './shaders.js?v=20261208-02';
+import { formatPrice, formatDims } from './catalog.js?v=20261208-02';
 
 const CEILING_H = 4.20;
 const DOOR_W = 1.60;
@@ -359,14 +359,15 @@ function computeRoomLayout(products) {
   const wallProducts = products.filter((p) => p._isWall);
   const plinthProducts = products.filter((p) => !p._isWall);
 
-  // Separate hero large sculptures (height >= 30 cm) for prime central display when room has enough pieces
+  // Separate hero large sculptures for prime display and keep mega-rooms comfortable to browse
   const nPlinth = plinthProducts.length;
-  const cols = Math.max(3, Math.min(8, Math.ceil(Math.sqrt(nPlinth * 1.35))));
-  const rows = Math.max(2, Math.ceil(nPlinth / cols));
+  const maxCols = nPlinth > 90 ? 11 : nPlinth > 45 ? 9 : 7;
+  const cols = Math.max(2, Math.min(maxCols, Math.ceil(Math.sqrt(nPlinth * 1.4))));
+  const rows = Math.max(1, Math.ceil(nPlinth / cols));
 
-  // Generous museum aisle spacing (1.85 m center-to-center)
-  const spacingX = nPlinth <= 28 ? 1.95 : 1.72;
-  const spacingZ = nPlinth <= 28 ? 2.05 : 1.78;
+  // Generous museum aisle spacing tailored to room density
+  const spacingX = nPlinth <= 28 ? 1.95 : nPlinth <= 60 ? 1.58 : 1.38;
+  const spacingZ = nPlinth <= 28 ? 2.05 : nPlinth <= 60 ? 1.65 : 1.46;
 
   const minWidthForWalls = Math.max(11.6, wallProducts.length * 1.65 + 3.4);
   const roomW = Math.max(minWidthForWalls, cols * spacingX + 3.8);
@@ -448,7 +449,7 @@ function computeRoomLayout(products) {
 /**
  * Build a complete interactive Three.js gallery room for a given category room & product list.
  */
-export function buildGalleryRoom({ roomMeta, products, buildModelFn }) {
+export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelFn }) {
   const mats = getArchMaterials();
   const layout = computeRoomLayout(products);
   const { width, depth, plinthPlacements, wallPlacements, overviewCam } = layout;
@@ -457,8 +458,11 @@ export function buildGalleryRoom({ roomMeta, products, buildModelFn }) {
   root.name = `room-${roomMeta.id}`;
 
   const floorMat = createGalleryFloorMaterial(width, depth);
-  const interactables = []; // [{ hitMesh, product, focusPos, focusTarget, revolveTarget, plinthGroup }]
-  const spotlightPoolCoords = []; // up to MAX_FLOOR_SPOTS vec4(x, z, radius, intensity)
+  const interactables = [];
+  const spotlightPoolCoords = [];
+  const ownedTextures = [];
+  const ownedMaterials = [floorMat];
+  const isMegaRoom = plinthPlacements.length > 60;
 
   // 1. Reflective Dark Obsidian Floor (Custom GLSL)
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), floorMat);
@@ -519,10 +523,10 @@ export function buildGalleryRoom({ roomMeta, products, buildModelFn }) {
 
   // Feature wall gallery title frieze on North wall (proud of wall plane, zero Z-fighting)
   const northSignTex = makeWallSignTexture(roomMeta.label, roomMeta.subtitle);
-  const northSign = new THREE.Mesh(
-    new THREE.BoxGeometry(2.35, 0.58, 0.042),
-    new THREE.MeshStandardMaterial({ map: northSignTex, roughness: 0.4, metalness: 0.28 })
-  );
+  const northSignMat = new THREE.MeshStandardMaterial({ map: northSignTex, roughness: 0.4, metalness: 0.28 });
+  ownedTextures.push(northSignTex);
+  ownedMaterials.push(northSignMat);
+  const northSign = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.58, 0.042), northSignMat);
   northSign.position.set(0, 3.16, -depth * 0.5 + 0.055);
   root.add(northSign);
 
@@ -552,10 +556,24 @@ export function buildGalleryRoom({ roomMeta, products, buildModelFn }) {
   // Doorway mounted on the East-North-adjacent or South-West entrance wall where it's clearly visible!
   // Let's put the main entrance doorway on the South wall AND a matching adjoining-room doorway
   // on the East wall near the front so it's immediately visible in the default overview shot!
-  const sideDoor = buildGalleryDoorway(mats, roomMeta.wingLabel, 'ADJOINING GALLERY · 2.20 M');
+  const nextLabel = nextRoomMeta ? nextRoomMeta.label : roomMeta.wingLabel;
+  const sideDoor = buildGalleryDoorway(mats, nextLabel, nextRoomMeta ? 'CLICK TO ENTER NEXT ROOM · 2.20 M' : 'ADJOINING GALLERY · 2.20 M');
   sideDoor.position.set(width * 0.5 - 0.05, 0, -depth * 0.5 + 1.65);
   sideDoor.rotation.y = -Math.PI / 2;
   scaleGroup.add(sideDoor);
+
+  // Invisible click hitbox on the adjoining-room doorway to walk between rooms!
+  let doorPortalMesh = null;
+  if (nextRoomMeta) {
+    doorPortalMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(DOOR_W + 0.2, DOOR_H + 0.2, 0.35),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    doorPortalMesh.position.set(width * 0.5 - 0.12, DOOR_H * 0.5, -depth * 0.5 + 1.65);
+    doorPortalMesh.rotation.y = -Math.PI / 2;
+    doorPortalMesh.userData.doorTargetRoom = nextRoomMeta;
+    root.add(doorPortalMesh);
+  }
 
   const entranceDoor = buildGalleryDoorway(mats, roomMeta.label, roomMeta.subtitle);
   entranceDoor.position.set(0, 0, depth * 0.5 - 0.05);
@@ -571,7 +589,11 @@ export function buildGalleryRoom({ roomMeta, products, buildModelFn }) {
   root.add(scaleGroup);
 
   // 5. Place Every Plinth-Mounted Sculpture at True Scale
-  // Shared geometries for track spotlight cans & volumetric cones
+  // Shared geometries across all plinths (instanced/reused for blazing speed even in 150-piece rooms!)
+  const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+  const unitPlaneGeo = new THREE.PlaneGeometry(1, 1);
+  const invisibleHitMat = new THREE.MeshBasicMaterial({ visible: false });
+  ownedMaterials.push(invisibleHitMat);
   const fixtureBodyGeo = new THREE.CylinderGeometry(0.042, 0.052, 0.16, 12);
   const fixtureLensGeo = new THREE.CircleGeometry(0.040, 12);
   const coneGeo = new THREE.CylinderGeometry(0.06, 0.56, 2.75, 18, 1, true);
@@ -585,55 +607,46 @@ export function buildGalleryRoom({ roomMeta, products, buildModelFn }) {
     plinthGroup.rotation.y = yaw;
 
     // Recessed obsidian kick-base shadow plinth
-    const kick = new THREE.Mesh(
-      new THREE.BoxGeometry(plinthW - 0.04, 0.06, plinthW - 0.04),
-      mats.obsidian
-    );
+    const kick = new THREE.Mesh(unitBoxGeo, mats.obsidian);
+    kick.scale.set(plinthW - 0.04, 0.06, plinthW - 0.04);
     kick.position.y = 0.03;
     plinthGroup.add(kick);
 
     // Main matte-obsidian museum pedestal shaft
-    const shaft = new THREE.Mesh(
-      new THREE.BoxGeometry(plinthW, plinthH - 0.08, plinthW),
-      mats.plinthBody
-    );
+    const shaft = new THREE.Mesh(unitBoxGeo, mats.plinthBody);
+    shaft.scale.set(plinthW, plinthH - 0.08, plinthW);
     shaft.position.y = 0.06 + (plinthH - 0.08) * 0.5;
-    shaft.castShadow = true;
+    shaft.castShadow = !isMegaRoom || i % 2 === 0;
     shaft.receiveShadow = true;
     plinthGroup.add(shaft);
 
     // Thin inlaid brushed-gold collar reveal just below the top cap
-    const goldCollar = new THREE.Mesh(
-      new THREE.BoxGeometry(plinthW + 0.008, 0.014, plinthW + 0.008),
-      mats.goldTrim
-    );
+    const goldCollar = new THREE.Mesh(unitBoxGeo, mats.goldTrim);
+    goldCollar.scale.set(plinthW + 0.008, 0.014, plinthW + 0.008);
     goldCollar.position.y = plinthH - 0.022;
     plinthGroup.add(goldCollar);
 
     // Polished obsidian plinth tabletop
-    const cap = new THREE.Mesh(
-      new THREE.BoxGeometry(plinthW + 0.004, 0.016, plinthW + 0.004),
-      mats.plinthTop
-    );
+    const cap = new THREE.Mesh(unitBoxGeo, mats.plinthTop);
+    cap.scale.set(plinthW + 0.004, 0.016, plinthW + 0.004);
     cap.position.y = plinthH - 0.008;
     cap.receiveShadow = true;
     plinthGroup.add(cap);
 
     // Warm GLSL spotlight pool decal on plinth top
-    const poolMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(plinthW * 0.94, plinthW * 0.94),
-      mats.plinthPool
-    );
+    const poolMesh = new THREE.Mesh(unitPlaneGeo, mats.plinthPool);
+    poolMesh.scale.set(plinthW * 0.94, plinthW * 0.94, 1);
     poolMesh.rotation.x = -Math.PI / 2;
     poolMesh.position.y = plinthH + 0.0012;
     plinthGroup.add(poolMesh);
 
     // Museum plaque angled on front upper edge of the plinth
     const labelTex = makePlinthLabelTexture(product);
-    const labelMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(Math.min(plinthW * 0.72, 0.25), 0.078),
-      new THREE.MeshStandardMaterial({ map: labelTex, roughness: 0.36, metalness: 0.22 })
-    );
+    const labelMat = new THREE.MeshStandardMaterial({ map: labelTex, roughness: 0.36, metalness: 0.22 });
+    ownedTextures.push(labelTex);
+    ownedMaterials.push(labelMat);
+    const labelMesh = new THREE.Mesh(unitPlaneGeo, labelMat);
+    labelMesh.scale.set(Math.min(plinthW * 0.72, 0.25), 0.078, 1);
     labelMesh.position.set(0, plinthH - 0.10, plinthW * 0.5 + 0.006);
     labelMesh.rotation.x = -0.14;
     plinthGroup.add(labelMesh);
@@ -641,15 +654,18 @@ export function buildGalleryRoom({ roomMeta, products, buildModelFn }) {
     // Build true-scale procedural sculpture resting flush at y = plinthH
     const sculpture = buildModelFn(product);
     sculpture.position.y = plinthH;
+    if (isMegaRoom) {
+      sculpture.traverse((o) => {
+        if (o.isMesh) o.castShadow = isHero;
+      });
+    }
     plinthGroup.add(sculpture);
 
     // Soft radial contact shadow decal beneath sculpture footprint
     const footW = Math.max((product.dimensions_cm?.width || 12) / 100, 0.08);
     const footL = Math.max((product.dimensions_cm?.length || 10) / 100, 0.08);
-    const cShadow = new THREE.Mesh(
-      new THREE.PlaneGeometry(Math.min(plinthW * 0.9, footW * 1.45), Math.min(plinthW * 0.9, footL * 1.45)),
-      mats.contactShadow
-    );
+    const cShadow = new THREE.Mesh(unitPlaneGeo, mats.contactShadow);
+    cShadow.scale.set(Math.min(plinthW * 0.9, footW * 1.45), Math.min(plinthW * 0.9, footL * 1.45), 1);
     cShadow.rotation.x = -Math.PI / 2;
     cShadow.position.y = plinthH + 0.0018;
     plinthGroup.add(cShadow);
@@ -659,15 +675,13 @@ export function buildGalleryRoom({ roomMeta, products, buildModelFn }) {
     const hitW = Math.max(plinthW * 0.92, footW * 1.25);
     const hitD = Math.max(plinthW * 0.92, footL * 1.25);
     const hitH = Math.max(hM + 0.10, 0.26);
-    const hitMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(hitW, hitH, hitD),
-      new THREE.MeshBasicMaterial({ visible: false })
-    );
+    const hitMesh = new THREE.Mesh(unitBoxGeo, invisibleHitMat);
+    hitMesh.scale.set(hitW, hitH, hitD);
     hitMesh.position.y = plinthH + hitH * 0.5 - 0.04;
     plinthGroup.add(hitMesh);
 
     // Overhead museum track spotlight fixture + volumetric light cone on hero pieces
-    if (isHero || plinthPlacements.length <= 28) {
+    if ((!isMegaRoom && (isHero || plinthPlacements.length <= 28)) || (isMegaRoom && i % 4 === 0)) {
       const fix = new THREE.Group();
       fix.position.set(x, CEILING_H - 0.16, z);
       const can = new THREE.Mesh(fixtureBodyGeo, mats.trackBlack);
@@ -678,14 +692,14 @@ export function buildGalleryRoom({ roomMeta, products, buildModelFn }) {
       fix.add(lens);
       root.add(fix);
 
-      if (isHero && spotlightPoolCoords.length < MAX_FLOOR_SPOTS) {
+      if (isHero && spotlightPoolCoords.length < 14) {
         const cone = new THREE.Mesh(coneGeo, mats.lightCone);
         cone.position.set(x, CEILING_H - 1.56, z);
         root.add(cone);
       }
     }
 
-    if (spotlightPoolCoords.length < MAX_FLOOR_SPOTS) {
+    if (spotlightPoolCoords.length < MAX_FLOOR_SPOTS && (!isMegaRoom || i % Math.ceil(plinthPlacements.length / MAX_FLOOR_SPOTS) === 0)) {
       spotlightPoolCoords.push(new THREE.Vector4(x, z, isHero ? 1.05 : 0.78, isHero ? 1.15 : 0.72));
     }
 
@@ -743,17 +757,16 @@ export function buildGalleryRoom({ roomMeta, products, buildModelFn }) {
 
     // Wall museum label plaque below right of artwork
     const labelTex = makePlinthLabelTexture(product);
-    const labelMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.24, 0.075),
-      new THREE.MeshStandardMaterial({ map: labelTex, roughness: 0.36, metalness: 0.22 })
-    );
+    const labelMat = new THREE.MeshStandardMaterial({ map: labelTex, roughness: 0.36, metalness: 0.22 });
+    ownedTextures.push(labelTex);
+    ownedMaterials.push(labelMat);
+    const labelMesh = new THREE.Mesh(unitPlaneGeo, labelMat);
+    labelMesh.scale.set(0.24, 0.075, 1);
     labelMesh.position.set(0, -hM * 0.5 - 0.14, 0.015);
     mountGroup.add(labelMesh);
 
-    const hitMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(Math.max(wM + 0.12, 0.30), Math.max(hM + 0.16, 0.30), Math.max(lM + 0.12, 0.14)),
-      new THREE.MeshBasicMaterial({ visible: false })
-    );
+    const hitMesh = new THREE.Mesh(unitBoxGeo, invisibleHitMat);
+    hitMesh.scale.set(Math.max(wM + 0.12, 0.30), Math.max(hM + 0.16, 0.30), Math.max(lM + 0.12, 0.14));
     hitMesh.position.set(0, 0, lM * 0.5 + 0.02);
     mountGroup.add(hitMesh);
 
@@ -843,9 +856,21 @@ export function buildGalleryRoom({ roomMeta, products, buildModelFn }) {
     bounds,
     overviewCam,
     interactables,
+    doorPortalMesh,
     scaleGroup,
     floorMat,
     goldDust,
     lightConeMat: mats.lightCone,
+    dispose() {
+      const disposedGeos = new Set();
+      root.traverse((obj) => {
+        if (obj.geometry && !disposedGeos.has(obj.geometry)) {
+          disposedGeos.add(obj.geometry);
+          obj.geometry.dispose();
+        }
+      });
+      for (const tex of ownedTextures) tex.dispose();
+      for (const mat of ownedMaterials) mat.dispose();
+    },
   };
 }
