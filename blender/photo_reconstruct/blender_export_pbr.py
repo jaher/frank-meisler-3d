@@ -1,0 +1,141 @@
+"""
+Blender Final Multi-Map PBR Assembler, Cycles Comparison Renderer & Draco/WebP GLB Exporter.
+Loads the UV-unwrapped photo-reconstructed sculpture mesh, binds paired 1024x1024 PBR maps
+(sRGB Albedo, glTF ORM [R=AO, G=Roughness, B=Metallic], Tangent Normal Map), renders a
+3-panel Cycles comparison PNG alongside the real photograph, and exports an exact-scale GLB.
+"""
+
+import json
+import math
+import os
+import sys
+sys.path.insert(0, "/workspace")
+
+import bpy
+from mathutils import Vector
+from blender.lib.mesh_utils import reset_scene
+from blender.lib.studio import render_verification_views
+from blender.lib.exporter import normalize_and_export_glb
+
+
+def _get_or_create_gltf_output_group():
+    grp_name = "glTF Material Output"
+    if grp_name in bpy.data.node_groups:
+        return bpy.data.node_groups[grp_name]
+    ng = bpy.data.node_groups.new(grp_name, "ShaderNodeTree")
+    ng.interface.new_socket(name="Occlusion", in_out="INPUT", socket_type="NodeSocketFloat")
+    return ng
+
+
+def main():
+    argv = sys.argv
+    idx = argv.index("--")
+    cfg = json.loads(open(argv[idx + 1]).read())
+
+    reset_scene()
+
+    # Import Y-up OBJ -> Blender automatically imports upright (rot.x = +90 deg)
+    bpy.ops.wm.obj_import(filepath=cfg["uv_obj"])
+    mesh_objs = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+    if not mesh_objs:
+        raise RuntimeError(f"Failed to import {cfg['uv_obj']}")
+    obj = mesh_objs[0]
+    obj.name = f"FM_{cfg['fname']}"
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    # Bake upright orientation cleanly (front faces -Y in Blender = +Z in Three.js!)
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+
+    # Optional extra Z rotation if requested
+    rot_z_deg = float(cfg.get("rot_z_deg", 0.0))
+    if abs(rot_z_deg) > 1e-4:
+        obj.rotation_euler = (0.0, 0.0, math.radians(rot_z_deg))
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+
+    # Center X/Y and seat bottom flush on Z = 0
+    mins = [1e9, 1e9, 1e9]
+    maxs = [-1e9, -1e9, -1e9]
+    for c in obj.bound_box:
+        w = obj.matrix_world @ Vector(c)
+        for i in range(3):
+            mins[i] = min(mins[i], w[i])
+            maxs[i] = max(maxs[i], w[i])
+    obj.location = (-(mins[0] + maxs[0]) * 0.5, -(mins[1] + maxs[1]) * 0.5, -mins[2])
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+
+    for p in obj.data.polygons:
+        p.use_smooth = True
+
+    # Build clean 100% glTF 2.0 multi-map PBR material (Albedo + ORM + Normal)
+    mat = bpy.data.materials.new(f"FM_PBR_{cfg['fname']}")
+    mat.use_nodes = True
+    nt = mat.node_tree
+    bsdf = nt.nodes.get("Principled BSDF")
+
+    def _load_tex(path, cs):
+        img = bpy.data.images.load(path)
+        img.colorspace_settings.name = cs
+        img.pack()
+        node = nt.nodes.new("ShaderNodeTexImage")
+        node.image = img
+        return node
+
+    c_node = _load_tex(cfg["albedo_png"], "sRGB")
+    orm_node = _load_tex(cfg["orm_png"], "Non-Color")
+    n_node = _load_tex(cfg["normal_png"], "Non-Color")
+
+    nt.links.new(c_node.outputs["Color"], bsdf.inputs["Base Color"])
+
+    sep = nt.nodes.new("ShaderNodeSeparateColor")
+    nt.links.new(orm_node.outputs["Color"], sep.inputs["Color"])
+    nt.links.new(sep.outputs["Green"], bsdf.inputs["Roughness"])
+    nt.links.new(sep.outputs["Blue"], bsdf.inputs["Metallic"])
+
+    # Wire glTF 2.0 Occlusion channel (R) from the exact same ORM texture!
+    gltf_out = nt.nodes.new("ShaderNodeGroup")
+    gltf_out.node_tree = _get_or_create_gltf_output_group()
+    nt.links.new(sep.outputs["Red"], gltf_out.inputs["Occlusion"])
+
+    nmap = nt.nodes.new("ShaderNodeNormalMap")
+    nmap.inputs["Strength"].default_value = float(cfg.get("normal_strength", 0.48))
+    nt.links.new(n_node.outputs["Color"], nmap.inputs["Color"])
+    nt.links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
+
+    coat = float(cfg.get("coat", 0.14))
+    coat_rough = float(cfg.get("coat_roughness", 0.14))
+    if "Coat Weight" in bsdf.inputs and coat > 0.0:
+        bsdf.inputs["Coat Weight"].default_value = coat
+        bsdf.inputs["Coat Roughness"].default_value = coat_rough
+
+    obj.data.materials.clear()
+    obj.data.materials.append(mat)
+
+    # Preserve our photo-mapped UVs & ORM maps (do not overwrite with procedural box UVs!)
+    bpy.context.scene["_fm_foundry_detail_baked"] = True
+
+    # Render side-by-side Cycles verification PNG (Real Photo | Front | Alt 3/4)
+    os.makedirs(os.path.dirname(cfg["compare_png"]), exist_ok=True)
+    render_verification_views(
+        sku=cfg["sku"],
+        ref_photo_path=cfg["ref_photo"],
+        out_compare_path=cfg["compare_png"],
+        front_az_deg=0.0,
+        front_elev_deg=float(cfg.get("front_elev_deg", 7.0)),
+        alt_az_deg=38.0,
+        alt_elev_deg=18.0,
+        samples=24,
+        res=480,
+    )
+
+    # Export exact catalog-scale Draco + WebP GLB
+    os.makedirs(os.path.dirname(cfg["out_glb"]), exist_ok=True)
+    normalize_and_export_glb(
+        out_glb_path=cfg["out_glb"],
+        dims_cm=cfg["dims_cm"],
+        preserve_aspect=True,
+        is_wall=bool(cfg.get("is_wall", False)),
+    )
+
+
+if __name__ == "__main__":
+    main()
