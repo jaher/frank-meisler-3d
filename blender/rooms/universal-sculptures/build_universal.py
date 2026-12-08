@@ -33,6 +33,7 @@ Modeled directly from frank-meisler.com photography:
 import math
 import os
 import sys
+import numpy as np
 sys.path.insert(0, "/workspace")
 
 import bpy
@@ -125,9 +126,16 @@ def _make_photo_relief_stele(name, img_path, crop_box, sw, sh, sd, center_xy, z0
     crop = im.crop((int(W * crop_box[0]), int(H * crop_box[1]), int(W * crop_box[2]), int(H * crop_box[3])))
     crop.thumbnail((512, 512), Image.LANCZOS)
     c_img = _load_packed_image(f"tex_{name}_col", crop, "sRGB", use_jpeg=True)
-    n_img = _load_normal_image(f"tex_{name}_nrm", crop.convert("L"), strength=2.6)
+    gray_l = crop.convert("L")
+    n_img = _load_normal_image(f"tex_{name}_nrm", gray_l, strength=2.6)
+    g_arr = np.asarray(gray_l, dtype=np.float32) / 255.0
+    r_lo = max(0.14, roughness - 0.14)
+    r_hi = min(0.76, roughness + 0.24)
+    r_arr = np.clip(r_hi - g_arr * (r_hi - r_lo), 0.12, 0.84)
+    r_pil = Image.fromarray((r_arr * 255.0).astype(np.uint8), mode="L").resize((256, 256), Image.LANCZOS)
+    r_img = _load_packed_image(f"tex_{name}_rgh", r_pil, "Non-Color", use_jpeg=True)
     m_front = _make_bsdf_mat(f"FM_{name}", metallic=metallic, roughness=roughness,
-                             color_img=c_img, normal_img=n_img, normal_strength=0.85)
+                             color_img=c_img, rough_img=r_img, normal_img=n_img, normal_strength=0.88)
     objs = [make_beveled_box(f"{name}Slab", (sw, sd, sh), (center_xy[0], center_xy[1], z0 + sh * 0.5),
                              bevel=0.003, mat=slab_mat)]
     bm = bmesh.new()
