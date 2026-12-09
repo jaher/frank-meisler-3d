@@ -378,7 +378,7 @@ def synthesize_sculpt_height_map(tex_rgb, mask_u8, uv_pos, profile, out_path):
     brass plaques outward while keeping granite/marble plinths 100% CAD-flat!
     """
     H, W = tex_rgb.shape[:2]
-    if profile in ("lacquer_gloss", "ceramic_white", "book_matte"):
+    if profile in ("lacquer_gloss", "ceramic_white", "book_matte", "clear_glass"):
         return 0.0
 
     rgb_f = tex_rgb.astype(np.float32) / 255.0

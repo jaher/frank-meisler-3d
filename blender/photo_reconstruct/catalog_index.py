@@ -25,6 +25,10 @@ def classify_material_profile(room, sku, name, desc):
     s = str(sku).upper()
     text = f"{name} {desc}".lower()
 
+    if s == "G1":
+        return "clear_glass"
+    if s == "Z":
+        return "gold_plaque"
     if s.startswith("WA-"):
         return "wall_relief"
     if s in ("C230", "Q") or ("book" in text and "vistula" in text):

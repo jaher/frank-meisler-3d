@@ -108,7 +108,7 @@ def smart_extract_foreground(img_path, profile, rembg_fn):
         dist_white_border = np.max(255.0 - border_rgb, axis=-1)
         is_white_studio = (np.median(dist_white_border) < 22.0) and (np.mean(dist_white_border < 34.0) > 0.80)
 
-        if is_white_studio and profile not in ("ceramic_white",):
+        if is_white_studio and profile not in ("ceramic_white", "clear_glass"):
             # Strict white flood-fill from image border (never bites into dark bases or silver!)
             thresh = 18.0 if profile in ("lacquer_gloss", "book_matte") else 24.0
             near_white = (np.max(255.0 - rgb, axis=-1) < thresh)
@@ -223,8 +223,27 @@ def synthesize_pbr_maps(tex_rgb, mask_u8, uv_pos, profile, out_dir):
     rgb_metal_lifted = np.clip(rgb_f * lift_scale[:, :, None], 0.0, 1.0)
     base_damp_override = None
     micro_n = 0.0
+    transmission = 0.0
+    ior = 1.50
 
-    if profile == "concrete":
+    if profile == "clear_glass":
+        # Hand-blown clear glass candle/oil insert cup: refractive dielectric glass with crisp specular reflections
+        metallic = np.zeros((H, W), dtype=np.float32)
+        roughness = np.clip(0.05 + 0.09 * (1.0 - lum_clean), 0.04, 0.16)
+        n_amp = 0.45
+        alb_out = np.clip(rgb_f * 1.12 + 0.06, 0.0, 1.0)
+        coat, coat_r, n_str = 0.92, 0.03, 0.06
+        transmission, ior = 0.45, 1.45
+        base_damp_override = np.full((H, W), 0.55, dtype=np.float32)
+    elif profile == "gold_plaque":
+        # 24K gold-plated beveled engraved dedication plaque
+        metallic = np.clip(0.92 - 0.18 * (1.0 - lum_clean), 0.72, 0.96)
+        roughness = np.clip(0.30 - 0.16 * lum_clean, 0.12, 0.40)
+        n_amp = 1.40
+        alb_out = rgb_metal_lifted
+        coat, coat_r, n_str = 0.15, 0.10, 0.34
+        base_damp_override = np.zeros((H, W), dtype=np.float32)
+    elif profile == "concrete":
         metallic = np.full((H, W), 0.02, dtype=np.float32)
         roughness = np.clip(0.84 - 0.14 * lum_clean + micro_conc * 0.045, 0.68, 0.96)
         n_amp = 3.2
@@ -406,6 +425,8 @@ def synthesize_pbr_maps(tex_rgb, mask_u8, uv_pos, profile, out_dir):
         "coat": coat,
         "coat_roughness": coat_r,
         "normal_strength": n_str,
+        "transmission": transmission,
+        "ior": ior,
     }
 
 
@@ -583,7 +604,7 @@ def reconstruct_single_sku(task, shape_pipe, paint_pipe, rembg_fn, args):
         "ref_photo": task["ref_photo"],
         "dims_cm": task["dims_cm"],
         "is_wall": False,
-        "clamp_depth_to_catalog": task["room"] == "mezuzahs" or task["profile"] == "book_matte",
+        "clamp_depth_to_catalog": task["room"] == "mezuzahs" or task["profile"] in ("book_matte", "gold_plaque"),
         "sculpt_height_png": sculpt_h_path if sculpt_frac > 0.0 else None,
         "sculpt_strength_frac": sculpt_frac,
         "target_sculpt_tris": 34000 if task["room"] in ("jerusalem", "special", "jewish-artifact", "gulf") else 28000,

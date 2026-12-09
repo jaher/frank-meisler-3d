@@ -153,12 +153,24 @@ def main():
     for p in obj.data.polygons:
         p.use_smooth = True
 
-    # Crisp hard creases (>54 deg) on rectangular plinths & architectural corners while keeping curves silky-smooth
-    es = obj.modifiers.new("CrispEdges", "EDGE_SPLIT")
-    es.use_edge_angle = True
-    es.split_angle = math.radians(54.0)
-    es.use_edge_sharp = False
-    bpy.ops.object.modifier_apply(modifier=es.name)
+    if float(cfg.get("transmission", 0.0)) > 0.0:
+        # Weld vertices watertight before smoothing so UV seams NEVER crack open on clear glass!
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.mesh.remove_doubles(threshold=1e-5)
+        bpy.ops.object.mode_set(mode="OBJECT")
+        # Silky blown-glass smoothing: eliminate faceted reflection breaks on clear refractive glass
+        sm_g = obj.modifiers.new("GlassSmooth", "SMOOTH")
+        sm_g.factor = 0.50
+        sm_g.iterations = 6
+        bpy.ops.object.modifier_apply(modifier=sm_g.name)
+    else:
+        # Crisp hard creases (>54 deg) on rectangular plinths & architectural corners while keeping curves silky-smooth
+        es = obj.modifiers.new("CrispEdges", "EDGE_SPLIT")
+        es.use_edge_angle = True
+        es.split_angle = math.radians(54.0)
+        es.use_edge_sharp = False
+        bpy.ops.object.modifier_apply(modifier=es.name)
 
     # Build clean 100% glTF 2.0 multi-map PBR material (Albedo + ORM + Normal)
     mat = bpy.data.materials.new(f"FM_PBR_{cfg['fname']}")
@@ -200,6 +212,12 @@ def main():
     if "Coat Weight" in bsdf.inputs and coat > 0.0:
         bsdf.inputs["Coat Weight"].default_value = coat
         bsdf.inputs["Coat Roughness"].default_value = coat_rough
+
+    transmission = float(cfg.get("transmission", 0.0))
+    if "Transmission Weight" in bsdf.inputs and transmission > 0.0:
+        bsdf.inputs["Transmission Weight"].default_value = transmission
+    if "IOR" in bsdf.inputs and "ior" in cfg and transmission > 0.0:
+        bsdf.inputs["IOR"].default_value = float(cfg["ior"])
 
     obj.data.materials.clear()
     obj.data.materials.append(mat)
