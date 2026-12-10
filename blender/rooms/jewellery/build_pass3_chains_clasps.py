@@ -70,12 +70,59 @@ def build_rope_chain(p0, p1, radius=0.00042, turns=18, steps=110, segs=8):
     return bm
 
 
-def build_pendant(sku, z_cut, gold_chain=False):
+def darken_pendant_patina(ball, gold_tint=False):
+    """Deepen oxidized recessed contrast & rich 24K gold saturation directly on Base Color image."""
+    for mat in ball.data.materials:
+        if not mat or not mat.use_nodes:
+            continue
+        bsdf = mat.node_tree.nodes.get("Principled BSDF")
+        if not bsdf:
+            continue
+        # Follow Base Color link directly (handles Mix/VertexColor nodes cleanly)
+        visited = set()
+        stack = [bsdf.inputs["Base Color"]]
+        imgs = []
+        while stack:
+            sock = stack.pop()
+            for lnk in sock.links:
+                nd = lnk.from_node
+                if nd in visited:
+                    continue
+                visited.add(nd)
+                if nd.type == "TEX_IMAGE" and nd.image:
+                    imgs.append(nd.image)
+                else:
+                    for inp in nd.inputs:
+                        if inp.is_linked:
+                            stack.append(inp)
+        for img in imgs:
+            w, h = img.size
+            px = np.array(img.pixels[:], dtype=np.float32).reshape((h, w, 4))
+            rgb = px[:, :, :3]
+            luma = 0.2126 * rgb[:, :, 0] + 0.7152 * rgb[:, :, 1] + 0.0722 * rgb[:, :, 2]
+            # Strong contrast gamma so dark recessed arches/windows pop like real oxidized silver/gold!
+            gamma = 1.75 if not gold_tint else 1.60
+            scale = np.power(np.clip(luma, 1e-4, 1.0), gamma - 1.0) * (0.86 if not gold_tint else 0.88)
+            rgb = np.clip(rgb * scale[:, :, None], 0.0, 1.0)
+            if gold_tint:
+                rgb[:, :, 0] = np.clip(rgb[:, :, 0] * 1.18, 0.0, 1.0)
+                rgb[:, :, 1] = np.clip(rgb[:, :, 1] * 0.98, 0.0, 1.0)
+                rgb[:, :, 2] = np.clip(rgb[:, :, 2] * 0.56, 0.0, 1.0)
+            px[:, :, :3] = rgb
+            img.pixels[:] = px.ravel()
+            img.pack()
+        bsdf.inputs["Metallic"].default_value = 0.94
+        if not bsdf.inputs["Roughness"].is_linked:
+            bsdf.inputs["Roughness"].default_value = 0.23
+
+
+def build_pendant(sku, z_cut, gold_bail=False, gold_tint=False):
     reset_scene()
     bpy.ops.import_scene.gltf(filepath=f"/workspace/models/jewellery/{sku}.glb")
     ball = [o for o in bpy.context.scene.objects if o.type == "MESH"][0]
     bpy.context.view_layer.objects.active = ball
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    darken_pendant_patina(ball, gold_tint=gold_tint)
 
     bm = bmesh.new()
     bm.from_mesh(ball.data)
@@ -92,13 +139,16 @@ def build_pendant(sku, z_cut, gold_chain=False):
     bm.free()
     ball.data.update()
 
-    col = (0.90, 0.75, 0.36) if gold_chain else (0.89, 0.90, 0.92)
-    mat_ch = _make_bsdf_mat(f"FM_{sku}_Chain", base_color=srgb_to_lin(col), metallic=0.96, roughness=0.17, auto_detail=True)
+    # All three pendants (C015, C015-G, C015-S) hang on a sterling-silver chain in real studio photos;
+    # C015-G features a 24K gold bail ring matching its gold-plated Jerusalem sphere.
+    mat_ch = _make_bsdf_mat(f"FM_{sku}_SilverChain", base_color=srgb_to_lin((0.88, 0.89, 0.91)), metallic=0.97, roughness=0.16, auto_detail=False)
+    bail_col = (0.90, 0.74, 0.32) if gold_bail else (0.88, 0.89, 0.91)
+    mat_bail = _make_bsdf_mat(f"FM_{sku}_Bail", base_color=srgb_to_lin(bail_col), metallic=0.97, roughness=0.16, auto_detail=False)
 
     # Crisp circular bail ring seated at top crown of Jerusalem ball
     bm_bail = bmesh.new()
     _add_oval_chain_link(bm_bail, cx, cy, ztop + 0.0012, rx=0.0018, rz=0.0022, wire_r=0.00048, rot_z_rad=0.0)
-    bail = new_mesh_obj(f"{sku}_Bail", bm_bail, mat=mat_ch, smooth=True, box_uv_scale=40.0)
+    bail = new_mesh_obj(f"{sku}_Bail", bm_bail, mat=mat_bail, smooth=True, box_uv_scale=40.0)
 
     # Continuous fine braided V-chain rising symmetrically from bail eyelet
     z_end = 0.0365
@@ -154,19 +204,24 @@ def build_ck015_g():
     bm.free()
     ball.data.update()
 
-    # Brushed 18K warm gold keychain hardware matching CK015-G/00.jpg
-    mat_gold = _make_bsdf_mat("FM_CK015G_GoldHardware", base_color=srgb_to_lin((0.88, 0.72, 0.34)), metallic=0.96, roughness=0.18, auto_detail=True)
+    # CK015-G studio photo: rich 24K gold/silver Jerusalem sphere + gold bail ring + polished rhodium/silver chain & keyhole clasp!
+    darken_pendant_patina(ball, gold_tint=True)
+    mat_gold = _make_bsdf_mat("FM_CK015G_GoldBail", base_color=srgb_to_lin((0.90, 0.73, 0.30)), metallic=0.97, roughness=0.16, auto_detail=False)
+    mat_sil = _make_bsdf_mat("FM_CK015G_SilverHardware", base_color=srgb_to_lin((0.89, 0.90, 0.92)), metallic=0.97, roughness=0.14, auto_detail=False)
+
+    bm_bail = bmesh.new()
+    _add_oval_chain_link(bm_bail, 0.0, 0.0, ztop + 0.0018, rx=0.0026, rz=0.0032, wire_r=0.00075, rot_z_rad=0.0)
+    bail = new_mesh_obj("CK015G_Bail", bm_bail, mat=mat_gold, smooth=True, box_uv_scale=25.0)
+
     bm_hw = bmesh.new()
-    # Top bail eyelet + 4 alternating 3D oval chain links + Frank Meisler keyhole spring clasp
-    _add_oval_chain_link(bm_hw, 0.0, 0.0, ztop + 0.0018, rx=0.0026, rz=0.0032, wire_r=0.00075, rot_z_rad=0.0)
     z_link = ztop + 0.0064
     for i in range(4):
         _add_oval_chain_link(bm_hw, 0.0, 0.0, z_link, rx=0.0025, rz=0.0036, wire_r=0.00078, rot_z_rad=(math.pi * 0.5 if i % 2 == 0 else 0.0))
         z_link += 0.0052
     _add_keyhole_clasp(bm_hw, z_tab_bot=z_link - 0.0015, H_total=0.0860, W_sphere=max(w_ball, 0.028))
-    hw = new_mesh_obj("CK015G_Hardware", bm_hw, mat=mat_gold, smooth=True, box_uv_scale=25.0)
+    hw = new_mesh_obj("CK015G_Hardware", bm_hw, mat=mat_sil, smooth=True, box_uv_scale=25.0)
 
-    parts = [ball, hw]
+    parts = [ball, bail, hw]
     unify_uvs(parts)
     join_objects(parts, name="FM_CK015-G")
 
@@ -187,7 +242,7 @@ def build_ck015_g():
 
 
 if __name__ == "__main__":
-    build_pendant("C015", z_cut=0.0155, gold_chain=False)
-    build_pendant("C015-G", z_cut=0.0205, gold_chain=True)
-    build_pendant("C015-S", z_cut=0.0215, gold_chain=False)
+    build_pendant("C015", z_cut=0.0155, gold_bail=False, gold_tint=False)
+    build_pendant("C015-G", z_cut=0.0205, gold_bail=True, gold_tint=True)
+    build_pendant("C015-S", z_cut=0.0215, gold_bail=False, gold_tint=False)
     build_ck015_g()

@@ -10,21 +10,21 @@
  */
 
 import * as THREE from 'three';
-import { buildGalleryEnvironment } from './shaders.js?v=20261210-01';
+import { buildGalleryEnvironment } from './shaders.js?v=20261210-02';
 import {
   WINGS,
   ROOM_META_MAP,
   loadCatalog,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261210-01';
-import { buildGalleryRoom } from './gallery.js?v=20261210-01';
-import { buildSculptureForProduct } from './models/index.js?v=20261210-01';
-import { FirstPersonWalkthrough } from './walkthrough.js?v=20261210-01';
-import { ProductFolioModal } from './product-folio.js?v=20261210-01';
-import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261210-01';
+} from './catalog.js?v=20261210-02';
+import { buildGalleryRoom } from './gallery.js?v=20261210-02';
+import { buildSculptureForProduct } from './models/index.js?v=20261210-02';
+import { FirstPersonWalkthrough } from './walkthrough.js?v=20261210-02';
+import { ProductFolioModal } from './product-folio.js?v=20261210-02';
+import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261210-02';
 
-export const ASSET_VERSION = '20261210-01';
+export const ASSET_VERSION = '20261210-02';
 
 const ORDERED_ROOM_IDS = Array.from(ROOM_META_MAP.keys());
 
