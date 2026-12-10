@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261208-60';
+import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261208-61';
 
 const DRACO_DECODER_PATH = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 
@@ -176,6 +176,18 @@ export const POM_HEIGHT_REGISTRY = {
   'SP34': { room: 'universal-sculptures', ...POM_PRESETS.sculpt },
   'SP34-1': { room: 'universal-sculptures', ...POM_PRESETS.sculpt },
   'SP34-2': { room: 'universal-sculptures', ...POM_PRESETS.sculpt },
+  // Room: candlesticks (Nano Banana 3 registered POM heightmaps)
+  'B035': { room: 'candlesticks', ...POM_PRESETS.sculpt },
+  'B040': { room: 'candlesticks', ...POM_PRESETS.sculpt },
+  'G010': { room: 'candlesticks', ...POM_PRESETS.sculpt },
+  'G070': { room: 'candlesticks', ...POM_PRESETS.sculpt },
+  'G080': { room: 'candlesticks', ...POM_PRESETS.sculpt },
+  'G090': { room: 'candlesticks', ...POM_PRESETS.sculpt },
+  'G110': { room: 'candlesticks', ...POM_PRESETS.sculpt },
+  'G120': { room: 'candlesticks', ...POM_PRESETS.sculpt },
+  'G140': { room: 'candlesticks', ...POM_PRESETS.sculpt },
+  'G150': { room: 'candlesticks', ...POM_PRESETS.sculpt },
+  'H170': { room: 'candlesticks', ...POM_PRESETS.sculpt },
 };
 
 function loadCachedHeightMap(url, repeatWrap = false) {

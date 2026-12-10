@@ -893,6 +893,10 @@ def _hy3d_worker_loop(worker_id, items, threads):
     out = []
     for task, nb3_prefix, orig_iou in items:
         room, sku, fn = task["room"], task["sku"], task["fname"]
+        existing = load_ledger(room, fn)
+        if existing and existing.get("status") in ("staged", "applied", "reverted"):
+            print(f"[hy3d-w{worker_id}] [{room}/{fn}] Already {existing.get('status')} — skipping.", flush=True)
+            continue
         try:
             hy_dir = os.path.join(WORK_DIR, room, fn, "hy3d")
             os.makedirs(hy_dir, exist_ok=True)
@@ -1032,8 +1036,9 @@ def cmd_process_fast(workers=4, rooms=None, retry_failed=False):
     return len(queue)
 
 
-def cmd_process_hy3d(workers=2, threads=8, rooms=None, retry_failed=False):
+def cmd_process_hy3d(workers=2, threads=8, rooms=None, retry_failed=False, skus=None):
     st = collect_room_state(rooms)
+    sku_filter = set(skus) if skus else None
     queue = []
     for rm, d in st.items():
         queue.extend(d["pending_hy3d"])
@@ -1047,6 +1052,8 @@ def cmd_process_hy3d(workers=2, threads=8, rooms=None, retry_failed=False):
                     pref = find_complete_nb3_prefix(t)
                     if pref and kind == "sculpt_hy3d":
                         queue.append((t, pref, orig_iou))
+    if sku_filter is not None:
+        queue = [item for item in queue if item[0]["sku"] in sku_filter or item[0]["fname"] in sku_filter]
     if not queue:
         print("[process-hy3d] Queue empty.")
         return 0
@@ -1248,6 +1255,7 @@ def main():
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--threads", type=int, default=8)
     parser.add_argument("--rooms", nargs="*", default=None)
+    parser.add_argument("--skus", nargs="*", default=None)
     parser.add_argument("--room", default=None)
     parser.add_argument("--revert", nargs="*", default=None)
     parser.add_argument("--next-ver", default=None)
@@ -1259,7 +1267,7 @@ def main():
     elif args.mode == "process-fast":
         cmd_process_fast(workers=args.workers, rooms=args.rooms, retry_failed=args.retry_failed)
     elif args.mode == "process-hy3d":
-        cmd_process_hy3d(workers=args.workers, threads=args.threads, rooms=args.rooms, retry_failed=args.retry_failed)
+        cmd_process_hy3d(workers=args.workers, threads=args.threads, rooms=args.rooms, retry_failed=args.retry_failed, skus=args.skus)
     elif args.mode == "contact-sheet":
         if not args.room:
             raise SystemExit("--room required for contact-sheet")
