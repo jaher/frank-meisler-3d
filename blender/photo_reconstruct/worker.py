@@ -276,15 +276,31 @@ def synthesize_pbr_maps(tex_rgb, mask_u8, uv_pos, profile, out_dir):
         micro_n = 0.045
         alb_out = rgb_f * is_conc[:, :, None] + rgb_metal_lifted * (1.0 - is_conc[:, :, None])
         coat, coat_r, n_str = 0.08, 0.25, 0.45
+    elif profile == "lacquer_matte_black":
+        # Authentic velvety matte-satin black finish (e.g. D332 Lion Black Matt).
+        # Removes baked white studio glare from the photo so real gallery lighting drives
+        # soft satin-matte speculars without turning matte black into bright silver chrome!
+        metallic = np.full((H, W), 0.03, dtype=np.float32)
+        roughness = np.clip(0.68 - 0.14 * lum_clean, 0.48, 0.78)
+        n_amp = 0.85
+        # Deepen washed-out studio-lit grey-black pixels to true obsidian matte charcoal
+        alb_out = np.clip(np.power(np.clip(rgb_f, 0.0, 1.0), 1.48) * 0.44, 0.012, 0.30)
+        coat, coat_r, n_str = 0.0, 0.50, 0.22
     elif profile == "lacquer_gloss":
-        # Pure lacquered resin/enamel — never treat orange/yellow/red lacquer as metallic gold!
-        # Satin-gloss dielectric finish: crisp highlights without chrome whitewash on deep black/red.
-        is_dark_satin = np.clip((0.24 - lum_clean) / 0.16, 0.0, 1.0)
+        # Rich saturated fine-art glossy enamel/lacquer (e.g. D304 Red Bull, D512-O Orange Horse).
+        # De-glares baked white studio specular streaks so real Clearcoat + spotlights provide
+        # crisp pinpoint enamel reflections over deep rich crimson / tangerine / cobalt pigment.
         metallic = np.full((H, W), 0.02, dtype=np.float32)
-        roughness = np.clip(0.18 + 0.14 * is_dark_satin + 0.06 * (1.0 - lum_clean), 0.16, 0.38)
-        n_amp = 0.45
-        alb_out = rgb_f
-        coat, coat_r, n_str = 0.45, 0.14, 0.12
+        roughness = np.clip(0.14 + 0.10 * (1.0 - lum_clean), 0.11, 0.26)
+        n_amp = 0.55
+        # Rich pigment restoration for chromatic regions (protects neutral white/grey hooves/horns/bases)
+        is_chroma = np.clip((sat - 0.16) / 0.18, 0.0, 1.0)
+        # De-glare bright washed-out chromatic highlights & deepen rich enamel tone
+        rgb_rich = np.power(np.clip(rgb_f, 0.0, 1.0), 1.24)
+        luma_r = (0.2126 * rgb_rich[:, :, 0] + 0.7152 * rgb_rich[:, :, 1] + 0.0722 * rgb_rich[:, :, 2])[:, :, None]
+        rgb_rich = np.clip(luma_r + (rgb_rich - luma_r) * 1.26, 0.0, 1.0)
+        alb_out = rgb_f * (1.0 - is_chroma[:, :, None]) + rgb_rich * is_chroma[:, :, None]
+        coat, coat_r, n_str = 0.38, 0.05, 0.16
     elif profile == "ceramic_white":
         metallic = np.where(is_gold > 0.5, 0.90, 0.03).astype(np.float32)
         roughness = np.clip(0.11 + 0.08 * (1.0 - lum_clean), 0.07, 0.24)
@@ -298,28 +314,37 @@ def synthesize_pbr_maps(tex_rgb, mask_u8, uv_pos, profile, out_dir):
         alb_out = rgb_f
         coat, coat_r, n_str = 0.04, 0.35, 0.18
     elif profile == "tall_stone_pedestal_metal":
-        is_pedestal = (h_norm < 0.555).astype(np.float32)
-        is_pedestal = gaussian_filter(is_pedestal, sigma=2.5)
-        is_plaque_gold = (h_norm < 0.18) & (hue >= 34) & (hue <= 66) & (sat > 0.18) & (lum_clean > 0.32)
-        is_feet = (h_norm < 0.045) & (lum_clean < 0.55)
+        # Tall Jerusalem marble / slate column & stepped plinth supporting a metallic globe (M03A, M03B).
+        is_pedestal = (h_norm < 0.565).astype(np.float32)
+        is_pedestal = gaussian_filter(is_pedestal, sigma=2.2)
+        local_c_p = np.abs(lum_clean - gaussian_filter(lum_clean, sigma=3.5))
+        # Strict high-contrast gold nameplate & tiny brass feet only (never smooth pink/beige marble!)
+        is_plaque_gold = (
+            (h_norm < 0.16)
+            & (hue >= 28) & (hue <= 64)
+            & (sat > 0.26)
+            & (lum_clean > 0.34)
+            & (local_c_p > 0.055)
+        )
+        is_feet = (h_norm < 0.038) & (lum_clean < 0.45)
         brass_accent = (is_plaque_gold | is_feet).astype(np.float32)
-        brass_accent = gaussian_filter(brass_accent, sigma=1.2)
+        brass_accent = gaussian_filter(brass_accent, sigma=1.0)
         stone_mask = np.clip(is_pedestal * (1.0 - brass_accent), 0.0, 1.0)
 
         metal_val = np.clip(0.70 + 0.25 * lum_clean + 0.05 * is_gold, 0.58, 0.96)
-        metallic = metal_val * (1.0 - stone_mask) + 0.03 * stone_mask
+        metallic = metal_val * (1.0 - stone_mask) + 0.02 * stone_mask
         metallic = np.where(brass_accent > 0.35, 0.92, metallic)
 
         metal_rough = np.clip(0.46 - 0.32 * lum_clean, 0.12, 0.52)
-        stone_rough = np.clip(0.16 + 0.09 * (1.0 - lum_clean), 0.13, 0.26)
+        stone_rough = np.clip(0.30 + 0.16 * (1.0 - lum_clean), 0.25, 0.48)
         roughness = metal_rough * (1.0 - stone_mask) + stone_rough * stone_mask
         roughness = np.where(brass_accent > 0.35, 0.20, roughness)
 
         n_amp = 1.20
         m_blend = np.clip(metallic * 0.80, 0.0, 0.82)
         alb_out = rgb_f * (1.0 - m_blend[:, :, None]) + rgb_metal_lifted * m_blend[:, :, None]
-        coat, coat_r, n_str = 0.20, 0.12, 0.26
-        base_damp_override = stone_mask
+        coat, coat_r, n_str = 0.06, 0.22, 0.26
+        base_damp_override = np.clip(stone_mask * 0.92, 0.0, 1.0)
     elif profile == "candlesticks_wax_metal":
         is_wax = (
             ((h_norm > 0.50) & (lum_clean > 0.56) & (sat < 0.22))
