@@ -331,20 +331,23 @@ def synthesize_pbr_maps(tex_rgb, mask_u8, uv_pos, profile, out_dir):
             (h_norm < 0.26) & (
                 ((lum_clean < 0.34) & (sat < 0.40))
                 | ((hue >= 85) & (hue <= 175) & (sat > 0.14))
-                | (((hue <= 52) | (hue >= 338)) & (sat > 0.10) & (sat < 0.58) & (lum_clean > 0.34))
+                | (((hue <= 56) | (hue >= 335)) & (sat > 0.08) & (sat < 0.65) & (lum_clean > 0.32))
             )
         ).astype(np.float32)
         is_base_stone = gaussian_filter(is_base_stone, sigma=2.2)
-        plaque_gold = (h_norm < 0.14) & (is_gold > 0.5)
+        local_c_w = np.abs(lum_clean - gaussian_filter(lum_clean, sigma=3.5))
+        # Strict AND: only high-frequency engraved brass plaques/feet, NEVER smooth honey marble slabs!
+        plaque_gold = (h_norm < 0.14) & (is_gold > 0.5) & (sat > 0.34) & (local_c_w > 0.065)
 
         non_metal = np.clip(np.maximum(is_wax, is_base_stone), 0.0, 1.0)
         metal_val = np.clip(0.70 + 0.25 * lum_clean + 0.05 * is_gold, 0.58, 0.96)
-        metallic = metal_val * (1.0 - non_metal) + 0.02 * is_wax + 0.03 * is_base_stone * (1.0 - is_wax)
+        metallic = metal_val * (1.0 - non_metal) + 0.02 * is_wax + 0.025 * is_base_stone * (1.0 - is_wax)
         metallic = np.where(plaque_gold, 0.94, metallic)
 
         metal_rough = np.clip(0.46 - 0.32 * lum_clean, 0.12, 0.52)
-        stone_rough = np.clip(0.15 + 0.09 * (1.0 - lum_clean), 0.12, 0.25)
-        wax_rough = np.clip(0.45 + 0.08 * (1.0 - lum_clean), 0.38, 0.56)
+        is_warm_st = (((hue <= 56) | (hue >= 335)) & (lum_clean > 0.32)).astype(np.float32)
+        stone_rough = np.clip(0.16 + 0.12 * (1.0 - lum_clean) + 0.16 * is_warm_st, 0.14, 0.46)
+        wax_rough = np.clip(0.48 + 0.10 * (1.0 - lum_clean), 0.40, 0.62)
         roughness = (
             metal_rough * (1.0 - non_metal)
             + wax_rough * is_wax
@@ -435,9 +438,9 @@ def synthesize_pbr_maps(tex_rgb, mask_u8, uv_pos, profile, out_dir):
             )
         ).astype(np.float32)
         is_base_stone = gaussian_filter(is_base_stone, sigma=2.2)
-        # Only match real crisp brass/gold signatures (not wide smooth cream marble slabs!)
+        # Only match real crisp brass/gold signatures (not wide smooth cream/honey marble slabs!)
         local_contrast = np.abs(lum_clean - gaussian_filter(lum_clean, sigma=3.5))
-        plaque_gold = (h_norm < 0.14) & (is_gold > 0.5) & ((sat > 0.36) | (local_contrast > 0.05))
+        plaque_gold = (h_norm < 0.14) & (is_gold > 0.5) & (sat > 0.34) & (local_contrast > 0.06)
 
         metal_val = np.clip(0.70 + 0.25 * lum_clean + 0.05 * is_gold, 0.58, 0.96)
         metallic = metal_val * (1.0 - is_base_stone) + 0.03 * is_base_stone

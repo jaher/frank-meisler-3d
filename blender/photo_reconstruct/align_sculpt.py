@@ -437,7 +437,7 @@ def synthesize_sculpt_height_map(tex_rgb, mask_u8, uv_pos, profile, out_path):
             )
         ).astype(np.float32)
         local_c = np.abs(lum_b - gaussian_filter(lum_b, sigma=3.5))
-        plaque = ((h_norm < 0.14) & (is_gold > 0.5) & ((sat > 0.36) | (local_c > 0.05))).astype(np.float32)
+        plaque = ((h_norm < 0.14) & (is_gold > 0.5) & (sat > 0.34) & (local_c > 0.06)).astype(np.float32)
         flat_mask = np.clip(is_base * (1.0 - plaque), 0.0, 1.0)
 
     flat_mask = gaussian_filter(flat_mask, sigma=3.0)
