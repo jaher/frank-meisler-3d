@@ -119,6 +119,13 @@ def run_group_a(skus=None):
     subprocess.run(cmd, check=True)
 
 
+GROUP_B_ALBEDO_MODE = {
+    "L020": "enhanced_photo",  # Preserves crisp Hebrew arch inscription, Star of David, and gold contrast
+    "L120": "albedo",          # Clean de-lit silver/gold hamsa with intact signature & cabochon
+    "L130": "enhanced_photo",  # Preserves authentic gold Frank Meisler base signature (erased in NB3 albedo)
+}
+
+
 def _project_group_b_plaque(room, sku):
     """
     Project Muse's front-view Nano Banana 3 albedo/height/depth through align_sculpt's
@@ -169,7 +176,11 @@ def _project_group_b_plaque(room, sku):
 
     enh_path = os.path.join(work_nb3, "enhanced_photo.png")
     h_full = np.array(Image.open(os.path.join(work_nb3, "height.png")).convert("L"), dtype=np.float32) / 255.0
-    alb_full = np.array(Image.open(os.path.join(work_nb3, "albedo.png")).convert("RGB")) if "albedo" in qc["found"] else np.array(Image.open(enh_path).convert("RGB"))
+    alb_mode = GROUP_B_ALBEDO_MODE.get(sku, "albedo")
+    if alb_mode == "enhanced_photo" or "albedo" not in qc["found"]:
+        alb_full = np.array(Image.open(enh_path).convert("RGB"))
+    else:
+        alb_full = np.array(Image.open(os.path.join(work_nb3, "albedo.png")).convert("RGB"))
     depth_full = np.array(Image.open(os.path.join(work_nb3, "depth.png")).convert("L"), dtype=np.float32) / 255.0 if "depth" in qc["found"] else None
 
     # Extract tight foreground bbox on enhanced_photo so we crop height/albedo/depth identically!
@@ -321,7 +332,7 @@ def _project_group_b_plaque(room, sku):
     Image.fromarray(tex_merged, "RGB").save(pbr_cfg["albedo_png"])
 
     sculpt_h_path = os.path.join(wd, "sculpt_height.png")
-    Image.fromarray(np.clip(pom_h * 65535.0, 0, 65535).astype(np.uint16), mode="I;16").save(sculpt_h_path)
+    cv2.imwrite(sculpt_h_path, np.clip(pom_h * 65535.0, 0, 65535).astype(np.uint16))
 
     os.makedirs(CMP_DIR, exist_ok=True)
     cmp_after = os.path.join(CMP_DIR, f"group_b_{sku}_after.png")
@@ -428,9 +439,13 @@ def _project_group_b_k020():
         nz = np.ones_like(h_s)
         nl = np.sqrt(gx * gx + gy * gy + nz * nz) + 1e-8
         nb3_nrm = np.stack([(-gx / nl) * 0.5 + 0.5, (gy / nl) * 0.5 + 0.5, (nz / nl) * 0.5 + 0.5], axis=-1)
-        orig_nrm = np.array(Image.open(cfg["sphere_normal"]).convert("RGB"), dtype=np.float32) / 255.0
+        orig_nrm = np.array(Image.open(cfg["sphere_nrm"]).convert("RGB"), dtype=np.float32) / 255.0
         blended_nrm = np.clip(0.65 * nb3_nrm + 0.35 * orig_nrm, 0.0, 1.0)
-        Image.fromarray((blended_nrm * 255.0).astype(np.uint8), "RGB").save(cfg["sphere_normal"])
+        Image.fromarray((blended_nrm * 255.0).astype(np.uint8), "RGB").save(cfg["sphere_nrm"])
+        os.makedirs(CMP_DIR, exist_ok=True)
+        cfg["cmp_png"] = os.path.join(CMP_DIR, "group_b_K020_after.png")
+        with open(cfg_p, "w") as f_cfg:
+            json.dump(cfg, f_cfg, indent=2)
         subprocess.run([BLENDER_BIN, "--background", "--python", bsp.__file__, "--", "--stage-blender", cfg_p], check=True)
     finally:
         bsp.SPHERE_SPECS["K020"]["ref"] = orig_ref
@@ -533,7 +548,7 @@ def run_group_c(skus=None):
     rembg_fn = BackgroundRemover()
 
     wargs = types.SimpleNamespace(
-        shape_model="v2", shape_steps=8, octree_res=320, paint_views=4, tex_size=1536, threads=6
+        shape_model="v2", shape_steps=8, octree_res=320, paint_views=4, tex_size=1536, threads=6, skip_existing=False
     )
 
     results = {}

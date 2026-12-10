@@ -321,13 +321,6 @@ void computeParallaxOcclusion(
   if ( vTs.z <= 0.04 ) return;
 
   float effScale = uPomScale * distFade;
-  // Smoothly taper relief depth at the outermost 1.8% border of clamped plaques/wall-art so frame edges stay crisp
-  if ( uPomClampUv > 0.5 ) {
-    vec2 edgeD = min( baseUv, vec2( 1.0 ) - baseUv );
-    float edgeFade = smoothstep( 0.0, 0.018, min( edgeD.x, edgeD.y ) );
-    effScale *= edgeFade;
-    if ( effScale < 1e-5 ) return;
-  }
   float minL = max( 4.0, uPomMinSteps * uPomQuality );
   float maxL = max( minL, uPomMaxSteps * uPomQuality );
   // Increase ray-march layers smoothly as viewing angle becomes more oblique
@@ -339,6 +332,18 @@ void computeParallaxOcclusion(
   float pLen = length( P );
   if ( pLen > uPomMaxOffset ) {
     P *= ( uPomMaxOffset / pLen );
+  }
+  // Direction-aware smooth border taper for clamped plaques/wall-art: prevents rays from
+  // exiting [0, 1] while keeping d(finalUv)/d(baseUv) > 0.35 (zero border texel smearing!)
+  if ( uPomClampUv > 0.5 ) {
+    float edgeDistX = ( P.x < 0.0 ) ? ( 1.0 - baseUv.x ) : baseUv.x;
+    float edgeDistY = ( P.y < 0.0 ) ? ( 1.0 - baseUv.y ) : baseUv.y;
+    float marginX = abs( P.x ) * 2.5 + 0.008;
+    float marginY = abs( P.y ) * 2.5 + 0.008;
+    float fx = ( abs( P.x ) > 1e-5 ) ? smoothstep( 0.0, marginX, edgeDistX ) : 1.0;
+    float fy = ( abs( P.y ) > 1e-5 ) ? smoothstep( 0.0, marginY, edgeDistY ) : 1.0;
+    P *= min( fx, fy );
+    if ( dot( P, P ) < 1e-10 ) return;
   }
   vec2 deltaStep = P / numLayers;
 

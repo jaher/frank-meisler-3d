@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261208-51';
+import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261208-52';
 
 const DRACO_DECODER_PATH = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 
@@ -23,7 +23,19 @@ const _heightTexCache = new Map();
  * Populated per-SKU once Batch 1 maps pass pixel-registration & oblique visual QC.
  * Each entry maps SKU (uppercase) -> { room, matRegex, scale, maxOffset, shadowStrength, clampUv, fadeStart, fadeEnd }.
  */
-export const POM_HEIGHT_REGISTRY = {};
+export const POM_HEIGHT_REGISTRY = {
+  // Group A: Planar wall-art reliefs with pixel-registered Nano Banana 3 height + OpenGL normal maps
+  'WA-001': { room: 'modern', matRegex: /^FM_WA/i, scale: 0.018, maxOffset: 0.028, shadowStrength: 0.38, clampUv: true, fadeStart: 4.5, fadeEnd: 11.0 },
+  'WA-002': { room: 'modern', matRegex: /^FM_WA/i, scale: 0.017, maxOffset: 0.026, shadowStrength: 0.36, clampUv: true, fadeStart: 4.5, fadeEnd: 11.0 },
+  'WA-003': { room: 'jerusalem', matRegex: /^FM_WA/i, scale: 0.020, maxOffset: 0.030, shadowStrength: 0.42, clampUv: true, fadeStart: 4.5, fadeEnd: 11.0 },
+  'WA-006': { room: 'modern', matRegex: /^FM_WA/i, scale: 0.012, maxOffset: 0.020, shadowStrength: 0.28, clampUv: true, fadeStart: 4.5, fadeEnd: 11.0 },
+  'WA-007': { room: 'modern', matRegex: /^FM_WA/i, scale: 0.014, maxOffset: 0.022, shadowStrength: 0.30, clampUv: true, fadeStart: 4.0, fadeEnd: 10.0 },
+  // Group B: High-relief plaques & carved Jerusalem sphere with UV-projected Nano Banana 3 heightmaps
+  'L020': { room: 'jerusalem', matRegex: /^FM_PBR_/i, scale: 0.0085, maxOffset: 0.014, shadowStrength: 0.34, clampUv: true, fadeStart: 3.2, fadeEnd: 8.0 },
+  'L120': { room: 'jerusalem', matRegex: /^FM_PBR_/i, scale: 0.0080, maxOffset: 0.013, shadowStrength: 0.32, clampUv: true, fadeStart: 3.2, fadeEnd: 8.0 },
+  'L130': { room: 'jewish-artifact', matRegex: /^FM_PBR_/i, scale: 0.0085, maxOffset: 0.014, shadowStrength: 0.34, clampUv: true, fadeStart: 3.2, fadeEnd: 8.0 },
+  'K020': { room: 'jerusalem', matRegex: /_PhotoSphere$/i, scale: 0.0105, maxOffset: 0.018, shadowStrength: 0.38, clampUv: false, fadeStart: 3.5, fadeEnd: 9.0 },
+};
 
 function loadCachedHeightMap(url, repeatWrap = false) {
   if (!_heightTexCache.has(url)) {

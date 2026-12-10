@@ -47,6 +47,7 @@ GROUP_A_SPECS = {
         "mat_name": "FM_WA-001",
         "dims": {"height": 47.0, "width": 47.0, "length": 4.0},
         "crop": (0.0, 0.0, 1.0, 1.0),
+        "albedo_mode": "composite_fg",  # Preserve real hammered bronze backplate + NB3 crisp lioness
         "metallic": 0.80,
         "roughness": 0.34,
         "normal_strength": 0.95,
@@ -62,6 +63,7 @@ GROUP_A_SPECS = {
         "mat_name": "FM_WA-002",
         "dims": {"height": 37.0, "width": 37.0, "length": 4.0},
         "crop": (0.0, 0.0, 1.0, 1.0),
+        "albedo_mode": "enhanced_photo",  # Kept 100% authentic bronze backplate (albedo had whiteout)
         "metallic": 0.84,
         "roughness": 0.30,
         "normal_strength": 0.95,
@@ -77,6 +79,7 @@ GROUP_A_SPECS = {
         "mat_name": "FM_WA003_Print",
         "dims": {"height": 47.0, "width": 47.0, "length": 4.0},
         "crop": (0.0, 0.0, 1.0, 1.0),
+        "albedo_mode": "composite_fg",  # Preserve real pitted concrete backplate + NB3 crisp sphere
         "metallic": 0.52,
         "roughness": 0.36,
         "normal_strength": 0.95,
@@ -92,6 +95,7 @@ GROUP_A_SPECS = {
         "mat_name": "FM_WA-006",
         "dims": {"height": 66.0, "width": 66.0, "length": 3.0},
         "crop": (0.022, 0.018, 0.972, 0.972),
+        "albedo_mode": "enhanced_photo",  # Preserves authentic dark 3x3 tile joints cleanly
         "metallic": 0.84,
         "roughness": 0.28,
         "normal_strength": 0.90,
@@ -107,6 +111,7 @@ GROUP_A_SPECS = {
         "mat_name": "FM_WA-007",
         "dims": {"height": 21.5, "width": 21.5, "length": 2.5},
         "crop": (0.052, 0.062, 0.946, 0.948),
+        "albedo_mode": "albedo",
         "metallic": 0.86,
         "roughness": 0.26,
         "normal_strength": 0.92,
@@ -249,9 +254,47 @@ def build_group_a_sku(sku):
     if os.path.isfile(out_glb) and not os.path.isfile(bak_glb):
         shutil.copy2(out_glb, bak_glb)
 
-    albedo_im = Image.open(os.path.join(work_dir, "albedo.png")).convert("RGB")
     height_im = Image.open(os.path.join(work_dir, "height.png")).convert("L")
     normal_gl_im = Image.open(os.path.join(work_dir, "normal_gl.png")).convert("RGB")
+    mode = spec.get("albedo_mode", "albedo")
+    if mode == "enhanced_photo":
+        albedo_im = Image.open(os.path.join(work_dir, "enhanced_photo.png")).convert("RGB")
+    elif mode == "composite_fg":
+        # Preserve 100% authentic hammered-metal / pitted concrete backplate from real source photo
+        # while compositing Nano Banana 3's crisp 2K foreground sculpture + blending subtle backplate micro-normals
+        enh_im = Image.open(os.path.join(work_dir, "enhanced_photo.png")).convert("RGB")
+        src_im = Image.open(spec["ref"]).convert("RGB")
+        cbox = spec["crop"]
+        SW, SH = src_im.size
+        src_im = src_im.crop((int(SW * cbox[0]), int(SH * cbox[1]), int(SW * cbox[2]), int(SH * cbox[3]))).resize(enh_im.size, Image.LANCZOS)
+        h_f = np.asarray(height_im.resize(enh_im.size, Image.LANCZOS), dtype=np.float32) / 255.0
+        # Soft foreground mask where sculpted relief rises above the flat backplate (height > 0.05)
+        fg_m = np.clip((h_f - 0.04) / 0.10, 0.0, 1.0)
+        fg_m_im = Image.fromarray((fg_m * 255.0).astype(np.uint8), "L").filter(ImageFilter.GaussianBlur(radius=1.2))
+        fg_w = np.asarray(fg_m_im, dtype=np.float32) / 255.0
+        comp = np.clip(
+            np.asarray(enh_im, dtype=np.float32) * fg_w[:, :, None]
+            + np.asarray(src_im, dtype=np.float32) * (1.0 - fg_w[:, :, None]),
+            0, 255,
+        ).astype(np.uint8)
+        albedo_im = Image.fromarray(comp, "RGB")
+        # Also blend subtle backplate hammered/concrete micro-normal onto flat background (where fg_w == 0)
+        src_g = np.asarray(src_im.convert("L").filter(ImageFilter.GaussianBlur(radius=0.8)), dtype=np.float32) / 255.0
+        gx = np.zeros_like(src_g); gy = np.zeros_like(src_g)
+        gx[:, 1:-1] = (src_g[:, 2:] - src_g[:, :-2]) * 2.2
+        gy[1:-1, :] = (src_g[2:, :] - src_g[:-2, :]) * 2.2
+        nz = np.ones_like(src_g)
+        invl = 1.0 / np.sqrt(gx * gx + gy * gy + nz * nz)
+        bg_nrm = np.stack([(-gx * invl) * 0.5 + 0.5, (gy * invl) * 0.5 + 0.5, (nz * invl) * 0.5 + 0.5], axis=-1)
+        nb_nrm = np.asarray(normal_gl_im.resize(enh_im.size, Image.LANCZOS), dtype=np.float32) / 255.0
+        n_comp = np.clip(nb_nrm * fg_w[:, :, None] + bg_nrm * (1.0 - fg_w[:, :, None]), 0.0, 1.0)
+        normal_gl_im = Image.fromarray((n_comp * 255.0).astype(np.uint8), "RGB")
+        # Add subtle 0.06 micro-texture on backplate height so background concrete/bronze stays tactile
+        h_comp = np.clip(h_f * 0.92 + (1.0 - fg_w) * src_g * 0.08 + fg_w * 0.08, 0.0, 1.0)
+        height_im = Image.fromarray((h_comp * 255.0).astype(np.uint8), "L")
+        albedo_im.save(os.path.join(work_dir, "albedo_composited.png"))
+    else:
+        albedo_im = Image.open(os.path.join(work_dir, "albedo.png")).convert("RGB")
 
     # Export clean registered companion heightmap for Three.js 64-step POM
     height_im.save(out_height_webp, "WEBP", quality=96, method=6)
