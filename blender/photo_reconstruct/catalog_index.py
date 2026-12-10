@@ -47,7 +47,7 @@ def classify_material_profile(room, sku, name, desc):
         return "tall_stone_pedestal_metal"
     if s in ("B040", "G010", "G070", "G110", "G120", "G140"):
         return "candlesticks_wax_metal"
-    if s in ("P050B", "P060B", "P050A", "P060A", "C005A", "C100A", "C100B"):
+    if s in ("P050B", "P060B", "P050A", "P060A", "C005A", "C100A", "C100B", "P070"):
         return "dark_metal"
     if s in (
         "B420", "G100", "G090", "A090", "A095", "A100", "B080", "B120", "A280", "A430",
@@ -57,6 +57,25 @@ def classify_material_profile(room, sku, name, desc):
         "P190", "A270", "A080", "A080-1",
         # Pass 3 granite/marble plinth upgrades across rooms
         "SP-KS", "UAE-1", "UAE-2", "G150", "G160", "L020", "L050", "L120", "B370",
+        # universal-sculptures
+        "A150", "B030", "B380", "B390", "B010", "B700", "B350", "P040", "P030", "P035",
+        "SP34", "SP34-1", "SP34-2", "SP02",
+        # jewish-artifact
+        "B460", "G050", "E140", "E120", "E090", "E160", "B260", "L130", "L180", "B360", "B340", "B400",
+        # jewish-figures
+        "P160", "P220", "A025", "A015", "A010", "B060", "B450", "SP-BG", "P180", "A320", "A360",
+        # klezmers
+        "S09A", "S13A", "S12A", "S09A-1", "A230", "S14A", "S01A", "S11A", "S17A", "S08A",
+        "S03A", "S07A", "S15A", "S06A", "S02A", "S05A", "S04A", "A235",
+        # professions
+        "A300", "A420", "A290", "A210", "A160", "A040", "A050", "B490", "A120", "A240",
+        "A200", "B600", "A370", "A410",
+        # animals
+        "D431", "D432", "D433", "D434", "D430", "D450", "D320", "D310", "D315", "D200",
+        "D270", "D270-1", "D160", "D210", "D220", "D460", "D470", "D420", "D410", "D400",
+        "D330", "D331", "D303", "D305", "D437", "D437-1", "B540", "P020", "P025", "P050C",
+        "P060", "P060C", "P200", "N060", "D150", "D521", "D522", "N240", "N250", "D300",
+        "P720", "P680", "P700", "P710",
     ):
         return "marble_base_metal"
     if s in ("SP89", "SP01"):
