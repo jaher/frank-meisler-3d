@@ -118,7 +118,7 @@ def find_complete_nb3_prefix(task):
     for pref in candidates:
         ok = True
         paths = {}
-        for k in ("enhanced_photo", "albedo", "height", "normal"):
+        for k in ("enhanced_photo", "height", "normal"):
             p = os.path.join(ALL_NB3_DIR, f"{pref}-{k}.png")
             if not os.path.isfile(p):
                 ok = False
@@ -1200,11 +1200,16 @@ def cmd_apply_room(room, revert_skus=None, next_ver=None):
 
     kept_entries = []
     reverted_list = []
+    skipped_missing = []
     for t in tasks:
         fn = t["fname"]
         sku = t["sku"]
         rec = load_ledger(room, fn)
         if not rec:
+            if sku in revert_set or fn in revert_set:
+                skipped_missing.append(fn)
+                save_ledger(room, fn, {"status": "reverted", "room": room, "sku": sku, "fname": fn, "reason": "no_nb3_maps"})
+                continue
             raise RuntimeError(f"Missing ledger for {room}/{fn} — cannot apply incomplete room!")
         if sku in revert_set or fn in revert_set:
             rec["status"] = "reverted"

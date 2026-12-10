@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261208-59';
+import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261208-60';
 
 const DRACO_DECODER_PATH = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 
@@ -150,6 +150,32 @@ export const POM_HEIGHT_REGISTRY = {
   'CK28': { room: 'jewellery', ...POM_PRESETS.jewel },
   'X200': { room: 'jewellery', ...POM_PRESETS.jewel },
   'X210': { room: 'jewellery', ...POM_PRESETS.jewel },
+  // Room: universal-sculptures (Nano Banana 3 registered POM heightmaps)
+  'A060': { room: 'universal-sculptures', ...POM_PRESETS.sculpt },
+  'A070': { room: 'universal-sculptures', ...POM_PRESETS.sculpt },
+  'A150': { room: 'universal-sculptures', ...POM_PRESETS.sculpt },
+  'A220': { room: 'universal-sculptures', ...POM_PRESETS.sculpt },
+  'B010': { room: 'universal-sculptures', ...POM_PRESETS.sculpt },
+  'B030': { room: 'universal-sculptures', ...POM_PRESETS.sculpt },
+  'B070': { room: 'universal-sculptures', ...POM_PRESETS.sculpt },
+  'B140': { room: 'universal-sculptures', ...POM_PRESETS.sculpt },
+  'B300': { room: 'universal-sculptures', ...POM_PRESETS.sculpt },
+  'B320': { room: 'universal-sculptures', ...POM_PRESETS.sculpt },
+  'B350': { room: 'universal-sculptures', ...POM_PRESETS.sculpt },
+  'B380': { room: 'universal-sculptures', ...POM_PRESETS.sculpt },
+  'B390': { room: 'universal-sculptures', ...POM_PRESETS.sculpt },
+  'B470': { room: 'universal-sculptures', ...POM_PRESETS.sculpt },
+  'B700': { room: 'universal-sculptures', ...POM_PRESETS.sculpt },
+  'C230': { room: 'universal-sculptures', ...POM_PRESETS.sculpt },
+  'P030': { room: 'universal-sculptures', ...POM_PRESETS.sculpt },
+  'P035': { room: 'universal-sculptures', ...POM_PRESETS.sculpt },
+  'P040': { room: 'universal-sculptures', ...POM_PRESETS.sculpt },
+  'SP-COLUM': { room: 'universal-sculptures', ...POM_PRESETS.plaque },
+  'SP01': { room: 'universal-sculptures', ...POM_PRESETS.plaque },
+  'SP02': { room: 'universal-sculptures', ...POM_PRESETS.sculpt },
+  'SP34': { room: 'universal-sculptures', ...POM_PRESETS.sculpt },
+  'SP34-1': { room: 'universal-sculptures', ...POM_PRESETS.sculpt },
+  'SP34-2': { room: 'universal-sculptures', ...POM_PRESETS.sculpt },
 };
 
 function loadCachedHeightMap(url, repeatWrap = false) {
