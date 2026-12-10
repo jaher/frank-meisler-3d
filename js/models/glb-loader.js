@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261208-53';
+import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261208-54';
 
 const DRACO_DECODER_PATH = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 
@@ -50,6 +50,14 @@ export const POM_HEIGHT_REGISTRY = {
   // Room: gulf (Nano Banana 3 registered POM heightmaps)
   'UAE-1': { room: 'gulf', ...POM_PRESETS.sculpt },
   'UAE-2': { room: 'gulf', ...POM_PRESETS.sculpt },
+  // Room: modern (Nano Banana 3 registered POM heightmaps)
+  'DA100-BL': { room: 'modern', ...POM_PRESETS.gloss },
+  'DA130-G': { room: 'modern', ...POM_PRESETS.gloss },
+  'DA150-W': { room: 'modern', ...POM_PRESETS.gloss },
+  'MM-001': { room: 'modern', ...POM_PRESETS.concrete },
+  'MM-003': { room: 'modern', ...POM_PRESETS.concrete },
+  'MM-004': { room: 'modern', ...POM_PRESETS.concrete },
+  'MM-007': { room: 'modern', ...POM_PRESETS.sculpt },
 };
 
 function loadCachedHeightMap(url, repeatWrap = false) {
