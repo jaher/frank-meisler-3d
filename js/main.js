@@ -10,20 +10,21 @@
  */
 
 import * as THREE from 'three';
-import { buildGalleryEnvironment } from './shaders.js?v=20261208-49';
+import { buildGalleryEnvironment } from './shaders.js?v=20261208-50';
 import {
   WINGS,
   ROOM_META_MAP,
   loadCatalog,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261208-49';
-import { buildGalleryRoom } from './gallery.js?v=20261208-49';
-import { buildSculptureForProduct } from './models/index.js?v=20261208-49';
-import { FirstPersonWalkthrough } from './walkthrough.js?v=20261208-49';
-import { ProductFolioModal } from './product-folio.js?v=20261208-49';
+} from './catalog.js?v=20261208-50';
+import { buildGalleryRoom } from './gallery.js?v=20261208-50';
+import { buildSculptureForProduct } from './models/index.js?v=20261208-50';
+import { FirstPersonWalkthrough } from './walkthrough.js?v=20261208-50';
+import { ProductFolioModal } from './product-folio.js?v=20261208-50';
+import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261208-50';
 
-export const ASSET_VERSION = '20261208-49';
+export const ASSET_VERSION = '20261208-50';
 
 const ORDERED_ROOM_IDS = Array.from(ROOM_META_MAP.keys());
 
@@ -168,6 +169,10 @@ class FrankMeislerGalleryApp {
     this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    initPomSystem(this.renderer);
+    this.getPomStatus = getPomStatus;
+    this.setPomMode = setPomMode;
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0b0b0d);
@@ -767,6 +772,7 @@ class FrankMeislerGalleryApp {
     requestAnimationFrame(() => this.animate());
     const dt = Math.min(this.clock.getDelta(), 0.05);
 
+    updatePomPerfWatchdog(dt);
     this.walkthrough.update(dt);
 
     if (Math.abs(this.camera.fov - this.targetFov) > 0.05) {

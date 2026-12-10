@@ -165,6 +165,7 @@ function makeRepeatClone(texSet, repX, repY) {
     normalMap: cloneTex(texSet.normalMap),
     roughnessMap: cloneTex(texSet.roughnessMap),
     aoMap: cloneTex(texSet.aoMap),
+    heightMap: cloneTex(texSet.heightMap),
   };
 }
 
@@ -253,6 +254,7 @@ export function getNeroMarbleTextures(repX = 1, repY = 1) {
       normalMap: buildNormalDataTexture(height, size, 2.3),
       roughnessMap: buildGrayDataTexture(rough, size),
       aoMap: buildGrayDataTexture(ao, size),
+      heightMap: buildGrayDataTexture(height, size),
     };
   });
   return repX === 1 && repY === 1 ? base : makeRepeatClone(base, repX, repY);
@@ -362,6 +364,7 @@ export function getMezzanineParquetTextures(repX = 1, repY = 1) {
       normalMap: buildNormalDataTexture(height, size, 3.2),
       roughnessMap: buildGrayDataTexture(rough, size),
       aoMap: buildGrayDataTexture(ao, size),
+      heightMap: buildGrayDataTexture(height, size),
     };
   });
   return repX === 1 && repY === 1 ? base : makeRepeatClone(base, repX, repY);
@@ -420,6 +423,7 @@ export function getJaffaPlasterTextures(repX = 1, repY = 1) {
       normalMap: buildNormalDataTexture(height, size, 2.2),
       roughnessMap: buildGrayDataTexture(rough, size),
       aoMap: buildGrayDataTexture(ao, size),
+      heightMap: buildGrayDataTexture(height, size),
     };
   });
   return repX === 1 && repY === 1 ? base : makeRepeatClone(base, repX, repY);
@@ -498,6 +502,7 @@ export function getMezzanineStoneTextures(repX = 1, repY = 1) {
       normalMap: buildNormalDataTexture(height, size, 3.4),
       roughnessMap: buildGrayDataTexture(rough, size),
       aoMap: buildGrayDataTexture(ao, size),
+      heightMap: buildGrayDataTexture(height, size),
     };
   });
   return repX === 1 && repY === 1 ? base : makeRepeatClone(base, repX, repY);
@@ -564,6 +569,7 @@ export function getFlutedOakTextures(repX = 1, repY = 1) {
       normalMap: buildNormalDataTexture(height, size, 4.0),
       roughnessMap: buildGrayDataTexture(rough, size),
       aoMap: buildGrayDataTexture(ao, size),
+      heightMap: buildGrayDataTexture(height, size),
     };
   });
   return repX === 1 && repY === 1 ? base : makeRepeatClone(base, repX, repY);
@@ -615,6 +621,7 @@ export function getAcousticCeilingTextures(repX = 1, repY = 1) {
       normalMap: buildNormalDataTexture(height, size, 2.8),
       roughnessMap: buildGrayDataTexture(rough, size),
       aoMap: buildGrayDataTexture(ao, size),
+      heightMap: buildGrayDataTexture(height, size),
     };
   });
   return repX === 1 && repY === 1 ? base : makeRepeatClone(base, repX, repY);
@@ -658,6 +665,7 @@ export function getHonedBasaltTextures(repX = 1, repY = 1) {
       normalMap: buildNormalDataTexture(height, size, 2.0),
       roughnessMap: buildGrayDataTexture(rough, size),
       aoMap: buildGrayDataTexture(ao, size),
+      heightMap: buildGrayDataTexture(height, size),
     };
   });
   return repX === 1 && repY === 1 ? base : makeRepeatClone(base, repX, repY);
@@ -702,6 +710,7 @@ export function getGraniteTopTextures(repX = 1, repY = 1) {
       normalMap: buildNormalDataTexture(height, size, 1.5),
       roughnessMap: buildGrayDataTexture(rough, size),
       aoMap: buildGrayDataTexture(ao, size),
+      heightMap: buildGrayDataTexture(height, size),
     };
   });
   return repX === 1 && repY === 1 ? base : makeRepeatClone(base, repX, repY);
@@ -751,6 +760,7 @@ export function getBrushedBrassTextures(repX = 1, repY = 1) {
       normalMap: buildNormalDataTexture(height, size, 1.9),
       roughnessMap: buildGrayDataTexture(rough, size),
       aoMap: buildGrayDataTexture(ao, size),
+      heightMap: buildGrayDataTexture(height, size),
     };
   });
   return repX === 1 && repY === 1 ? base : makeRepeatClone(base, repX, repY);
@@ -797,6 +807,7 @@ export function getPatinatedBronzeTextures(repX = 1, repY = 1) {
       normalMap: buildNormalDataTexture(height, size, 2.3),
       roughnessMap: buildGrayDataTexture(rough, size),
       aoMap: buildGrayDataTexture(ao, size),
+      heightMap: buildGrayDataTexture(height, size),
     };
   });
   return repX === 1 && repY === 1 ? base : makeRepeatClone(base, repX, repY);
@@ -843,6 +854,7 @@ export function getEbonizedWalnutTextures(repX = 1, repY = 1) {
       normalMap: buildNormalDataTexture(height, size, 2.2),
       roughnessMap: buildGrayDataTexture(rough, size),
       aoMap: buildGrayDataTexture(ao, size),
+      heightMap: buildGrayDataTexture(height, size),
     };
   });
   return repX === 1 && repY === 1 ? base : makeRepeatClone(base, repX, repY);
@@ -885,6 +897,7 @@ export function getMoroccoLeatherTextures(repX = 1, repY = 1) {
       normalMap: buildNormalDataTexture(height, size, 2.8),
       roughnessMap: buildGrayDataTexture(rough, size),
       aoMap: buildGrayDataTexture(ao, size),
+      heightMap: buildGrayDataTexture(height, size),
     };
   });
   return repX === 1 && repY === 1 ? base : makeRepeatClone(base, repX, repY);
@@ -929,6 +942,7 @@ export function getAlabasterTextures(repX = 1, repY = 1) {
       normalMap: buildNormalDataTexture(height, size, 2.2),
       roughnessMap: buildGrayDataTexture(rough, size),
       aoMap: buildGrayDataTexture(ao, size),
+      heightMap: buildGrayDataTexture(height, size),
     };
   });
   return repX === 1 && repY === 1 ? base : makeRepeatClone(base, repX, repY);

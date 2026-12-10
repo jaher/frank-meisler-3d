@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261208-50';
 
 const DRACO_DECODER_PATH = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 
@@ -63,7 +64,11 @@ export function getGlbUrl(roomId, product, assetVersion) {
   return `models/${roomId}/${fname}.glb${ver}`;
 }
 
-function calibratePbrMaterial(m, hasVertexColor) {
+const HIGH_RELIEF_PLAQUE_SKUS = new Set([
+  'L020', 'L120', 'L130', 'L180', 'Z', 'SP01', 'SP89', 'SP-COLUM',
+]);
+
+function calibratePbrMaterial(m, hasVertexColor, sku = '') {
   if (!m) return m;
   // Guarantee 100% PBR (never allow Basic/Lambert/Phong materials from any GLB)
   let mat = m;
@@ -91,10 +96,11 @@ function calibratePbrMaterial(m, hasVertexColor) {
   }
 
   // Calibrate physical environment reflections per material class
+  const isGlass = typeof mat.transmission === 'number' && mat.transmission > 0.1;
   if (typeof mat.metalness === 'number' && mat.metalness >= 0.7) {
     const lum = mat.color ? (0.299 * mat.color.r + 0.587 * mat.color.g + 0.114 * mat.color.b) : 0.5;
     mat.envMapIntensity = lum < 0.22 ? 0.85 : lum < 0.45 ? 1.05 : 1.18;
-  } else if (typeof mat.transmission === 'number' && mat.transmission > 0.1) {
+  } else if (isGlass) {
     mat.envMapIntensity = 1.45;
   } else if (typeof mat.roughness === 'number' && mat.roughness <= 0.25) {
     mat.envMapIntensity = 1.05;
@@ -102,11 +108,53 @@ function calibratePbrMaterial(m, hasVertexColor) {
     mat.envMapIntensity = 0.85;
   }
 
+  // Ray-marched Parallax Occlusion Mapping (POM) enriches surface micro-relief inside
+  // existing UV faces without ever altering real Hunyuan/Blender product silhouettes.
+  // Note: Photographed planar wall prints (FM_WA*) intentionally skip luminance-proxy POM
+  // (which treats specular highlights as spikes) and await true Nano Banana 3 registered
+  // height/normal maps queued in meisler-nanobanana/REQUESTS.md.
+  const matName = String(mat.name || '');
+  const skuUpper = String(sku || '').toUpperCase();
+  if (!isGlass && mat.map && mat.aoMap) {
+    if (/_PhotoSphere$/i.test(matName)) {
+      // Jerusalem carved cityscape spheres (seamless equirectangular UV relief)
+      applyParallaxOcclusionMapping(mat, {
+        source: 'aoMap',
+        aoLow: 0.42,
+        aoHigh: 1.0,
+        scale: 0.0085,
+        minSteps: 12,
+        maxSteps: 64,
+        shadowStrength: 0.34,
+        clampUv: false,
+        maxOffset: 0.016,
+        fadeStart: 3.5,
+        fadeEnd: 8.5,
+      });
+    } else if (/^FM_PBR_/i.test(matName)) {
+      // Sculpted plaques & engraved metallic foundry pieces (ORM occlusion red channel)
+      const isPlaque = HIGH_RELIEF_PLAQUE_SKUS.has(skuUpper);
+      applyParallaxOcclusionMapping(mat, {
+        source: 'aoMap',
+        aoLow: 0.72,
+        aoHigh: 1.0,
+        scale: isPlaque ? 0.0065 : 0.0038,
+        minSteps: isPlaque ? 12 : 8,
+        maxSteps: isPlaque ? 48 : 36,
+        shadowStrength: isPlaque ? 0.28 : 0.20,
+        clampUv: true,
+        maxOffset: isPlaque ? 0.010 : 0.006,
+        fadeStart: isPlaque ? 3.0 : 2.6,
+        fadeEnd: isPlaque ? 7.5 : 6.2,
+      });
+    }
+  }
+
   mat.needsUpdate = true;
   return mat;
 }
 
-function loadCachedGltf(url) {
+function loadCachedGltf(url, sku = '') {
   if (!_glbCache.has(url)) {
     const p = new Promise((resolve, reject) => {
       getLoader().load(
@@ -117,9 +165,9 @@ function loadCachedGltf(url) {
             obj.userData.sharedAsset = true;
             const hasVC = Boolean(obj.geometry?.attributes?.color);
             if (Array.isArray(obj.material)) {
-              obj.material = obj.material.map((m) => calibratePbrMaterial(m, hasVC));
+              obj.material = obj.material.map((m) => calibratePbrMaterial(m, hasVC, sku));
             } else {
-              obj.material = calibratePbrMaterial(obj.material, hasVC);
+              obj.material = calibratePbrMaterial(obj.material, hasVC, sku);
             }
           });
           resolve(gltf.scene);
@@ -146,7 +194,7 @@ export function buildGlbSculpture(roomId, product, assetVersion) {
 
   const url = getGlbUrl(roomId, product, assetVersion);
 
-  container.userData.readyPromise = loadCachedGltf(url).then((masterScene) => {
+  container.userData.readyPromise = loadCachedGltf(url, product.sku).then((masterScene) => {
     const clone = masterScene.clone(true);
     let revolveTarget = null;
     const allowShadow = container.userData.castShadow !== false;

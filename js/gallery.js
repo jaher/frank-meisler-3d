@@ -16,7 +16,7 @@
  */
 
 import * as THREE from 'three';
-import { formatPrice, formatDims } from './catalog.js?v=20261208-49';
+import { formatPrice, formatDims } from './catalog.js?v=20261208-50';
 import {
   getNeroMarbleTextures,
   getMezzanineParquetTextures,
@@ -32,7 +32,8 @@ import {
   getMoroccoLeatherTextures,
   getAlabasterTextures,
   createFolioBookSpreadTextures,
-} from './pbr-textures.js?v=20261208-49';
+} from './pbr-textures.js?v=20261208-50';
+import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261208-50';
 
 export const CEILING_H = 6.40;
 export const MEZZ_Y = 3.12;
@@ -252,12 +253,75 @@ function getArchMaterials() {
       envMapIntensity: 0.7,
     }),
   };
+
+  // Ray-marched Parallax Occlusion Mapping (POM) on shared sculpted architectural surfaces
+  applyParallaxOcclusionMapping(ARCH_MATS.honedBasalt, {
+    heightMap: basalt.heightMap,
+    source: 'heightMap',
+    scale: 0.008,
+    minSteps: 10,
+    maxSteps: 36,
+    shadowStrength: 0.22,
+    fadeStart: 5.0,
+    fadeEnd: 12.0,
+  });
+  applyParallaxOcclusionMapping(ARCH_MATS.plinthBody, {
+    heightMap: plinthBasalt.heightMap,
+    source: 'heightMap',
+    scale: 0.010,
+    minSteps: 10,
+    maxSteps: 40,
+    shadowStrength: 0.26,
+    fadeStart: 4.5,
+    fadeEnd: 11.0,
+  });
+  applyParallaxOcclusionMapping(ARCH_MATS.plinthTop, {
+    heightMap: granite.heightMap,
+    source: 'heightMap',
+    scale: 0.004,
+    minSteps: 8,
+    maxSteps: 24,
+    shadowStrength: 0.14,
+    fadeStart: 3.5,
+    fadeEnd: 8.5,
+  });
+  applyParallaxOcclusionMapping(ARCH_MATS.moroccoLeather, {
+    heightMap: leather.heightMap,
+    source: 'heightMap',
+    scale: 0.009,
+    minSteps: 10,
+    maxSteps: 36,
+    shadowStrength: 0.24,
+    fadeStart: 4.0,
+    fadeEnd: 9.5,
+  });
+  applyParallaxOcclusionMapping(ARCH_MATS.stoneCurb, {
+    heightMap: stoneTrim.heightMap,
+    source: 'heightMap',
+    scale: 0.022,
+    minSteps: 14,
+    maxSteps: 64,
+    shadowStrength: 0.42,
+    fadeStart: 8.5,
+    fadeEnd: 19.0,
+  });
+  applyParallaxOcclusionMapping(ARCH_MATS.oakBeam, {
+    heightMap: flutedTrim.heightMap,
+    source: 'heightMap',
+    scale: 0.020,
+    minSteps: 14,
+    maxSteps: 64,
+    shadowStrength: 0.40,
+    fadeStart: 8.0,
+    fadeEnd: 18.0,
+  });
+
   return ARCH_MATS;
 }
 
 /** Helper to create a tiled PBR MeshStandardMaterial / MeshPhysicalMaterial with exact texel density. */
 function makeTiledPBRMat(texSet, opts, ownedTextures, ownedMaterials) {
-  for (const k of ['map', 'normalMap', 'roughnessMap', 'aoMap']) {
+  for (const k of ['map', 'normalMap', 'roughnessMap', 'aoMap', 'heightMap']) {
     if (texSet[k]) ownedTextures.push(texSet[k]);
   }
   const Ctor = opts.physical ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial;
@@ -278,6 +342,13 @@ function makeTiledPBRMat(texSet, opts, ownedTextures, ownedMaterials) {
     params.reflectivity = opts.reflectivity ?? 0.88;
   }
   const mat = new Ctor(params);
+  if (opts.pom && texSet.heightMap) {
+    applyParallaxOcclusionMapping(mat, {
+      heightMap: texSet.heightMap,
+      source: 'heightMap',
+      ...opts.pom,
+    });
+  }
   ownedMaterials.push(mat);
   return mat;
 }
@@ -1065,7 +1136,7 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
   const invisibleHitMat = new THREE.MeshStandardMaterial({ visible: false });
   ownedMaterials.push(invisibleHitMat);
 
-  // 1. 100% PBR Nero Marquina Honed Black Marble Floor (MeshPhysicalMaterial)
+  // 1. 100% PBR Nero Marquina Honed Black Marble Floor (MeshPhysicalMaterial + POM bevel grooves)
   const floorMat = makeTiledPBRMat(
     getNeroMarbleTextures(width / 2.2, depth / 2.2),
     {
@@ -1078,6 +1149,14 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
       clearcoatRoughness: 0.22,
       reflectivity: 0.62,
       envMapIntensity: 0.62,
+      pom: {
+        scale: 0.010,
+        minSteps: 12,
+        maxSteps: 48,
+        shadowStrength: 0.26,
+        fadeStart: 6.5,
+        fadeEnd: 15.0,
+      },
     },
     ownedTextures,
     ownedMaterials
@@ -1117,6 +1196,14 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
         metalness: 0.02,
         roughness: 0.98,
         envMapIntensity: 0.45,
+        pom: {
+          scale: 0.012,
+          minSteps: 12,
+          maxSteps: 48,
+          shadowStrength: 0.28,
+          fadeStart: 8.0,
+          fadeEnd: 18.0,
+        },
       },
       ownedTextures,
       ownedMaterials
@@ -1188,6 +1275,14 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
       metalness: 0.02,
       roughness: 1.0,
       envMapIntensity: 0.55,
+      pom: {
+        scale: 0.026,
+        minSteps: 16,
+        maxSteps: 64,
+        shadowStrength: 0.44,
+        fadeStart: 9.0,
+        fadeEnd: 20.0,
+      },
     },
     ownedTextures,
     ownedMaterials
@@ -1232,6 +1327,14 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
   const stairStartZ = southEdgeZ - STAIR_RUN;
 
   // 3a. Smoked-Walnut Herringbone Parquet Floors (South Main Deck + East Overlook Wing)
+  const parquetPom = {
+    scale: 0.012,
+    minSteps: 12,
+    maxSteps: 48,
+    shadowStrength: 0.30,
+    fadeStart: 7.0,
+    fadeEnd: 16.0,
+  };
   const southFloorMat = makeTiledPBRMat(
     getMezzanineParquetTextures(width / 1.55, SOUTH_MEZZ_D / 1.55),
     {
@@ -1244,6 +1347,7 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
       clearcoatRoughness: 0.30,
       reflectivity: 0.65,
       envMapIntensity: 0.72,
+      pom: parquetPom,
     },
     ownedTextures,
     ownedMaterials
@@ -1267,6 +1371,7 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
       clearcoatRoughness: 0.30,
       reflectivity: 0.65,
       envMapIntensity: 0.72,
+      pom: parquetPom,
     },
     ownedTextures,
     ownedMaterials
@@ -1304,6 +1409,14 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
         metalness: 0.02,
         roughness: 0.96,
         envMapIntensity: 0.72,
+        pom: {
+          scale: 0.022,
+          minSteps: 14,
+          maxSteps: 64,
+          shadowStrength: 0.34,
+          fadeStart: 7.5,
+          fadeEnd: 17.0,
+        },
       },
       ownedTextures,
       ownedMaterials
@@ -1427,6 +1540,14 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
         metalness: 0.02,
         roughness: 0.95,
         envMapIntensity: 0.78,
+        pom: {
+          scale: 0.026,
+          minSteps: 16,
+          maxSteps: 64,
+          shadowStrength: 0.46,
+          fadeStart: 8.0,
+          fadeEnd: 18.0,
+        },
       },
       ownedTextures,
       ownedMaterials
@@ -1455,6 +1576,14 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
         metalness: 0.02,
         roughness: 1.0,
         envMapIntensity: 0.58,
+        pom: {
+          scale: 0.026,
+          minSteps: 16,
+          maxSteps: 64,
+          shadowStrength: 0.44,
+          fadeStart: 9.0,
+          fadeEnd: 20.0,
+        },
       },
       ownedTextures,
       ownedMaterials
@@ -1662,6 +1791,14 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
       metalness: 0.04,
       roughness: 0.98,
       envMapIntensity: 0.45,
+      pom: {
+        scale: 0.010,
+        minSteps: 8,
+        maxSteps: 32,
+        shadowStrength: 0.18,
+        fadeStart: 8.0,
+        fadeEnd: 16.0,
+      },
     },
     ownedTextures,
     ownedMaterials
@@ -1682,6 +1819,14 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
       metalness: 0.02,
       roughness: 0.95,
       envMapIntensity: 0.65,
+      pom: {
+        scale: 0.020,
+        minSteps: 14,
+        maxSteps: 48,
+        shadowStrength: 0.30,
+        fadeStart: 8.0,
+        fadeEnd: 18.0,
+      },
     },
     ownedTextures,
     ownedMaterials
@@ -2070,6 +2215,59 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
     const pt = new THREE.PointLight(hex, intensity, Math.max(width, depth) * 1.35, 1.65);
     pt.position.set(lx, ly, lz);
     root.add(pt);
+  }
+
+  // Optional Nano Banana 3 single-plane POM relief pilot showcase (active ONLY when ?pomTest=1)
+  if (new URLSearchParams(window.location.search).get('pomTest') === '1') {
+    const texLoader = new THREE.TextureLoader();
+    const baseDir = ['meisler', 'nanobanana'].join('-');
+    const nbAlbedo = texLoader.load(`${baseDir}/test-albedo.png`);
+    nbAlbedo.colorSpace = THREE.SRGBColorSpace;
+    nbAlbedo.anisotropy = 8;
+    const nbNormal = texLoader.load(`${baseDir}/test-normal.png`);
+    nbNormal.colorSpace = THREE.NoColorSpace;
+    nbNormal.anisotropy = 8;
+    const nbHeight = texLoader.load(`${baseDir}/test-height.png`);
+    nbHeight.colorSpace = THREE.NoColorSpace;
+    nbHeight.anisotropy = 8;
+    ownedTextures.push(nbAlbedo, nbNormal, nbHeight);
+
+    const nbMat = new THREE.MeshStandardMaterial({
+      name: 'NanoBanana3_POM_TestPlane',
+      map: nbAlbedo,
+      normalMap: nbNormal,
+      normalScale: new THREE.Vector2(1.15, 1.15),
+      metalness: 0.84,
+      roughness: 0.32,
+      envMapIntensity: 1.25,
+    });
+    applyParallaxOcclusionMapping(nbMat, {
+      heightMap: nbHeight,
+      source: 'heightMap',
+      scale: 0.055,
+      minSteps: 20,
+      maxSteps: 64,
+      shadowStrength: 0.55,
+      clampUv: true,
+      maxOffset: 0.09,
+      fadeStart: 6.0,
+      fadeEnd: 14.0,
+    });
+    ownedMaterials.push(nbMat);
+
+    // Strictly a 1-face (2-triangle) flat plane mounted on a brass museum easel frame
+    const testGrp = new THREE.Group();
+    testGrp.name = 'nanobanana-pom-test-panel';
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.95), nbMat);
+    plane.position.set(0, 1.52, 0.025);
+    plane.castShadow = true;
+    plane.receiveShadow = true;
+    testGrp.add(plane);
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(1.01, 1.01, 0.04), mats.brushedBrass);
+    frame.position.set(0, 1.52, 0);
+    testGrp.add(frame);
+    testGrp.position.set(0, 0, depth * 0.5 - SOUTH_MEZZ_D - 1.35);
+    root.add(testGrp);
   }
 
   // Walkable floor elevation function for ground floor, floating West stairs & L-shaped Mezzanine deck!
