@@ -140,8 +140,8 @@ SPECS = {
         "metallic": 0.84,
         "roughness": 0.28,
         "side": "silver_satin",
-        "relief_m": 0.005,
-        "grid_res": 24,
+        "relief_m": 0.0,
+        "grid_res": 4,
         "tiles": 3,
     },
     "WA-007": {
@@ -151,8 +151,8 @@ SPECS = {
         "metallic": 0.86,
         "roughness": 0.26,
         "side": "silver_satin",
-        "relief_m": 0.007,
-        "grid_res": 64,
+        "relief_m": 0.0,
+        "grid_res": 4,
         "tiles": 1,
     },
 }

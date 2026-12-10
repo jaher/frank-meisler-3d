@@ -24,6 +24,7 @@ from mathutils.bvhtree import BVHTree
 
 # Keywords identifying materials with explicit UV-aligned artwork/text or transparency
 _PRESERVE_UV_KEYWORDS = (
+    "fm_pbr_", "fm_j_", "fm_wa",
     "photo", "print", "sig", "plaque", "plq", "plate", "ribbon", "banner",
     "medallion", "inscribed", "back", "klaf", "filigree", "logo", "emblem",
     "flag", "card", "glass", "crystal", "dial", "clock", "face", "label",
@@ -33,6 +34,7 @@ _PRESERVE_UV_KEYWORDS = (
 
 # Keywords identifying materials that should NOT receive darkened crevice vertex-color patina
 _SKIP_VC_KEYWORDS = (
+    "fm_pbr_", "fm_j_", "fm_wa",
     "photo", "print", "sig", "plaque", "plq", "plate", "ribbon", "banner",
     "medallion", "inscribed", "klaf", "logo", "emblem", "flag", "glass",
     "crystal", "cavity", "wick", "wax", "dial", "clock", "canvas", "art",
