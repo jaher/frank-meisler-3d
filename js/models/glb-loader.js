@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261208-61';
+import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261208-62';
 
 const DRACO_DECODER_PATH = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 
@@ -188,6 +188,27 @@ export const POM_HEIGHT_REGISTRY = {
   'G140': { room: 'candlesticks', ...POM_PRESETS.sculpt },
   'G150': { room: 'candlesticks', ...POM_PRESETS.sculpt },
   'H170': { room: 'candlesticks', ...POM_PRESETS.sculpt },
+  // Room: klezmers (Nano Banana 3 registered POM heightmaps)
+  'A080': { room: 'klezmers', ...POM_PRESETS.sculpt },
+  'A230': { room: 'klezmers', ...POM_PRESETS.sculpt },
+  'A235': { room: 'klezmers', ...POM_PRESETS.sculpt },
+  'A310': { room: 'klezmers', ...POM_PRESETS.sculpt },
+  'B280': { room: 'klezmers', ...POM_PRESETS.sculpt },
+  'B280-1': { room: 'klezmers', ...POM_PRESETS.sculpt },
+  'S01A': { room: 'klezmers', ...POM_PRESETS.sculpt },
+  'S02A': { room: 'klezmers', ...POM_PRESETS.sculpt },
+  'S03A': { room: 'klezmers', ...POM_PRESETS.sculpt },
+  'S04A': { room: 'klezmers', ...POM_PRESETS.sculpt },
+  'S05A': { room: 'klezmers', ...POM_PRESETS.sculpt },
+  'S06A': { room: 'klezmers', ...POM_PRESETS.sculpt },
+  'S07A': { room: 'klezmers', ...POM_PRESETS.sculpt },
+  'S08A': { room: 'klezmers', ...POM_PRESETS.sculpt },
+  'S09A-1': { room: 'klezmers', ...POM_PRESETS.sculpt },
+  'S11A': { room: 'klezmers', ...POM_PRESETS.sculpt },
+  'S12A': { room: 'klezmers', ...POM_PRESETS.sculpt },
+  'S14A': { room: 'klezmers', ...POM_PRESETS.sculpt },
+  'S15A': { room: 'klezmers', ...POM_PRESETS.sculpt },
+  'S17A': { room: 'klezmers', ...POM_PRESETS.sculpt },
 };
 
 function loadCachedHeightMap(url, repeatWrap = false) {
