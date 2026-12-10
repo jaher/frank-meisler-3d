@@ -388,13 +388,17 @@ def synthesize_sculpt_height_map(tex_rgb, mask_u8, uv_pos, profile, out_path):
     hue = hsv[:, :, 0] * 2.0
     sat = hsv[:, :, 1] / 255.0
 
-    uv_y = uv_pos[:, :, 1]
-    valid = mask_u8 > 0
+    # MeshRender.set_mesh() maps Y-up (X, Y, Z) -> (-X, Z, -Y), so axis 2 is -Y (down)
+    uv_valid = (np.abs(uv_pos).sum(axis=-1) > 1e-5)
+    valid = (mask_u8 > 0) & uv_valid
+    if not valid.any():
+        valid = uv_valid
+    uv_y_up = -uv_pos[:, :, 2]
     if valid.any():
-        y_min, y_max = float(uv_y[valid].min()), float(uv_y[valid].max())
+        y_min, y_max = float(uv_y_up[valid].min()), float(uv_y_up[valid].max())
     else:
-        y_min, y_max = 0.0, 1.0
-    h_norm = np.clip((uv_y - y_min) / max(y_max - y_min, 1e-4), 0.0, 1.0)
+        y_min, y_max = -1.0, 0.0
+    h_norm = np.clip((uv_y_up - y_min) / max(y_max - y_min, 1e-4), 0.0, 1.0).astype(np.float32)
 
     is_gold = ((hue >= 16) & (hue <= 66) & (sat > 0.18) & (lum_b > 0.22)).astype(np.float32)
 
@@ -414,6 +418,16 @@ def synthesize_sculpt_height_map(tex_rgb, mask_u8, uv_pos, profile, out_path):
             | ((lum_b < 0.22) & (sat < 0.30))
         ).astype(np.float32)
         plaque = np.zeros_like(flat_mask)
+    elif profile == "marble_base_metal":
+        is_base = (
+            (h_norm < 0.25) & (
+                ((lum_b > 0.42) & (sat < 0.48))
+                | ((h_norm < 0.17) & (lum_b > 0.28) & (sat < 0.42))
+            )
+        ).astype(np.float32)
+        local_c = np.abs(lum_b - gaussian_filter(lum_b, sigma=3.5))
+        plaque = ((h_norm < 0.14) & (is_gold > 0.5) & (sat > 0.34) & (local_c > 0.055)).astype(np.float32)
+        flat_mask = np.clip(is_base * (1.0 - plaque), 0.0, 1.0)
     else:
         is_base = (
             (h_norm < 0.28) & (
@@ -422,7 +436,8 @@ def synthesize_sculpt_height_map(tex_rgb, mask_u8, uv_pos, profile, out_path):
                 | (((hue <= 48) | (hue >= 338)) & (sat > 0.12) & (sat < 0.56) & (lum_b > 0.36))
             )
         ).astype(np.float32)
-        plaque = ((h_norm < 0.14) & (is_gold > 0.5)).astype(np.float32)
+        local_c = np.abs(lum_b - gaussian_filter(lum_b, sigma=3.5))
+        plaque = ((h_norm < 0.14) & (is_gold > 0.5) & ((sat > 0.36) | (local_c > 0.05))).astype(np.float32)
         flat_mask = np.clip(is_base * (1.0 - plaque), 0.0, 1.0)
 
     flat_mask = gaussian_filter(flat_mask, sigma=3.0)

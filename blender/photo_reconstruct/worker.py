@@ -194,14 +194,31 @@ def synthesize_pbr_maps(tex_rgb, mask_u8, uv_pos, profile, out_dir):
     hue = hsv[:, :, 0] * 2.0  # 0..360
     sat = hsv[:, :, 1] / 255.0
 
-    # Normalized vertical height from UV-space 3D position (Y is up in MeshRender)
-    uv_y = uv_pos[:, :, 1]
-    valid = mask_u8 > 0
+    # Normalized vertical height from UV-space 3D position:
+    # MeshRender.set_mesh() transforms Y-up OBJ (X, Y, Z) -> (-X, Z, -Y), so axis 2 is -Y (down)!
+    # Mask strictly to rasterized UV texels (non-zero uv_pos) so background zeros never corrupt bounds,
+    # then dilate smoothly into UV gutters so mipmaps & edges never flip to stone/metal!
+    uv_valid = (np.abs(uv_pos).sum(axis=-1) > 1e-5)
+    valid = (mask_u8 > 0) & uv_valid
+    if not valid.any():
+        valid = uv_valid
+    uv_y_up = -uv_pos[:, :, 2]
     if valid.any():
-        y_min, y_max = float(uv_y[valid].min()), float(uv_y[valid].max())
+        y_min, y_max = float(uv_y_up[valid].min()), float(uv_y_up[valid].max())
     else:
-        y_min, y_max = 0.0, 1.0
-    h_norm = np.clip((uv_y - y_min) / max(y_max - y_min, 1e-4), 0.0, 1.0)
+        y_min, y_max = -1.0, 0.0
+    h_norm = np.clip((uv_y_up - y_min) / max(y_max - y_min, 1e-4), 0.0, 1.0).astype(np.float32)
+    # Dilate valid h_norm into empty UV gutters so seam boundaries inherit exact local height
+    h_m = uv_valid.astype(np.uint8) * 255
+    k3_h = np.ones((3, 3), np.uint8)
+    for _ in range(6):
+        if not (h_m == 0).any():
+            break
+        dh = cv2.dilate(h_norm, k3_h)
+        dm = cv2.dilate(h_m, k3_h)
+        ring = (dm > 0) & (h_m == 0)
+        h_norm[ring] = dh[ring]
+        h_m = dm
 
     # Clean structural crevice AO (no high-frequency pixel noise!)
     lum_broad = gaussian_filter(lum_clean, sigma=22.0)
@@ -367,6 +384,47 @@ def synthesize_pbr_maps(tex_rgb, mask_u8, uv_pos, profile, out_dir):
         alb_out = rgb_f * (1.0 - is_metal[:, :, None] * 0.75) + rgb_metal_lifted * (is_metal[:, :, None] * 0.75)
         coat, coat_r, n_str = 0.16, 0.12, 0.24
         base_damp_override = np.clip(is_stone_wood * 0.85, 0.0, 1.0)
+    elif profile == "marble_base_metal":
+        # Fine-art bronze/silver/gold sculpture mounted on a pale white, light-grey,
+        # terrazzo, or warm honey-cream veined Jerusalem marble pedestal (zero chrome bleed!).
+        is_pale_stone = (
+            (h_norm < 0.25)
+            & (
+                ((lum_clean > 0.42) & (sat < 0.48))
+                | ((h_norm < 0.17) & (lum_clean > 0.28) & (sat < 0.42))
+            )
+        ).astype(np.float32)
+        # Keep metallic gold ball feet at the very bottom and crisp high-chroma gold signature badges
+        is_feet_gold = (h_norm < 0.045) & (hue >= 22) & (hue <= 60) & (sat > 0.28) & (lum_clean > 0.30)
+        # High-frequency bright brass/gold signature relief inside the base band (never catches smooth cream marble!)
+        local_contrast = np.abs(lum_clean - gaussian_filter(lum_clean, sigma=3.5))
+        is_sig_gold = (
+            (h_norm < 0.14)
+            & (hue >= 24) & (hue <= 62)
+            & (sat > 0.34)
+            & (local_contrast > 0.055)
+        )
+        # Keep dark bronze/iron train tracks or statue feet resting on the stone slab metallic
+        is_dark_metal_on_base = (h_norm > 0.11) & (lum_clean < 0.34)
+        brass_accent = gaussian_filter((is_feet_gold | is_sig_gold).astype(np.float32), sigma=1.0)
+        stone_mask = gaussian_filter(is_pale_stone * (1.0 - is_dark_metal_on_base.astype(np.float32)), sigma=1.8)
+        stone_mask = np.clip(stone_mask * (1.0 - brass_accent), 0.0, 1.0)
+
+        metal_val = np.clip(0.70 + 0.25 * lum_clean + 0.05 * is_gold, 0.58, 0.96)
+        metallic = metal_val * (1.0 - stone_mask) + 0.025 * stone_mask
+        metallic = np.where(brass_accent > 0.35, 0.94, metallic)
+
+        metal_rough = np.clip(0.46 - 0.32 * lum_clean, 0.12, 0.52)
+        stone_rough = np.clip(0.28 + 0.16 * (1.0 - lum_clean), 0.24, 0.46)
+        roughness = metal_rough * (1.0 - stone_mask) + stone_rough * stone_mask
+        roughness = np.where(brass_accent > 0.35, 0.20, roughness)
+
+        n_amp = 1.22
+        m_blend = np.clip(metallic * 0.80, 0.0, 0.82)
+        # Keep stone 100% true authentic veined color (no metallic washout lift!)
+        alb_out = rgb_f * (1.0 - m_blend[:, :, None]) + rgb_metal_lifted * m_blend[:, :, None]
+        coat, coat_r, n_str = 0.06, 0.22, 0.26
+        base_damp_override = np.clip(stone_mask * 0.92, 0.0, 1.0)
     else:
         # Classic Frank Meisler sculpture: Crisp Satin Silver / 24k Gold / Bronze on Mirror-Polished Stone Base
         is_base_stone = (
@@ -377,14 +435,18 @@ def synthesize_pbr_maps(tex_rgb, mask_u8, uv_pos, profile, out_dir):
             )
         ).astype(np.float32)
         is_base_stone = gaussian_filter(is_base_stone, sigma=2.2)
-        plaque_gold = (h_norm < 0.14) & (is_gold > 0.5)
+        # Only match real crisp brass/gold signatures (not wide smooth cream marble slabs!)
+        local_contrast = np.abs(lum_clean - gaussian_filter(lum_clean, sigma=3.5))
+        plaque_gold = (h_norm < 0.14) & (is_gold > 0.5) & ((sat > 0.36) | (local_contrast > 0.05))
 
         metal_val = np.clip(0.70 + 0.25 * lum_clean + 0.05 * is_gold, 0.58, 0.96)
         metallic = metal_val * (1.0 - is_base_stone) + 0.03 * is_base_stone
         metallic = np.where(plaque_gold, 0.94, metallic)
 
         metal_rough = np.clip(0.46 - 0.32 * lum_clean, 0.12, 0.52)
-        stone_rough = np.clip(0.13 + 0.10 * (1.0 - lum_clean), 0.11, 0.24)
+        # Honed/polished stone: sleek dark granite (~0.16), satin-honed light/warm marble (~0.28..0.38)
+        is_warm_light_stone = (((hue <= 48) | (hue >= 338)) & (lum_clean > 0.36)).astype(np.float32)
+        stone_rough = np.clip(0.14 + 0.12 * (1.0 - lum_clean) + 0.14 * is_warm_light_stone, 0.12, 0.40)
         roughness = metal_rough * (1.0 - is_base_stone) + stone_rough * is_base_stone
         roughness = np.where(plaque_gold, 0.20, roughness)
 
