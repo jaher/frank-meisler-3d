@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261208-62';
+import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261208-63';
 
 const DRACO_DECODER_PATH = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 
@@ -209,6 +209,25 @@ export const POM_HEIGHT_REGISTRY = {
   'S14A': { room: 'klezmers', ...POM_PRESETS.sculpt },
   'S15A': { room: 'klezmers', ...POM_PRESETS.sculpt },
   'S17A': { room: 'klezmers', ...POM_PRESETS.sculpt },
+  // Room: jewish-artifact (Nano Banana 3 registered POM heightmaps)
+  'A110': { room: 'jewish-artifact', ...POM_PRESETS.sculpt },
+  'B260': { room: 'jewish-artifact', ...POM_PRESETS.sculpt },
+  'B340': { room: 'jewish-artifact', ...POM_PRESETS.sculpt },
+  'B360': { room: 'jewish-artifact', ...POM_PRESETS.sculpt },
+  'B400': { room: 'jewish-artifact', ...POM_PRESETS.sculpt },
+  'B420': { room: 'jewish-artifact', ...POM_PRESETS.sculpt },
+  'B460': { room: 'jewish-artifact', ...POM_PRESETS.sculpt },
+  'C110': { room: 'jewish-artifact', ...POM_PRESETS.sculpt },
+  'C111': { room: 'jewish-artifact', ...POM_PRESETS.sculpt },
+  'E090': { room: 'jewish-artifact', ...POM_PRESETS.sculpt },
+  'E120': { room: 'jewish-artifact', ...POM_PRESETS.sculpt },
+  'E140': { room: 'jewish-artifact', ...POM_PRESETS.sculpt },
+  'E150': { room: 'jewish-artifact', ...POM_PRESETS.sculpt },
+  'E160': { room: 'jewish-artifact', ...POM_PRESETS.sculpt },
+  'G040': { room: 'jewish-artifact', ...POM_PRESETS.sculpt },
+  'G050': { room: 'jewish-artifact', ...POM_PRESETS.sculpt },
+  'G100': { room: 'jewish-artifact', ...POM_PRESETS.sculpt },
+  'L180': { room: 'jewish-artifact', ...POM_PRESETS.plaque },
 };
 
 function loadCachedHeightMap(url, repeatWrap = false) {
