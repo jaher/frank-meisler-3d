@@ -231,6 +231,7 @@ def upgrade_single_sku(
     clean_dark_base_rim=False,
     preserve_top_hat_from_mv=False,
     use_hy3d_work=False,
+    use_group_c_work=False,
     pom_preset_override=None,
     sculpt_frac_override=None,
     normal_gain_override=None,
@@ -254,7 +255,12 @@ def upgrade_single_sku(
 
     # Locate source UV mesh + 360-deg multiview base + UV mask
     orig_wd = task["work_dir"]
-    if use_hy3d_work:
+    if use_group_c_work:
+        gc_wd = os.path.join(ORIG_SCRATCH, "nb3_group_c_work", room, fn)
+        src_uv = os.path.join(gc_wd, "uv_mesh.obj")
+        src_mv = os.path.join(gc_wd, "tex_mv_base.png")
+        src_mask = os.path.join(gc_wd, "mask_baked.png")
+    elif use_hy3d_work:
         hy_wd = os.path.join(RUN_SCRATCH, "work", room, fn, "hy3d")
         src_uv = os.path.join(hy_wd, "uv_mesh.obj")
         src_mv = os.path.join(hy_wd, "tex_mv_base.png")
@@ -601,6 +607,7 @@ def main():
     p.add_argument("--clean-dark-base-rim", action="store_true")
     p.add_argument("--preserve-top-hat", action="store_true")
     p.add_argument("--use-hy3d-work", action="store_true")
+    p.add_argument("--use-group-c-work", action="store_true")
     p.add_argument("--pom-preset", default=None)
     p.add_argument("--sculpt-frac", type=float, default=None)
     p.add_argument("--normal-gain", type=float, default=None)
@@ -617,6 +624,7 @@ def main():
         clean_dark_base_rim=args.clean_dark_base_rim,
         preserve_top_hat_from_mv=args.preserve_top_hat,
         use_hy3d_work=args.use_hy3d_work,
+        use_group_c_work=args.use_group_c_work,
         pom_preset_override=args.pom_preset,
         sculpt_frac_override=args.sculpt_frac,
         normal_gain_override=args.normal_gain,
