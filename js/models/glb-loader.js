@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261208-74';
+import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261208-75';
 
 const DRACO_DECODER_PATH = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 
@@ -101,6 +101,7 @@ export const POM_HEIGHT_REGISTRY = {
   'C003': { room: 'jewellery', ...POM_PRESETS.jewel },
   'C004': { room: 'jewellery', ...POM_PRESETS.jewel },
   'C005': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'C005A': { room: 'jewellery', ...POM_PRESETS.jewel },
   'C006': { room: 'jewellery', ...POM_PRESETS.jewel },
   'C007': { room: 'jewellery', ...POM_PRESETS.jewel },
   'C008': { room: 'jewellery', ...POM_PRESETS.jewel },
@@ -127,6 +128,7 @@ export const POM_HEIGHT_REGISTRY = {
   'C100B': { room: 'jewellery', ...POM_PRESETS.jewel },
   'C120': { room: 'jewellery', ...POM_PRESETS.jewel },
   'C521-1': { room: 'jewellery', ...POM_PRESETS.sculpt },
+  'C522-1-1': { room: 'jewellery', ...POM_PRESETS.sculpt },
   'CK01': { room: 'jewellery', ...POM_PRESETS.jewel },
   'CK014': { room: 'jewellery', ...POM_PRESETS.jewel },
   'CK015': { room: 'jewellery', ...POM_PRESETS.sculpt },
@@ -610,7 +612,11 @@ export function buildGlbSculpture(roomId, product, assetVersion) {
       box.getSize(size);
       const tgtH = (product.dimensions_cm?.height || 0) / 100;
       const tgtW = (product.dimensions_cm?.width || 0) / 100;
-      if (tgtH > 0.01 && size.y > 0.001) {
+      const tgtL = (product.dimensions_cm?.length || 0) / 100;
+      // Draped necklace chains (e.g. C521-1, C522-1-1: 58 cm length x 1.0-1.2 cm cross-section)
+      // preserve Blender's true 1:1 V-draped display scale rather than squashing height to 1.2 cm.
+      const isDrapedChain = tgtL >= 0.35 && tgtH <= 0.025;
+      if (!isDrapedChain && tgtH > 0.01 && size.y > 0.001) {
         let ratio = tgtH / size.y;
         // Preserve Blender's horizontal scale guard on low trays/sculptures where catalog height includes candles
         if (tgtW > 0.01 && size.x > size.y * 1.35 && size.x * ratio > Math.max(tgtW * 2.1, 0.44)) {
