@@ -372,6 +372,24 @@ def synthesize_pbr_maps(tex_rgb, mask_u8, uv_pos, profile, out_dir):
         n_amp = 1.25
         alb_out = rgb_f * is_base[:, :, None] + rgb_metal_lifted * (1.0 - is_base[:, :, None])
         coat, coat_r, n_str = 0.14, 0.14, 0.28
+    elif profile == "stone_plaque_metal":
+        # Sculpted bronze/silver relief mounted on a full-height honed Jerusalem limestone slab (e.g. SP89).
+        # Warm tan/beige/ochre limestone (hue 12..58 or >=340, lum > 0.34, sat 0.10..0.56) is pure honed stone!
+        # Silver sphere (sat < 0.15, lum > 0.45) and dark oxidized bronze bust/Star (lum < 0.40) stay metallic!
+        is_limestone = (
+            (((hue <= 56) | (hue >= 340)) & (sat > 0.12) & (sat < 0.62) & (lum_clean > 0.34))
+        ).astype(np.float32)
+        is_limestone = gaussian_filter(is_limestone, sigma=2.0)
+        is_metal = np.clip(1.0 - is_limestone, 0.0, 1.0)
+        metallic = np.clip(0.86 * is_metal + 0.025 * is_limestone, 0.02, 0.94)
+        metal_r = np.clip(0.44 - 0.28 * lum_clean, 0.14, 0.52)
+        stone_r = np.clip(0.42 + 0.18 * (1.0 - lum_clean), 0.34, 0.62)
+        roughness = metal_r * is_metal + stone_r * is_limestone
+        n_amp = 1.15
+        m_blend = np.clip(metallic * 0.78, 0.0, 0.80)
+        alb_out = rgb_f * (1.0 - m_blend[:, :, None]) + rgb_metal_lifted * m_blend[:, :, None]
+        coat, coat_r, n_str = 0.04, 0.30, 0.28
+        base_damp_override = np.clip(is_limestone * 0.60, 0.0, 1.0)
     elif profile == "stone_wood_metal":
         is_stone_wood = (
             (((hue <= 50) | (hue >= 338)) & (sat > 0.12) & (sat < 0.58) & (lum_clean > 0.32))
@@ -391,10 +409,10 @@ def synthesize_pbr_maps(tex_rgb, mask_u8, uv_pos, profile, out_dir):
         # Fine-art bronze/silver/gold sculpture mounted on a pale white, light-grey,
         # terrazzo, or warm honey-cream veined Jerusalem marble pedestal (zero chrome bleed!).
         is_pale_stone = (
-            (h_norm < 0.25)
+            (h_norm < 0.34)
             & (
                 ((lum_clean > 0.42) & (sat < 0.48))
-                | ((h_norm < 0.17) & (lum_clean > 0.28) & (sat < 0.42))
+                | ((h_norm < 0.18) & (lum_clean > 0.28) & (sat < 0.42))
             )
         ).astype(np.float32)
         # Keep metallic gold ball feet at the very bottom and crisp high-chroma gold signature badges
@@ -418,7 +436,7 @@ def synthesize_pbr_maps(tex_rgb, mask_u8, uv_pos, profile, out_dir):
         metallic = np.where(brass_accent > 0.35, 0.94, metallic)
 
         metal_rough = np.clip(0.46 - 0.32 * lum_clean, 0.12, 0.52)
-        stone_rough = np.clip(0.28 + 0.16 * (1.0 - lum_clean), 0.24, 0.46)
+        stone_rough = np.clip(0.32 + 0.16 * (1.0 - lum_clean), 0.26, 0.50)
         roughness = metal_rough * (1.0 - stone_mask) + stone_rough * stone_mask
         roughness = np.where(brass_accent > 0.35, 0.20, roughness)
 
