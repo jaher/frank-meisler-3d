@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261208-54';
+import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261208-55';
 
 const DRACO_DECODER_PATH = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 
@@ -58,6 +58,16 @@ export const POM_HEIGHT_REGISTRY = {
   'MM-003': { room: 'modern', ...POM_PRESETS.concrete },
   'MM-004': { room: 'modern', ...POM_PRESETS.concrete },
   'MM-007': { room: 'modern', ...POM_PRESETS.sculpt },
+  // Room: jerusalem (Nano Banana 3 registered POM heightmaps)
+  'B370': { room: 'jerusalem', ...POM_PRESETS.plaque },
+  'K010': { room: 'jerusalem', ...POM_PRESETS.sphere },
+  'K020-2': { room: 'jerusalem', ...POM_PRESETS.sphere },
+  'K150': { room: 'jerusalem', ...POM_PRESETS.sphere },
+  'K200': { room: 'jerusalem', ...POM_PRESETS.sphere },
+  'K200-2': { room: 'jerusalem', ...POM_PRESETS.sphere },
+  'L050': { room: 'jerusalem', ...POM_PRESETS.plaque },
+  'M03A': { room: 'jerusalem', ...POM_PRESETS.sculpt },
+  'M03B': { room: 'jerusalem', ...POM_PRESETS.sculpt },
 };
 
 function loadCachedHeightMap(url, repeatWrap = false) {
