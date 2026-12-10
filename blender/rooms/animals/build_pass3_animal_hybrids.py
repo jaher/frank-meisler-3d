@@ -57,10 +57,10 @@ def make_black_granite_mat(name):
     H, W = 512, 512
     f1 = rng.normal(0.0, 1.0, (H, W)).astype(np.float32)
     f2 = rng.uniform(0.0, 1.0, (H, W)).astype(np.float32)
-    speck = (f2 > 0.985).astype(np.float32) * 0.14 + (f2 > 0.92).astype(np.float32) * 0.04
-    base = np.clip(0.040 + f1 * 0.010 + speck, 0.018, 0.24)
+    speck = (f2 > 0.986).astype(np.float32) * 0.11 + (f2 > 0.93).astype(np.float32) * 0.025
+    base = np.clip(0.020 + f1 * 0.006 + speck, 0.010, 0.16)
     col = np.stack([base, base * 1.01, base * 1.03], axis=-1)
-    rgh = np.clip(0.17 + f1 * 0.025 - speck * 0.10, 0.10, 0.28)
+    rgh = np.clip(0.15 + f1 * 0.022 - speck * 0.08, 0.09, 0.24)
     c_im = Image.fromarray((col * 255).astype(np.uint8), "RGB")
     r_im = Image.fromarray((rgh * 255).astype(np.uint8), "L")
     h_im = Image.fromarray((np.clip(0.5 + f1 * 0.08 + speck * 0.4, 0, 1) * 255).astype(np.uint8), "L")
@@ -127,7 +127,8 @@ def make_gold_sig_quad(sku, width, cx, cz, y_front):
 
 
 def build_granite_hero(sku, src_glb, z_cut, plinth_w, plinth_d, plinth_h, dims_cm, ref_rel,
-                       elev_deg=12.0, pivot_r=0.0, pivot_h=0.0, add_box_hinges=False, lift_extra=0.0):
+                       elev_deg=12.0, pivot_r=0.0, pivot_h=0.0, add_box_hinges=False, lift_extra=0.0,
+                       upper_step=None):
     reset_scene()
     bpy.ops.import_scene.gltf(filepath=src_glb)
     fig = [o for o in bpy.context.scene.objects if o.type == "MESH"][0]
@@ -147,7 +148,8 @@ def build_granite_hero(sku, src_glb, z_cut, plinth_w, plinth_d, plinth_h, dims_c
     cx_f = 0.5 * (min(p.x for p in low_pts) + max(p.x for p in low_pts))
     cy_f = 0.5 * (min(p.y for p in low_pts) + max(p.y for p in low_pts))
     zmin = min(v.co.z for v in bm.verts)
-    dz = (plinth_h + lift_extra - 0.0008) - zmin
+    top_z = plinth_h + (upper_step[2] if upper_step else 0.0)
+    dz = (top_z + lift_extra - 0.0008) - zmin
     for v in bm.verts:
         v.co.x -= cx_f
         v.co.y -= cy_f
@@ -161,8 +163,22 @@ def build_granite_hero(sku, src_glb, z_cut, plinth_w, plinth_d, plinth_h, dims_c
         f"{sku}_GranitePlinth", (plinth_w, plinth_d, plinth_h),
         (0.0, 0.0, plinth_h * 0.5), bevel=min(plinth_w, plinth_d) * 0.025, mat=mat_granite,
     )
-    sig = make_gold_sig_quad(sku, width=plinth_w * 0.48, cx=0.0, cz=plinth_h * 0.48, y_front=-plinth_d * 0.5 - 0.00035)
+    sig = make_gold_sig_quad(sku, width=plinth_w * 0.56, cx=0.0, cz=plinth_h * 0.48, y_front=-plinth_d * 0.5 - 0.00035)
     parts = [fig, plinth, sig]
+
+    if upper_step:
+        uw, ud, uh = upper_step
+        parts.append(make_beveled_box(
+            f"{sku}_UpperStep", (uw, ud, uh),
+            (0.0, 0.0, plinth_h + uh * 0.5 - 0.0004), bevel=min(uw, ud) * 0.03, mat=mat_granite,
+        ))
+        mat_brass = _make_bsdf_mat(f"FM_{sku}_SwivelDisc", base_color=srgb_to_lin((0.88, 0.72, 0.30)), metallic=0.96, roughness=0.20, auto_detail=True)
+        bm_d = bmesh.new()
+        bmesh.ops.create_cone(
+            bm_d, cap_ends=True, segments=28, radius1=uw * 0.28, radius2=uw * 0.25,
+            depth=0.0018, matrix=Matrix.Translation((0.0, 0.0, plinth_h + uh + 0.0004)),
+        )
+        parts.append(new_mesh_obj(f"{sku}_SwivelDisc", bm_d, mat=mat_brass, smooth=True, box_uv_scale=25.0))
 
     if pivot_r > 0 and pivot_h > 0:
         mat_sil = _make_bsdf_mat(f"FM_{sku}_PivotPost", base_color=srgb_to_lin((0.82, 0.83, 0.85)), metallic=0.95, roughness=0.22, auto_detail=True)
@@ -200,12 +216,13 @@ if __name__ == "__main__":
         dims_cm={"height": 4.2, "width": 5.5, "length": 5.5},
         ref_rel="refs/animals/P710/01.jpg", elev_deg=18.0, pivot_r=0.0032, pivot_h=0.0085, lift_extra=0.0020,
     )
-    # P720: 24K Gold Dove on tall black granite pedestal
+    # P720: 24K Gold Dove on authentic 2-tier stepped black granite pedestal + brass swivel disc
     build_granite_hero(
-        "P720", "/workspace/models/animals/P720.glb", z_cut=0.0385,
-        plinth_w=0.044, plinth_d=0.044, plinth_h=0.036,
+        "P720", "/workspace/models/animals/P720.glb", z_cut=0.0390,
+        plinth_w=0.044, plinth_d=0.044, plinth_h=0.0155,
         dims_cm={"height": 8.0, "width": 5.5, "length": 5.0},
-        ref_rel="refs/animals/P720/00.jpg", elev_deg=10.0,
+        ref_rel="refs/animals/P720/00.jpg", elev_deg=12.0,
+        upper_step=(0.020, 0.020, 0.0205), lift_extra=0.0012,
     )
     # D300: Silver Leaping Dolphin on tall square black granite column
     build_granite_hero(
@@ -214,17 +231,16 @@ if __name__ == "__main__":
         dims_cm={"height": 19.0, "width": 18.0, "length": 6.0},
         ref_rel="refs/animals/D300/00.jpg", elev_deg=8.0,
     )
-    # P700: Frog Keepsake Box with side gold clasp/hinge
+    # P700: Frog Keepsake Box on jet-black granite cube (skip boxy clasp block; keep sleek granite box + gold sig)
     build_granite_hero(
         "P700", "/workspace/models/animals/P700.glb", z_cut=0.0245,
         plinth_w=0.048, plinth_d=0.048, plinth_h=0.025,
         dims_cm={"height": 4.8, "width": 5.0, "length": 5.0},
-        ref_rel="refs/animals/P700/00.jpg", elev_deg=14.0, add_box_hinges=True,
+        ref_rel="refs/animals/P700/00.jpg", elev_deg=14.0, add_box_hinges=False,
     )
-    # P680: Frog Prince on black granite pedestal (uses HY3D-upgraded staged mesh if available & clean, else live)
-    p680_src = "/workspace/models/animals/P680.glb"
+    # P680: Frog Prince on black granite pedestal (live P680 mesh has cleaner crown & connected webbed toes)
     build_granite_hero(
-        "P680", p680_src, z_cut=0.0362,
+        "P680", "/workspace/models/animals/P680.glb", z_cut=0.0362,
         plinth_w=0.082, plinth_d=0.082, plinth_h=0.034,
         dims_cm={"height": 9.0, "width": 8.5, "length": 8.5},
         ref_rel="refs/animals/P680/00.jpg", elev_deg=14.0,
