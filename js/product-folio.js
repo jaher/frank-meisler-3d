@@ -10,7 +10,7 @@
  * - Esc, ✕, or backdrop click closes cleanly and returns to the room
  */
 
-import { ROOM_META_MAP, formatPrice } from './catalog.js?v=20261208-97';
+import { ROOM_META_MAP, formatPrice } from './catalog.js?v=20261208-98';
 
 export function formatDimsCmAndInches(d) {
   if (!d) return { cm: '—', inches: '' };
@@ -86,7 +86,8 @@ export class ProductFolioModal {
       this.brandRoom.textContent = roomLabel ? `${wingLabel} · ${roomLabel.toUpperCase()}` : wingLabel;
       this.pieceCounter.textContent = `Folio ${index + 1} of ${total}`;
       this.categoryBadge.textContent = roomLabel ? `${wingLabel} · ${roomLabel}` : wingLabel;
-      this.skuEl.textContent = product.sku ? `Catalog # ${product.sku}` : `ID # ${product.id}`;
+      const displaySku = product._displaySku || product.sku;
+      this.skuEl.textContent = displaySku ? `Catalog # ${displaySku}` : `ID # ${product.id}`;
       this.nameEl.textContent = product.name || '';
       this.priceEl.textContent = formatPrice(product.price_usd);
       this.stockEl.textContent = product.in_stock ? 'Available' : 'Upon Inquiry';

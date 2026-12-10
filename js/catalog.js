@@ -141,6 +141,92 @@ export function formatDims(d) {
   return `H ${fmt(d.height)} × W ${fmt(d.width)} × L ${fmt(d.length)} cm`;
 }
 
+const CYRILLIC_RE = /[\u0400-\u04FF]/;
+
+const ENGLISH_FALLBACKS = {
+  G160: {
+    name: 'SMALL TEXTURED CANDLESTICKS',
+    description:
+      'These candlesticks are adorned with an intricate decorative foundry texture. Handmade. Official Frank Meisler Gallery exclusive certificate of authenticity. Metal alloys with gold-plated elements. Marble base.',
+  },
+  B250: {
+    name: "LARGE NOAH'S ARK",
+    description:
+      "The biblical ark is sculpted as a Phoenician vessel with a dove-shaped prow, filled with pairs of animals and Noah. Opening doors reveal the interior of the ark and additional animals. Handmade. Limited Edition. Official Frank Meisler Gallery exclusive certificate of authenticity. Metal alloys with gold- and silver-plated elements. Marble base.",
+  },
+  B040: {
+    name: 'LARGE LIONS HANUKKAH MENORAH',
+    description:
+      'The Large Lions Hanukkah Menorah is conceived as two proud lions facing one another while supporting the candelabrum, traditionally symbolizing the unity of the Jewish people. The black granite base bears the inscription "These lights are sacred." Handmade. Official Frank Meisler Gallery exclusive certificate of authenticity. Metal alloys with gold- and silver-plated elements. Marble base.',
+  },
+  B035: {
+    name: 'LIONS MENORAH',
+    description:
+      'The Lions Hanukkah Menorah is conceived as two proud lions facing one another while supporting the candelabrum, traditionally symbolizing the unity of the Jewish people. The black granite base bears the inscription "These lights are sacred." Handmade. Official Frank Meisler Gallery exclusive certificate of authenticity. Metal alloys with gold- and silver-plated elements. Marble base.',
+  },
+};
+
+function sanitizeLookalikeCyrillic(str) {
+  return String(str || '')
+    .replace(/\u0410/g, 'A')
+    .replace(/\u0412/g, 'B')
+    .replace(/\u0421/g, 'C')
+    .replace(/\u0415/g, 'E')
+    .replace(/\u041D/g, 'H')
+    .replace(/\u041A/g, 'K')
+    .replace(/\u041C/g, 'M')
+    .replace(/\u041E/g, 'O')
+    .replace(/\u0420/g, 'P')
+    .replace(/\u0422/g, 'T')
+    .replace(/\u0425/g, 'X')
+    .replace(/\u0430/g, 'a')
+    .replace(/\u0435/g, 'e')
+    .replace(/\u043E/g, 'o')
+    .replace(/\u0440/g, 'p')
+    .replace(/\u0441/g, 'c')
+    .replace(/\u0443/g, 'y')
+    .replace(/\u0445/g, 'x');
+}
+
+function normalizeCatalogToEnglish(items) {
+  const englishNameBySku = new Map();
+  const englishDescBySku = new Map();
+
+  for (const item of items) {
+    const skuKey = sanitizeLookalikeCyrillic(item.sku || '').trim().toUpperCase();
+    if (!skuKey) continue;
+    if (item.name && !CYRILLIC_RE.test(item.name) && !englishNameBySku.has(skuKey)) {
+      englishNameBySku.set(skuKey, item.name);
+    }
+    if (item.description) {
+      const cleaned = sanitizeLookalikeCyrillic(item.description);
+      if (!CYRILLIC_RE.test(cleaned) && !englishDescBySku.has(skuKey)) {
+        englishDescBySku.set(skuKey, cleaned);
+      }
+    }
+  }
+
+  for (const item of items) {
+    const skuKey = sanitizeLookalikeCyrillic(item.sku || '').trim().toUpperCase();
+    const fb = ENGLISH_FALLBACKS[skuKey];
+    item._originalName = item.name || '';
+    item._displaySku = sanitizeLookalikeCyrillic(item.sku || '').trim();
+
+    if (CYRILLIC_RE.test(item.name || '')) {
+      item.name = englishNameBySku.get(skuKey) || fb?.name || sanitizeLookalikeCyrillic(item.name);
+    }
+
+    if (item.description && CYRILLIC_RE.test(item.description)) {
+      const cleaned = sanitizeLookalikeCyrillic(item.description);
+      if (!CYRILLIC_RE.test(cleaned)) {
+        item.description = cleaned;
+      } else {
+        item.description = englishDescBySku.get(skuKey) || fb?.description || '';
+      }
+    }
+  }
+}
+
 export async function loadCatalog(assetVersion) {
   const resp = await fetch(`data/catalog.json?v=${assetVersion}`);
   if (!resp.ok) throw new Error(`Failed to load data/catalog.json (${resp.status})`);
@@ -159,6 +245,10 @@ export async function loadCatalog(assetVersion) {
     item._isRussian = (item.url || '').includes('/ru/');
     byRoom.get(roomId).push(item);
   }
+
+  // Convert all Russian-edition plinth plaques, titles, descriptions, and display SKUs to English
+  // after room classification so all 599 products and 14 room placements remain invariant.
+  normalizeCatalogToEnglish(items);
 
   // Curated ordering inside each room: English primary pieces first, then Russian editions,
   // sorted by sculptural presence (height * width descending so centerpieces shine!)

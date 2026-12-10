@@ -10,21 +10,21 @@
  */
 
 import * as THREE from 'three';
-import { buildGalleryEnvironment } from './shaders.js?v=20261208-97';
+import { buildGalleryEnvironment } from './shaders.js?v=20261208-98';
 import {
   WINGS,
   ROOM_META_MAP,
   loadCatalog,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261208-97';
-import { buildGalleryRoom } from './gallery.js?v=20261208-97';
-import { buildSculptureForProduct } from './models/index.js?v=20261208-97';
-import { FirstPersonWalkthrough } from './walkthrough.js?v=20261208-97';
-import { ProductFolioModal } from './product-folio.js?v=20261208-97';
-import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261208-97';
+} from './catalog.js?v=20261208-98';
+import { buildGalleryRoom } from './gallery.js?v=20261208-98';
+import { buildSculptureForProduct } from './models/index.js?v=20261208-98';
+import { FirstPersonWalkthrough } from './walkthrough.js?v=20261208-98';
+import { ProductFolioModal } from './product-folio.js?v=20261208-98';
+import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261208-98';
 
-export const ASSET_VERSION = '20261208-97';
+export const ASSET_VERSION = '20261208-98';
 
 const ORDERED_ROOM_IDS = Array.from(ROOM_META_MAP.keys());
 
@@ -493,6 +493,7 @@ class FrankMeislerGalleryApp {
       const wingLabel = ROOM_META_MAP.get(p._roomId)?.wingLabel || '';
       return (
         (p.name || '').toLowerCase().includes(q) ||
+        (p._displaySku || p.sku || '').toLowerCase().includes(q) ||
         (p.sku || '').toLowerCase().includes(q) ||
         roomLabel.toLowerCase().includes(q) ||
         wingLabel.toLowerCase().includes(q)
