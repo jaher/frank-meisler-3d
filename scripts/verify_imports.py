@@ -135,6 +135,19 @@ def main():
                 elif rel not in tracked:
                     untracked.append(("BLENDER_ROOMS", rel, rel))
 
+        # Also verify every registered POM companion heightmap in POM_HEIGHT_REGISTRY exists & is tracked
+        m_pom = re.search(r"POM_HEIGHT_REGISTRY\s*=\s*\{(.*?)\};", glb_src, re.S)
+        if m_pom:
+            for m_ent in re.finditer(r"['\"]([A-Za-z0-9._-]+)['\"]\s*:\s*\{[^}]*room\s*:\s*['\"]([a-z0-9-]+)['\"]", m_pom.group(1)):
+                sku_k, rm_k = m_ent.group(1), m_ent.group(2)
+                fname_k = re.sub(r"[^A-Za-z0-9._-]+", "_", sku_k.strip())
+                rel_h = os.path.join("models", rm_k, f"{fname_k}-height.webp")
+                full_h = os.path.join(ROOT, rel_h)
+                if not os.path.isfile(full_h):
+                    missing.append(("POM_HEIGHT_REGISTRY", rel_h, rel_h))
+                elif rel_h not in tracked:
+                    untracked.append(("POM_HEIGHT_REGISTRY", rel_h, rel_h))
+
     ok = True
     if missing:
         ok = False

@@ -10,12 +10,44 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261208-50';
+import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261208-51';
 
 const DRACO_DECODER_PATH = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 
 let _loader = null;
 const _glbCache = new Map();
+const _heightTexCache = new Map();
+
+/**
+ * Verified Nano Banana 3 registered heightmap registry for 64-step POM.
+ * Populated per-SKU once Batch 1 maps pass pixel-registration & oblique visual QC.
+ * Each entry maps SKU (uppercase) -> { room, matRegex, scale, maxOffset, shadowStrength, clampUv, fadeStart, fadeEnd }.
+ */
+export const POM_HEIGHT_REGISTRY = {};
+
+function loadCachedHeightMap(url, repeatWrap = false) {
+  if (!_heightTexCache.has(url)) {
+    const p = new Promise((resolve) => {
+      const loader = new THREE.TextureLoader();
+      loader.load(
+        url,
+        (tex) => {
+          tex.colorSpace = THREE.NoColorSpace;
+          tex.flipY = false; // Match glTF TEXCOORD_0 orientation verbatim
+          tex.wrapS = repeatWrap ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+          tex.wrapT = repeatWrap ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+          tex.anisotropy = 8;
+          tex.needsUpdate = true;
+          resolve(tex);
+        },
+        undefined,
+        () => resolve(null)
+      );
+    });
+    _heightTexCache.set(url, p);
+  }
+  return _heightTexCache.get(url);
+}
 
 function getLoader() {
   if (_loader) return _loader;
@@ -68,7 +100,7 @@ const HIGH_RELIEF_PLAQUE_SKUS = new Set([
   'L020', 'L120', 'L130', 'L180', 'Z', 'SP01', 'SP89', 'SP-COLUM',
 ]);
 
-function calibratePbrMaterial(m, hasVertexColor, sku = '') {
+function calibratePbrMaterial(m, hasVertexColor, sku = '', pomHeightInfo = null) {
   if (!m) return m;
   // Guarantee 100% PBR (never allow Basic/Lambert/Phong materials from any GLB)
   let mat = m;
@@ -110,13 +142,27 @@ function calibratePbrMaterial(m, hasVertexColor, sku = '') {
 
   // Ray-marched Parallax Occlusion Mapping (POM) enriches surface micro-relief inside
   // existing UV faces without ever altering real Hunyuan/Blender product silhouettes.
+  // Priority 1: Dedicated registered Nano Banana 3 heightmap (models/<room>/<SKU>-height.webp)
+  // Priority 2: Baked ORM aoMap relief on Jerusalem spheres & engraved FM_PBR_* sculptures
   // Note: Photographed planar wall prints (FM_WA*) intentionally skip luminance-proxy POM
-  // (which treats specular highlights as spikes) and await true Nano Banana 3 registered
-  // height/normal maps queued in meisler-nanobanana/REQUESTS.md.
+  // and receive POM strictly via Priority 1 once registered Nano Banana 3 maps are verified.
   const matName = String(mat.name || '');
   const skuUpper = String(sku || '').toUpperCase();
-  if (!isGlass && mat.map && mat.aoMap) {
-    if (/_PhotoSphere$/i.test(matName)) {
+  if (!isGlass && mat.map) {
+    if (pomHeightInfo && pomHeightInfo.texture && pomHeightInfo.matRegex.test(matName)) {
+      applyParallaxOcclusionMapping(mat, {
+        heightMap: pomHeightInfo.texture,
+        source: 'heightMap',
+        scale: pomHeightInfo.scale ?? 0.022,
+        minSteps: pomHeightInfo.minSteps ?? 16,
+        maxSteps: pomHeightInfo.maxSteps ?? 64,
+        shadowStrength: pomHeightInfo.shadowStrength ?? 0.42,
+        clampUv: pomHeightInfo.clampUv !== false,
+        maxOffset: pomHeightInfo.maxOffset ?? 0.036,
+        fadeStart: pomHeightInfo.fadeStart ?? 4.5,
+        fadeEnd: pomHeightInfo.fadeEnd ?? 11.0,
+      });
+    } else if (mat.aoMap && /_PhotoSphere$/i.test(matName)) {
       // Jerusalem carved cityscape spheres (seamless equirectangular UV relief)
       applyParallaxOcclusionMapping(mat, {
         source: 'aoMap',
@@ -131,7 +177,7 @@ function calibratePbrMaterial(m, hasVertexColor, sku = '') {
         fadeStart: 3.5,
         fadeEnd: 8.5,
       });
-    } else if (/^FM_PBR_/i.test(matName)) {
+    } else if (mat.aoMap && /^FM_PBR_/i.test(matName)) {
       // Sculpted plaques & engraved metallic foundry pieces (ORM occlusion red channel)
       const isPlaque = HIGH_RELIEF_PLAQUE_SKUS.has(skuUpper);
       applyParallaxOcclusionMapping(mat, {
@@ -154,23 +200,34 @@ function calibratePbrMaterial(m, hasVertexColor, sku = '') {
   return mat;
 }
 
-function loadCachedGltf(url, sku = '') {
+function loadCachedGltf(url, sku = '', assetVersion = '') {
   if (!_glbCache.has(url)) {
+    const skuUpper = String(sku || '').toUpperCase();
+    const reg = POM_HEIGHT_REGISTRY[skuUpper] || null;
+    const heightPromise = reg
+      ? loadCachedHeightMap(
+          `models/${reg.room}/${skuToFilename(sku)}-height.webp${assetVersion ? `?v=${assetVersion}` : ''}`,
+          reg.clampUv === false
+        ).then((texture) => (texture ? { ...reg, texture } : null))
+      : Promise.resolve(null);
+
     const p = new Promise((resolve, reject) => {
       getLoader().load(
         url,
         (gltf) => {
-          gltf.scene.traverse((obj) => {
-            if (!obj.isMesh) return;
-            obj.userData.sharedAsset = true;
-            const hasVC = Boolean(obj.geometry?.attributes?.color);
-            if (Array.isArray(obj.material)) {
-              obj.material = obj.material.map((m) => calibratePbrMaterial(m, hasVC, sku));
-            } else {
-              obj.material = calibratePbrMaterial(obj.material, hasVC, sku);
-            }
+          heightPromise.then((pomHeightInfo) => {
+            gltf.scene.traverse((obj) => {
+              if (!obj.isMesh) return;
+              obj.userData.sharedAsset = true;
+              const hasVC = Boolean(obj.geometry?.attributes?.color);
+              if (Array.isArray(obj.material)) {
+                obj.material = obj.material.map((m) => calibratePbrMaterial(m, hasVC, sku, pomHeightInfo));
+              } else {
+                obj.material = calibratePbrMaterial(obj.material, hasVC, sku, pomHeightInfo);
+              }
+            });
+            resolve(gltf.scene);
           });
-          resolve(gltf.scene);
         },
         undefined,
         (err) => {
@@ -194,7 +251,7 @@ export function buildGlbSculpture(roomId, product, assetVersion) {
 
   const url = getGlbUrl(roomId, product, assetVersion);
 
-  container.userData.readyPromise = loadCachedGltf(url, product.sku).then((masterScene) => {
+  container.userData.readyPromise = loadCachedGltf(url, product.sku, assetVersion).then((masterScene) => {
     const clone = masterScene.clone(true);
     let revolveTarget = null;
     const allowShadow = container.userData.castShadow !== false;

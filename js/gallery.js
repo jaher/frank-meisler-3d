@@ -16,7 +16,7 @@
  */
 
 import * as THREE from 'three';
-import { formatPrice, formatDims } from './catalog.js?v=20261208-50';
+import { formatPrice, formatDims } from './catalog.js?v=20261208-51';
 import {
   getNeroMarbleTextures,
   getMezzanineParquetTextures,
@@ -32,8 +32,8 @@ import {
   getMoroccoLeatherTextures,
   getAlabasterTextures,
   createFolioBookSpreadTextures,
-} from './pbr-textures.js?v=20261208-50';
-import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261208-50';
+} from './pbr-textures.js?v=20261208-51';
+import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261208-51';
 
 export const CEILING_H = 6.40;
 export const MEZZ_Y = 3.12;
@@ -2236,20 +2236,21 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
       name: 'NanoBanana3_POM_TestPlane',
       map: nbAlbedo,
       normalMap: nbNormal,
-      normalScale: new THREE.Vector2(1.15, 1.15),
+      // Verified quantitatively against test-height.png gradients: test-normal.png uses (-X, +Y, +Z)
+      normalScale: new THREE.Vector2(-1.15, 1.15),
       metalness: 0.84,
-      roughness: 0.32,
-      envMapIntensity: 1.25,
+      roughness: 0.34,
+      envMapIntensity: 1.32,
     });
     applyParallaxOcclusionMapping(nbMat, {
       heightMap: nbHeight,
       source: 'heightMap',
-      scale: 0.055,
+      scale: 0.036,
       minSteps: 20,
       maxSteps: 64,
-      shadowStrength: 0.55,
+      shadowStrength: 0.50,
       clampUv: true,
-      maxOffset: 0.09,
+      maxOffset: 0.058,
       fadeStart: 6.0,
       fadeEnd: 14.0,
     });

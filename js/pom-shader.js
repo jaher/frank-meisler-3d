@@ -321,6 +321,13 @@ void computeParallaxOcclusion(
   if ( vTs.z <= 0.04 ) return;
 
   float effScale = uPomScale * distFade;
+  // Smoothly taper relief depth at the outermost 1.8% border of clamped plaques/wall-art so frame edges stay crisp
+  if ( uPomClampUv > 0.5 ) {
+    vec2 edgeD = min( baseUv, vec2( 1.0 ) - baseUv );
+    float edgeFade = smoothstep( 0.0, 0.018, min( edgeD.x, edgeD.y ) );
+    effScale *= edgeFade;
+    if ( effScale < 1e-5 ) return;
+  }
   float minL = max( 4.0, uPomMinSteps * uPomQuality );
   float maxL = max( minL, uPomMaxSteps * uPomQuality );
   // Increase ray-march layers smoothly as viewing angle becomes more oblique
@@ -354,13 +361,35 @@ void computeParallaxOcclusion(
     curMapDepth = 1.0 - pomSampleHeight( curUv, dUdx, dUdy );
   }
 
-  // Exact linear/secant refinement between crossing layers (eliminates slicing artifacts)
-  float afterDiff = curMapDepth - curLayerDepth;
-  float beforeDiff = prevMapDepth - prevLayerDepth;
+  // 3-step binary-search refinement + exact secant interpolation (64 * 2^3 = 512 effective depth layers!)
+  vec2 loUv = prevUv;
+  vec2 hiUv = curUv;
+  float loLayer = prevLayerDepth;
+  float hiLayer = curLayerDepth;
+  float loMapD = prevMapDepth;
+  float hiMapD = curMapDepth;
+  if ( hiLayer > loLayer ) {
+    for ( int b = 0; b < 3; b++ ) {
+      vec2 midUv = 0.5 * ( loUv + hiUv );
+      float midLayer = 0.5 * ( loLayer + hiLayer );
+      float midMapD = 1.0 - pomSampleHeight( midUv, dUdx, dUdy );
+      if ( midLayer >= midMapD ) {
+        hiUv = midUv;
+        hiLayer = midLayer;
+        hiMapD = midMapD;
+      } else {
+        loUv = midUv;
+        loLayer = midLayer;
+        loMapD = midMapD;
+      }
+    }
+  }
+  float afterDiff = hiMapD - hiLayer;
+  float beforeDiff = loMapD - loLayer;
   float denom = afterDiff - beforeDiff;
   float weight = ( abs( denom ) > 1e-5 ) ? clamp( afterDiff / denom, 0.0, 1.0 ) : 0.5;
-  vec2 finalUv = mix( curUv, prevUv, weight );
-  float finalDepth = mix( curLayerDepth, prevLayerDepth, weight );
+  vec2 finalUv = mix( hiUv, loUv, weight );
+  float finalDepth = mix( hiLayer, loLayer, weight );
   if ( uPomClampUv > 0.5 ) {
     finalUv = clamp( finalUv, vec2( 0.002 ), vec2( 0.998 ) );
   }
