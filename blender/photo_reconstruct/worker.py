@@ -293,14 +293,16 @@ def synthesize_pbr_maps(tex_rgb, mask_u8, uv_pos, profile, out_dir):
         metallic = np.full((H, W), 0.02, dtype=np.float32)
         roughness = np.clip(0.14 + 0.10 * (1.0 - lum_clean), 0.11, 0.26)
         n_amp = 0.55
-        # Rich pigment restoration for chromatic regions (protects neutral white/grey hooves/horns/bases)
+        # Hue-preserving luminance depth & saturation restoration for chromatic lacquer
+        # (preserves exact R:G:B hue ratio so golden-orange D512-O never shifts reddish/peachy!)
         is_chroma = np.clip((sat - 0.16) / 0.18, 0.0, 1.0)
-        # De-glare bright washed-out chromatic highlights & deepen rich enamel tone
-        rgb_rich = np.power(np.clip(rgb_f, 0.0, 1.0), 1.24)
+        luma_0 = np.clip(0.2126 * rgb_f[:, :, 0] + 0.7152 * rgb_f[:, :, 1] + 0.0722 * rgb_f[:, :, 2], 1e-4, 1.0)
+        luma_tgt = np.power(luma_0, 1.28) * 0.72
+        rgb_rich = np.clip(rgb_f * (luma_tgt / luma_0)[:, :, None], 0.0, 1.0)
         luma_r = (0.2126 * rgb_rich[:, :, 0] + 0.7152 * rgb_rich[:, :, 1] + 0.0722 * rgb_rich[:, :, 2])[:, :, None]
-        rgb_rich = np.clip(luma_r + (rgb_rich - luma_r) * 1.26, 0.0, 1.0)
+        rgb_rich = np.clip(luma_r + (rgb_rich - luma_r) * 1.18, 0.0, 1.0)
         alb_out = rgb_f * (1.0 - is_chroma[:, :, None]) + rgb_rich * is_chroma[:, :, None]
-        coat, coat_r, n_str = 0.38, 0.05, 0.16
+        coat, coat_r, n_str = 0.36, 0.05, 0.16
     elif profile == "ceramic_white":
         metallic = np.where(is_gold > 0.5, 0.90, 0.03).astype(np.float32)
         roughness = np.clip(0.11 + 0.08 * (1.0 - lum_clean), 0.07, 0.24)
