@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261208-73';
+import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261208-74';
 
 const DRACO_DECODER_PATH = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 
@@ -150,11 +150,12 @@ export const POM_HEIGHT_REGISTRY = {
   'CK28': { room: 'jewellery', ...POM_PRESETS.jewel },
   'X200': { room: 'jewellery', ...POM_PRESETS.jewel },
   'X210': { room: 'jewellery', ...POM_PRESETS.jewel },
-  // Room: universal-sculptures (Nano Banana 3 registered POM heightmaps)
+  // Room: universal-sculptures (Nano Banana 3 + Likeness Pass registered POM heightmaps)
   'A060': { room: 'universal-sculptures', ...POM_PRESETS.sculpt },
   'A070': { room: 'universal-sculptures', ...POM_PRESETS.sculpt },
   'A150': { room: 'universal-sculptures', ...POM_PRESETS.sculpt },
   'A220': { room: 'universal-sculptures', ...POM_PRESETS.sculpt },
+  'A350': { room: 'universal-sculptures', ...POM_PRESETS.sculpt },
   'B010': { room: 'universal-sculptures', ...POM_PRESETS.sculpt },
   'B030': { room: 'universal-sculptures', ...POM_PRESETS.sculpt },
   'B070': { room: 'universal-sculptures', ...POM_PRESETS.sculpt },
