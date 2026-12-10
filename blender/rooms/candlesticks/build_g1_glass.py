@@ -32,51 +32,63 @@ WORK_DIR = os.path.join(PASS_SCRATCH, "work/candlesticks/G1")
 
 
 def build_glass_textures(work_dir):
-    """Synthesize subtle blown-glass vertical warm amber-iridescent tint + gentle micro-ripple normal map."""
+    """Synthesize authentic hand-blown Roman iridescent art glass (warm antique amber-gold
+    base, shimmering opalescent pearl-violet/blue mid-belly, champagne-silver iridescent rim,
+    and organic hammered hand-blown micro-ripple normal map matching refs/candlesticks/G1/00.png)."""
     os.makedirs(work_dir, exist_ok=True)
     H, W = 512, 512
-    v = np.linspace(0.0, 1.0, H, dtype=np.float32)[:, None]  # 0=bottom, 1=top (glTF V=0 bottom in Blender UV)
+    # PIL row 0 = top of texture (Blender UV V=1.0), row H-1 = bottom (UV V=0.0)!
+    v = np.linspace(1.0, 0.0, H, dtype=np.float32)[:, None]
     u = np.linspace(0.0, 1.0, W, dtype=np.float32)[None, :]
 
-    # Subtle hand-blown iridescent pearl-amber glass tint matching G1/00.png
-    # Warm pale golden-honey thickness at bottom belly -> crystal pearl-cool mid-shoulder -> clear rim
-    warm_w = np.exp(-((v - 0.18) / 0.22) ** 2) * 0.45 + np.exp(-((v - 0.85) / 0.14) ** 2) * 0.18
-    cool_w = np.exp(-((v - 0.56) / 0.20) ** 2) * 0.22
-    r = np.clip(0.92 + 0.07 * warm_w - 0.04 * cool_w, 0.78, 0.99)
-    g = np.clip(0.91 + 0.02 * warm_w - 0.01 * cool_w, 0.78, 0.98)
-    b = np.clip(0.90 - 0.14 * warm_w + 0.07 * cool_w, 0.70, 0.99)
-    alb = np.stack([r, g, b], axis=-1)
-    # Add ultra-subtle blown-glass shimmer bands
-    shimmer = 0.025 * np.sin(u * 2.0 * math.pi * 3.0 + v * 5.0) * np.sin(v * math.pi)
-    alb = np.clip(alb + shimmer[:, :, None], 0.0, 1.0)
-    alb_p = os.path.join(work_dir, "g1_albedo.png")
-    Image.fromarray((alb * 255.0).astype(np.uint8), "RGB").save(alb_p)
-
-    # Smooth hand-blown organic glass micro-undulation normal map (seamlessly tileable in U via FFT/trig)
     rng = np.random.default_rng(4201)
-    # Build smooth seamless periodic blown-glass ripple field directly from low-frequency harmonics
+    # Build smooth seamless periodic blown-glass hammered dimple field
     rip_h = np.zeros((H, W), dtype=np.float32)
-    for k in range(1, 7):
-        for m in range(1, 6):
-            amp = float(rng.uniform(-1.0, 1.0)) / (k * m)
+    for k in range(1, 9):
+        for m in range(1, 7):
+            amp = float(rng.uniform(-1.0, 1.0)) / (k * m) ** 0.85
             ph_u = float(rng.uniform(0, 2.0 * math.pi))
             ph_v = float(rng.uniform(0, 2.0 * math.pi))
             rip_h += amp * np.sin(u * 2.0 * math.pi * k + ph_u) * np.sin(v * math.pi * m + ph_v)
-    rip_h = rip_h / (np.std(rip_h) + 1e-6) * 0.45
-    rip_v = np.sin(v * 2.0 * math.pi * 5.0) * 0.16 + np.sin(v * 2.0 * math.pi * 11.0) * 0.06
-    h_field = rip_h * 0.80 + rip_v * 0.35
-    gx = (np.roll(h_field, -1, axis=1) - np.roll(h_field, 1, axis=1)) * 0.5 * 0.95
+    rip_h = rip_h / (np.std(rip_h) + 1e-6) * 0.50
+
+    # Organic swirling dichroic Roman-glass iridescence variation
+    swirl = 0.5 + 0.5 * np.sin(u * 2.0 * math.pi * 3.0 + v * 8.0 + rip_h * 1.6)
+    glint = np.clip(np.sin(u * 2.0 * math.pi * 5.0 - v * 6.0 + rip_h * 2.0), 0.0, 1.0) ** 2
+
+    # Rich antique amber-gold base (v ~ 0.0..0.34) + warm golden neck ring (v ~ 0.80)
+    amber_w = np.clip(np.exp(-((v - 0.14) / 0.22) ** 2) * 0.96 + np.exp(-((v - 0.80) / 0.09) ** 2) * 0.45, 0.0, 1.0)
+    # Opalescent blue-violet Roman glass iridescence across mid-belly (v ~ 0.32..0.72)
+    opal_w = np.clip(np.exp(-((v - 0.52) / 0.22) ** 2) * (0.62 + 0.35 * swirl), 0.0, 1.0)
+    # Smoky metallic pearl-silver rim (v ~ 0.88..1.0)
+    rim_w = np.clip(np.exp(-((v - 0.95) / 0.08) ** 2) * 0.60, 0.0, 1.0)
+
+    # Rich deeper jewel-toned translucent glass (avoids milky whitewash!)
+    r = np.clip(0.68 + 0.16 * amber_w - 0.14 * opal_w - 0.12 * rim_w + 0.08 * glint, 0.34, 0.92)
+    g = np.clip(0.65 - 0.05 * amber_w - 0.08 * opal_w - 0.11 * rim_w + 0.07 * glint, 0.32, 0.88)
+    b = np.clip(0.68 - 0.46 * amber_w + 0.20 * opal_w - 0.06 * rim_w + 0.09 * glint, 0.14, 0.96)
+    alb = np.stack([r, g, b], axis=-1)
+    mottle = 0.05 * np.sin(u * 2.0 * math.pi * 6.0 - v * 10.0 + rip_h * 2.2)
+    alb = np.clip(alb + mottle[:, :, None], 0.08, 0.96)
+    alb_p = os.path.join(work_dir, "g1_albedo.png")
+    Image.fromarray((alb * 255.0).astype(np.uint8), "RGB").save(alb_p)
+
+    # Hand-blown organic hammered normal map
+    rip_v = np.sin(v * 2.0 * math.pi * 6.0) * 0.18 + np.sin(v * 2.0 * math.pi * 13.0) * 0.08
+    h_field = rip_h * 0.85 + rip_v * 0.38
+    gx = (np.roll(h_field, -1, axis=1) - np.roll(h_field, 1, axis=1)) * 0.5 * 1.55
     gy = np.zeros_like(h_field)
-    gy[1:-1, :] = (h_field[2:, :] - h_field[:-2, :]) * 0.5 * 0.95
+    gy[1:-1, :] = (h_field[2:, :] - h_field[:-2, :]) * 0.5 * 1.55
     nz = np.ones_like(gx)
     inv_l = 1.0 / np.sqrt(gx * gx + gy * gy + nz * nz)
     nrm = np.stack([(-gx * inv_l) * 0.5 + 0.5, (gy * inv_l) * 0.5 + 0.5, (nz * inv_l) * 0.5 + 0.5], axis=-1)
     nrm_p = os.path.join(work_dir, "g1_normal.png")
     Image.fromarray((np.clip(nrm, 0.0, 1.0) * 255.0).astype(np.uint8), "RGB").save(nrm_p)
 
-    # Low roughness (0.045..0.095) with subtle hand-blown variation
-    rgh = np.clip(0.055 + 0.025 * (rip_h - rip_h.min()) / max(rip_h.max() - rip_h.min(), 1e-4), 0.04, 0.11)
-    orm = np.stack([np.ones_like(rgh), rgh, np.zeros_like(rgh)], axis=-1)
+    # Jewel-like glossy blown glass roughness (0.04..0.11) + delicate dichroic metallic luster (0.12..0.32)
+    rgh = np.clip(0.050 + 0.045 * (1.0 - swirl) + 0.020 * (rip_h - rip_h.min()) / max(rip_h.max() - rip_h.min(), 1e-4), 0.035, 0.12)
+    met = np.clip(0.14 + 0.18 * opal_w + 0.14 * amber_w * swirl + 0.08 * rim_w, 0.10, 0.36)
+    orm = np.stack([np.ones_like(rgh), rgh, met], axis=-1)
     orm_p = os.path.join(work_dir, "g1_orm.png")
     Image.fromarray((np.clip(orm, 0.0, 1.0) * 255.0).astype(np.uint8), "RGB").save(orm_p)
     return alb_p, orm_p, nrm_p
@@ -213,18 +225,18 @@ def main():
     nt.links.new(sep.outputs["Blue"], bsdf.inputs["Metallic"])
 
     nmap = nt.nodes.new("ShaderNodeNormalMap")
-    nmap.inputs["Strength"].default_value = 0.14
+    nmap.inputs["Strength"].default_value = 0.28
     nt.links.new(nrm_n.outputs["Color"], nmap.inputs["Color"])
     nt.links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
 
-    bsdf.inputs["IOR"].default_value = 1.50
+    bsdf.inputs["IOR"].default_value = 1.54
     if "Transmission Weight" in bsdf.inputs:
-        bsdf.inputs["Transmission Weight"].default_value = 0.88
+        bsdf.inputs["Transmission Weight"].default_value = 0.74
     if "Coat Weight" in bsdf.inputs:
         bsdf.inputs["Coat Weight"].default_value = 1.0
-        bsdf.inputs["Coat Roughness"].default_value = 0.02
+        bsdf.inputs["Coat Roughness"].default_value = 0.03
     if "Specular IOR Level" in bsdf.inputs:
-        bsdf.inputs["Specular IOR Level"].default_value = 0.65
+        bsdf.inputs["Specular IOR Level"].default_value = 0.82
 
     bm = build_g1_mesh(H=0.050, segs=64)
     obj = new_mesh_obj("FM_G1_GlassCup", bm, mat=mat, smooth=True, box_uv_scale=None)
