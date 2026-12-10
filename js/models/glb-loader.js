@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261208-52';
+import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261208-53';
 
 const DRACO_DECODER_PATH = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 
@@ -19,9 +19,21 @@ const _glbCache = new Map();
 const _heightTexCache = new Map();
 
 /**
- * Verified Nano Banana 3 registered heightmap registry for 64-step POM.
- * Populated per-SKU once Batch 1 maps pass pixel-registration & oblique visual QC.
- * Each entry maps SKU (uppercase) -> { room, matRegex, scale, maxOffset, shadowStrength, clampUv, fadeStart, fadeEnd }.
+ * Calibrated POM heightmap presets per sculpture surface class.
+ * All heightMap materials share a single compiled WebGL program (`pom_v2_s0`).
+ */
+export const POM_PRESETS = {
+  sphere: { matRegex: /_PhotoSphere$/i, scale: 0.0105, maxOffset: 0.018, shadowStrength: 0.38, clampUv: false, fadeStart: 3.5, fadeEnd: 9.0 },
+  plaque: { matRegex: /^FM_PBR_/i, scale: 0.0080, maxOffset: 0.013, shadowStrength: 0.32, clampUv: true, fadeStart: 3.2, fadeEnd: 8.0 },
+  concrete: { matRegex: /^FM_PBR_/i, scale: 0.0085, maxOffset: 0.014, shadowStrength: 0.34, clampUv: true, fadeStart: 3.2, fadeEnd: 8.0 },
+  sculpt: { matRegex: /^FM_PBR_/i, scale: 0.0055, maxOffset: 0.009, shadowStrength: 0.26, clampUv: true, fadeStart: 2.8, fadeEnd: 7.0 },
+  gloss: { matRegex: /^FM_PBR_/i, scale: 0.0035, maxOffset: 0.006, shadowStrength: 0.16, clampUv: true, fadeStart: 2.6, fadeEnd: 6.5 },
+  jewel: { matRegex: /^FM_J_.*_Face$/i, scale: 0.010, maxOffset: 0.016, shadowStrength: 0.32, clampUv: true, fadeStart: 2.4, fadeEnd: 6.0 },
+};
+
+/**
+ * Verified Nano Banana 3 registered heightmap registry for 512-layer binary-refined POM.
+ * Each entry maps filename/SKU -> { room, matRegex, scale, maxOffset, shadowStrength, clampUv, fadeStart, fadeEnd }.
  */
 export const POM_HEIGHT_REGISTRY = {
   // Group A: Planar wall-art reliefs with pixel-registered Nano Banana 3 height + OpenGL normal maps
@@ -35,6 +47,9 @@ export const POM_HEIGHT_REGISTRY = {
   'L120': { room: 'jerusalem', matRegex: /^FM_PBR_/i, scale: 0.0080, maxOffset: 0.013, shadowStrength: 0.32, clampUv: true, fadeStart: 3.2, fadeEnd: 8.0 },
   'L130': { room: 'jewish-artifact', matRegex: /^FM_PBR_/i, scale: 0.0085, maxOffset: 0.014, shadowStrength: 0.34, clampUv: true, fadeStart: 3.2, fadeEnd: 8.0 },
   'K020': { room: 'jerusalem', matRegex: /_PhotoSphere$/i, scale: 0.0105, maxOffset: 0.018, shadowStrength: 0.38, clampUv: false, fadeStart: 3.5, fadeEnd: 9.0 },
+  // Room: gulf (Nano Banana 3 registered POM heightmaps)
+  'UAE-1': { room: 'gulf', ...POM_PRESETS.sculpt },
+  'UAE-2': { room: 'gulf', ...POM_PRESETS.sculpt },
 };
 
 function loadCachedHeightMap(url, repeatWrap = false) {
@@ -214,11 +229,12 @@ function calibratePbrMaterial(m, hasVertexColor, sku = '', pomHeightInfo = null)
 
 function loadCachedGltf(url, sku = '', assetVersion = '') {
   if (!_glbCache.has(url)) {
+    const fn = skuToFilename(sku);
     const skuUpper = String(sku || '').toUpperCase();
-    const reg = POM_HEIGHT_REGISTRY[skuUpper] || null;
+    const reg = POM_HEIGHT_REGISTRY[fn] || POM_HEIGHT_REGISTRY[skuUpper] || null;
     const heightPromise = reg
       ? loadCachedHeightMap(
-          `models/${reg.room}/${skuToFilename(sku)}-height.webp${assetVersion ? `?v=${assetVersion}` : ''}`,
+          `models/${reg.room}/${fn}-height.webp${assetVersion ? `?v=${assetVersion}` : ''}`,
           reg.clampUv === false
         ).then((texture) => (texture ? { ...reg, texture } : null))
       : Promise.resolve(null);
