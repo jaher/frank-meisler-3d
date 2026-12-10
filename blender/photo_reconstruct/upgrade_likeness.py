@@ -457,6 +457,26 @@ def upgrade_single_sku(
                 0, 255,
             ).astype(np.uint8)
 
+    if preserve_top_hat_from_mv:
+        # Replace any studio-white top-of-hat paint/inpaint bleed (e.g. A235) with authentic bronze patina from hat brim!
+        tm_f = tex_merged.astype(np.float32) / 255.0
+        tm_min = np.min(tm_f, axis=-1)
+        tm_max = np.max(tm_f, axis=-1)
+        tm_sat = (tm_max - tm_min) / np.maximum(tm_max, 1e-4)
+        hat_stain = (h_norm_pre > 0.895) & (tm_min > 0.46) & (tm_sat < 0.34)
+        brim_ref = valid_uv & (h_norm_pre > 0.80) & (h_norm_pre < 0.88) & (tm_min < 0.42) & (tm_max > 0.14)
+        if hat_stain.sum() > 20 and brim_ref.sum() > 100:
+            brim_col = np.median(tex_merged[brim_ref], axis=0).astype(np.float32)
+            lum_t = 0.299 * tm_f[:, :, 0] + 0.587 * tm_f[:, :, 1] + 0.114 * tm_f[:, :, 2]
+            shade = np.clip(0.84 + 0.25 * (lum_t - float(lum_t[hat_stain].mean())), 0.70, 1.08)
+            repl = np.clip(brim_col[None, None, :] * shade[:, :, None], 0, 255)
+            hs_w = gaussian_filter(hat_stain.astype(np.float32), sigma=2.5)
+            hs_w = np.clip(hs_w * 1.65, 0.0, 1.0)
+            tex_merged = np.clip(
+                repl * hs_w[:, :, None] + tex_merged.astype(np.float32) * (1.0 - hs_w[:, :, None]),
+                0, 255,
+            ).astype(np.uint8)
+
     if clean_dark_base_rim:
         tex_merged = clean_black_granite_bleed(tex_merged, mask_np, uv_pos)
 
