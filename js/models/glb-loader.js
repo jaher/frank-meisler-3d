@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261208-58';
+import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261208-59';
 
 const DRACO_DECODER_PATH = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 
@@ -95,6 +95,61 @@ export const POM_HEIGHT_REGISTRY = {
   'F201': { room: 'mezuzahs', ...POM_PRESETS.plaque },
   'F210': { room: 'mezuzahs', ...POM_PRESETS.plaque },
   'Q': { room: 'mezuzahs', ...POM_PRESETS.plaque },
+  // Room: jewellery (Nano Banana 3 registered POM heightmaps)
+  'C001': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'C002': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'C003': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'C004': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'C005': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'C006': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'C007': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'C008': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'C009': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'C010': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'C011': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'C012': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'C014': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'C015': { room: 'jewellery', ...POM_PRESETS.sculpt },
+  'C015-G': { room: 'jewellery', ...POM_PRESETS.sculpt },
+  'C015-S': { room: 'jewellery', ...POM_PRESETS.sculpt },
+  'C018': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'C019': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'C021': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'C022': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'C023': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'C024': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'C026': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'C027': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'C028': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'C029': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'C100': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'C100A': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'C100B': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'C120': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'C521-1': { room: 'jewellery', ...POM_PRESETS.sculpt },
+  'CK01': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'CK014': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'CK015': { room: 'jewellery', ...POM_PRESETS.sculpt },
+  'CK015-G': { room: 'jewellery', ...POM_PRESETS.sculpt },
+  'CK015-S': { room: 'jewellery', ...POM_PRESETS.sculpt },
+  'CK02': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'CK026': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'CK027': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'CK029': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'CK03': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'CK04': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'CK05': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'CK06': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'CK07': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'CK08': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'CK09': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'CK10': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'CK11': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'CK12': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'CK19': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'CK28': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'X200': { room: 'jewellery', ...POM_PRESETS.jewel },
+  'X210': { room: 'jewellery', ...POM_PRESETS.jewel },
 };
 
 function loadCachedHeightMap(url, repeatWrap = false) {
