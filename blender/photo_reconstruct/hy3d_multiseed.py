@@ -359,7 +359,7 @@ def main():
 
     print("\n=== MULTI-SEED BATCH SUMMARY ===")
     for r in results:
-        print(f"  {r['room']}/{r['sku']}: seed={r['seed']} final_IoU={r['iou']:.3f} sheet={r['sheet']}")
+        print(f"  {r.get('room','')}/{r.get('sku','')}: seed={r.get('seed')} final_IoU={r.get('iou',0):.3f} sheet={r.get('sheet','')}")
 
 
 if __name__ == "__main__":
