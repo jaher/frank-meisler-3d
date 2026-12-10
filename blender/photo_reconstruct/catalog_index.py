@@ -49,7 +49,12 @@ def classify_material_profile(room, sku, name, desc):
         return "candlesticks_wax_metal"
     if s in ("P050B", "P060B", "P050A", "P060A", "C005A", "C100A", "C100B"):
         return "dark_metal"
-    if s in ("B420", "G100", "G090", "A090", "A095", "A100", "B080", "B120", "A280", "A430", "D435", "D490", "B100"):
+    if s in (
+        "B420", "G100", "G090", "A090", "A095", "A100", "B080", "B120", "A280", "A430",
+        "D435", "D490", "B100", "S16A", "P045", "A220", "A380", "P010", "B140", "B470",
+        "B300", "B035", "B320", "A070", "A060", "D530", "N070", "D436", "D090", "A130",
+        "A260", "A255", "A400", "A250", "B280", "A310", "B280-1", "A110", "E150", "A035", "B130",
+    ):
         return "marble_base_metal"
     if s in ("SP89", "SP01"):
         return "stone_plaque_metal"
