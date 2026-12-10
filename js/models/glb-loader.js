@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261208-63';
+import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261208-64';
 
 const DRACO_DECODER_PATH = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 
@@ -228,6 +228,28 @@ export const POM_HEIGHT_REGISTRY = {
   'G050': { room: 'jewish-artifact', ...POM_PRESETS.sculpt },
   'G100': { room: 'jewish-artifact', ...POM_PRESETS.sculpt },
   'L180': { room: 'jewish-artifact', ...POM_PRESETS.plaque },
+  // Room: jewish-figures (Nano Banana 3 registered POM heightmaps)
+  'A010': { room: 'jewish-figures', ...POM_PRESETS.sculpt },
+  'A015': { room: 'jewish-figures', ...POM_PRESETS.sculpt },
+  'A025': { room: 'jewish-figures', ...POM_PRESETS.sculpt },
+  'A035': { room: 'jewish-figures', ...POM_PRESETS.sculpt },
+  'A080-1': { room: 'jewish-figures', ...POM_PRESETS.sculpt },
+  'A090': { room: 'jewish-figures', ...POM_PRESETS.sculpt },
+  'A095': { room: 'jewish-figures', ...POM_PRESETS.sculpt },
+  'A100': { room: 'jewish-figures', ...POM_PRESETS.sculpt },
+  'A320': { room: 'jewish-figures', ...POM_PRESETS.sculpt },
+  'A360': { room: 'jewish-figures', ...POM_PRESETS.sculpt },
+  'B080': { room: 'jewish-figures', ...POM_PRESETS.sculpt },
+  'B120': { room: 'jewish-figures', ...POM_PRESETS.sculpt },
+  'B130': { room: 'jewish-figures', ...POM_PRESETS.sculpt },
+  'B410': { room: 'jewish-figures', ...POM_PRESETS.sculpt },
+  'B450': { room: 'jewish-figures', ...POM_PRESETS.sculpt },
+  'P045': { room: 'jewish-figures', ...POM_PRESETS.sculpt },
+  'P160': { room: 'jewish-figures', ...POM_PRESETS.sculpt },
+  'P180': { room: 'jewish-figures', ...POM_PRESETS.sculpt },
+  'P220': { room: 'jewish-figures', ...POM_PRESETS.sculpt },
+  'SP-BG': { room: 'jewish-figures', ...POM_PRESETS.sculpt },
+  'SP89': { room: 'jewish-figures', ...POM_PRESETS.plaque },
 };
 
 function loadCachedHeightMap(url, repeatWrap = false) {
