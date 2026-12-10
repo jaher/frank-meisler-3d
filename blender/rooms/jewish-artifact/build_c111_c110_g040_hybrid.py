@@ -92,19 +92,27 @@ def make_gold_sig_quad(name, width, center_xyz, y_front):
         sig_src = os.path.join(ORIG_SCRATCH, "refs/animals/P050/00.jpg")
     im = Image.open(sig_src).convert("RGB")
     W, H = im.size
-    crop = im.crop((int(W * 0.34), int(H * 0.775), int(W * 0.65), int(H * 0.865))).resize((512, 160), Image.LANCZOS)
-    a = np.asarray(crop, dtype=np.float32) / 255.0
-    lum = 0.299 * a[:, :, 0] + 0.587 * a[:, :, 1] + 0.114 * a[:, :, 2]
-    sat = (a.max(axis=2) - a.min(axis=2)) / np.clip(a.max(axis=2), 1e-4, 1.0)
-    # Tightly isolate bright golden calligraphy against black granite
-    alpha = np.clip((lum - 0.26) / 0.26, 0.0, 1.0) * np.clip((sat - 0.12) / 0.20 + 0.35, 0.0, 1.0)
-    alpha = np.where(lum > 0.30, np.clip(alpha * 1.4, 0.0, 1.0), 0.0)
-    # Trim edges slightly so border never leaks
-    alpha[:6, :] = 0.0; alpha[-6:, :] = 0.0; alpha[:, :10] = 0.0; alpha[:, -10:] = 0.0
-    gold_rgb = np.zeros_like(a)
-    gold_rgb[:, :, 0] = np.clip(0.88 + 0.12 * lum, 0.78, 1.0)
-    gold_rgb[:, :, 1] = np.clip(0.70 + 0.14 * lum, 0.58, 0.88)
-    gold_rgb[:, :, 2] = np.clip(0.28 + 0.10 * lum, 0.20, 0.44)
+    arr = np.array(im, dtype=np.float32)
+    ry0, ry1 = int(H * 0.72), int(H * 0.89)
+    rx0, rx1 = int(W * 0.52), int(W * 0.80)
+    sub = arr[ry0:ry1, rx0:rx1]
+    gold = (sub[:, :, 0] > sub[:, :, 2] + 35) & (sub[:, :, 0] > 110)
+    ys, xs = np.where(gold)
+    pad_x = max(12, int((xs.max() - xs.min()) * 0.10))
+    pad_y = max(8, int((ys.max() - ys.min()) * 0.18))
+    cx0 = max(0, rx0 + int(xs.min()) - pad_x)
+    cy0 = max(0, ry0 + int(ys.min()) - pad_y)
+    cx1 = min(W, rx0 + int(xs.max()) + pad_x)
+    cy1 = min(H, ry0 + int(ys.max()) + pad_y)
+    crop = im.crop((cx0, cy0, cx1, cy1)).resize((512, 160), Image.LANCZOS)
+    c_arr = np.array(crop, dtype=np.float32) / 255.0
+    gold_score = np.maximum(c_arr[:, :, 0] - c_arr[:, :, 2], (c_arr[:, :, 0] + c_arr[:, :, 1]) * 0.5 - 0.35)
+    alpha = np.clip((gold_score - 0.12) / 0.16, 0.0, 1.0)
+    gold_rgb = np.stack([
+        np.clip(c_arr[:, :, 0] * 1.12 + 0.12, 0.65, 0.98),
+        np.clip(c_arr[:, :, 1] * 1.05 + 0.08, 0.48, 0.82),
+        np.clip(c_arr[:, :, 2] * 0.85 + 0.02, 0.16, 0.42),
+    ], axis=-1)
     rgba = np.concatenate([gold_rgb, alpha[:, :, None]], axis=-1)
     sig_im = Image.fromarray((np.clip(rgba, 0, 1) * 255).astype(np.uint8), "RGBA")
     c_img = _load_packed_image(f"tex_{name}_sig_rgba", sig_im, "sRGB", use_jpeg=False)
@@ -226,10 +234,10 @@ def build_c110():
     bpy.context.view_layer.objects.active = hamsa
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 
-    # Remove broken dotted AI chain above the golden top dome (z > 0.0485, or side chain wings z > 0.045 & |x| > 0.0055)
+    # Remove ONLY broken dotted AI chain wings (keep complete central golden dome up to z=0.0525!)
     bm = bmesh.new()
     bm.from_mesh(hamsa.data)
-    del_v = [v for v in bm.verts if v.co.z > 0.0492 or (v.co.z > 0.0445 and abs(v.co.x) > 0.0058)]
+    del_v = [v for v in bm.verts if v.co.z > 0.0525 or (v.co.z > 0.0470 and abs(v.co.x) > 0.0068)]
     if del_v:
         bmesh.ops.delete(bm, geom=del_v, context="VERTS")
     bm.to_mesh(hamsa.data)
@@ -244,8 +252,8 @@ def build_c110():
         auto_detail=True,
     )
     # Continuous braided sterling silver V-chain departing cleanly from behind the golden top dome
-    bm_l = build_twisted_rope_chain((-0.0028, 0.0005, 0.0468), (-0.0245, 0.0005, 0.0665), radius=0.00072, turns=18, steps=120)
-    bm_r = build_twisted_rope_chain(( 0.0028, 0.0005, 0.0468), ( 0.0245, 0.0005, 0.0665), radius=0.00072, turns=18, steps=120)
+    bm_l = build_twisted_rope_chain((-0.0032, 0.0008, 0.0485), (-0.0245, 0.0008, 0.0665), radius=0.00072, turns=18, steps=120)
+    bm_r = build_twisted_rope_chain(( 0.0032, 0.0008, 0.0485), ( 0.0245, 0.0008, 0.0665), radius=0.00072, turns=18, steps=120)
     ch_l = new_mesh_obj("C110_ChainL", bm_l, mat=mat_silver, smooth=True, box_uv_scale=25.0)
     ch_r = new_mesh_obj("C110_ChainR", bm_r, mat=mat_silver, smooth=True, box_uv_scale=25.0)
     # Subtle rear bail ring connecting chain behind gold top dome

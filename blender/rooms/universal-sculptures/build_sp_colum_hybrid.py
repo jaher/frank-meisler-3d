@@ -136,11 +136,7 @@ def build_sp_colum():
     for v in bm.verts:
         if v.co.z < 0.175:
             del_v.append(v)
-        elif abs(v.co.x) > 0.246 and v.co.z < 0.72:
-            del_v.append(v)
-        elif v.co.x < -0.252:
-            del_v.append(v)
-        elif v.co.x > 0.275 and v.co.z < 0.65:
+        elif abs(v.co.x) > 0.244:
             del_v.append(v)
     if del_v:
         bmesh.ops.delete(bm, geom=del_v, context="VERTS")
