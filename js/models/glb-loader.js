@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261208-57';
+import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261208-58';
 
 const DRACO_DECODER_PATH = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 
@@ -78,6 +78,23 @@ export const POM_HEIGHT_REGISTRY = {
   'B100': { room: 'special', ...POM_PRESETS.sculpt },
   'B250': { room: 'special', ...POM_PRESETS.sculpt },
   'SP-KS': { room: 'special', ...POM_PRESETS.plaque },
+  // Room: mezuzahs (Nano Banana 3 registered POM heightmaps)
+  'F040': { room: 'mezuzahs', ...POM_PRESETS.plaque },
+  'F045': { room: 'mezuzahs', ...POM_PRESETS.plaque },
+  'F050': { room: 'mezuzahs', ...POM_PRESETS.plaque },
+  'F060': { room: 'mezuzahs', ...POM_PRESETS.plaque },
+  'F070': { room: 'mezuzahs', ...POM_PRESETS.plaque },
+  'F080': { room: 'mezuzahs', ...POM_PRESETS.plaque },
+  'F090': { room: 'mezuzahs', ...POM_PRESETS.plaque },
+  'F100': { room: 'mezuzahs', ...POM_PRESETS.plaque },
+  'F100-Silver': { room: 'mezuzahs', ...POM_PRESETS.plaque },
+  'F120': { room: 'mezuzahs', ...POM_PRESETS.plaque },
+  'F130': { room: 'mezuzahs', ...POM_PRESETS.plaque },
+  'F140': { room: 'mezuzahs', ...POM_PRESETS.plaque },
+  'F200': { room: 'mezuzahs', ...POM_PRESETS.plaque },
+  'F201': { room: 'mezuzahs', ...POM_PRESETS.plaque },
+  'F210': { room: 'mezuzahs', ...POM_PRESETS.plaque },
+  'Q': { room: 'mezuzahs', ...POM_PRESETS.plaque },
 };
 
 function loadCachedHeightMap(url, repeatWrap = false) {
