@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261208-64';
+import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261208-65';
 
 const DRACO_DECODER_PATH = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 
@@ -250,6 +250,28 @@ export const POM_HEIGHT_REGISTRY = {
   'P220': { room: 'jewish-figures', ...POM_PRESETS.sculpt },
   'SP-BG': { room: 'jewish-figures', ...POM_PRESETS.sculpt },
   'SP89': { room: 'jewish-figures', ...POM_PRESETS.plaque },
+  // Room: professions (Nano Banana 3 registered POM heightmaps)
+  'A040': { room: 'professions', ...POM_PRESETS.sculpt },
+  'A050': { room: 'professions', ...POM_PRESETS.sculpt },
+  'A120': { room: 'professions', ...POM_PRESETS.sculpt },
+  'A130': { room: 'professions', ...POM_PRESETS.sculpt },
+  'A160': { room: 'professions', ...POM_PRESETS.sculpt },
+  'A200': { room: 'professions', ...POM_PRESETS.sculpt },
+  'A210': { room: 'professions', ...POM_PRESETS.sculpt },
+  'A240': { room: 'professions', ...POM_PRESETS.sculpt },
+  'A250': { room: 'professions', ...POM_PRESETS.sculpt },
+  'A255': { room: 'professions', ...POM_PRESETS.sculpt },
+  'A260': { room: 'professions', ...POM_PRESETS.sculpt },
+  'A270': { room: 'professions', ...POM_PRESETS.sculpt },
+  'A290': { room: 'professions', ...POM_PRESETS.sculpt },
+  'A300': { room: 'professions', ...POM_PRESETS.sculpt },
+  'A370': { room: 'professions', ...POM_PRESETS.sculpt },
+  'A380': { room: 'professions', ...POM_PRESETS.sculpt },
+  'A410': { room: 'professions', ...POM_PRESETS.sculpt },
+  'A420': { room: 'professions', ...POM_PRESETS.sculpt },
+  'A430': { room: 'professions', ...POM_PRESETS.sculpt },
+  'B490': { room: 'professions', ...POM_PRESETS.sculpt },
+  'B600': { room: 'professions', ...POM_PRESETS.sculpt },
 };
 
 function loadCachedHeightMap(url, repeatWrap = false) {
