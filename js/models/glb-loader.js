@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261208-75';
+import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261208-76';
 
 const DRACO_DECODER_PATH = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 
@@ -275,12 +275,13 @@ export const POM_HEIGHT_REGISTRY = {
   'A430': { room: 'professions', ...POM_PRESETS.sculpt },
   'B490': { room: 'professions', ...POM_PRESETS.sculpt },
   'B600': { room: 'professions', ...POM_PRESETS.sculpt },
-  // Room: animals (Nano Banana 3 registered POM heightmaps)
+  // Room: animals (Nano Banana 3 + Likeness Pass registered POM heightmaps)
   'D070': { room: 'animals', ...POM_PRESETS.sculpt },
   'D080': { room: 'animals', ...POM_PRESETS.sculpt },
   'D090': { room: 'animals', ...POM_PRESETS.sculpt },
   'D100': { room: 'animals', ...POM_PRESETS.sculpt },
   'D100-W': { room: 'animals', ...POM_PRESETS.gloss },
+  'D140': { room: 'animals', ...POM_PRESETS.sculpt },
   'D150': { room: 'animals', ...POM_PRESETS.sculpt },
   'D160': { room: 'animals', ...POM_PRESETS.sculpt },
   'D200': { room: 'animals', ...POM_PRESETS.sculpt },
@@ -293,6 +294,7 @@ export const POM_HEIGHT_REGISTRY = {
   'D290-G': { room: 'animals', ...POM_PRESETS.sculpt },
   'D300': { room: 'animals', ...POM_PRESETS.sculpt },
   'D301': { room: 'animals', ...POM_PRESETS.sculpt },
+  'D302': { room: 'animals', ...POM_PRESETS.sculpt },
   'D303': { room: 'animals', ...POM_PRESETS.sculpt },
   'D305': { room: 'animals', ...POM_PRESETS.sculpt },
   'D310': { room: 'animals', ...POM_PRESETS.sculpt },
@@ -317,6 +319,8 @@ export const POM_HEIGHT_REGISTRY = {
   'D450': { room: 'animals', ...POM_PRESETS.sculpt },
   'D460': { room: 'animals', ...POM_PRESETS.sculpt },
   'D470': { room: 'animals', ...POM_PRESETS.sculpt },
+  'D480': { room: 'animals', ...POM_PRESETS.sculpt },
+  'D490': { room: 'animals', ...POM_PRESETS.sculpt },
   'D500': { room: 'animals', ...POM_PRESETS.sculpt },
   'D510': { room: 'animals', ...POM_PRESETS.sculpt },
   'D511': { room: 'animals', ...POM_PRESETS.sculpt },
@@ -327,8 +331,10 @@ export const POM_HEIGHT_REGISTRY = {
   'N070': { room: 'animals', ...POM_PRESETS.sculpt },
   'N240': { room: 'animals', ...POM_PRESETS.sculpt },
   'N250': { room: 'animals', ...POM_PRESETS.sculpt },
+  'P010': { room: 'animals', ...POM_PRESETS.sculpt },
   'P020': { room: 'animals', ...POM_PRESETS.sculpt },
   'P025': { room: 'animals', ...POM_PRESETS.sculpt },
+  'P050': { room: 'animals', ...POM_PRESETS.sculpt },
   'P050A': { room: 'animals', ...POM_PRESETS.sculpt },
   'P050B': { room: 'animals', ...POM_PRESETS.sculpt },
   'P050C': { room: 'animals', ...POM_PRESETS.sculpt },
