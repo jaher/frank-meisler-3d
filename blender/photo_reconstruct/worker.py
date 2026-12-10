@@ -253,12 +253,15 @@ def synthesize_pbr_maps(tex_rgb, mask_u8, uv_pos, profile, out_dir):
         transmission, ior = 0.45, 1.45
         base_damp_override = np.full((H, W), 0.55, dtype=np.float32)
     elif profile == "gold_plaque":
-        # 24K gold-plated beveled engraved dedication plaque
-        metallic = np.clip(0.92 - 0.18 * (1.0 - lum_clean), 0.72, 0.96)
-        roughness = np.clip(0.30 - 0.16 * lum_clean, 0.12, 0.40)
+        # 24K gold-plated beveled engraved dedication plaque (rich saturated warm gold, never pale champagne)
+        metallic = np.clip(0.92 - 0.22 * (1.0 - lum_clean), 0.68, 0.96)
+        roughness = np.clip(0.32 - 0.16 * lum_clean, 0.14, 0.42)
         n_amp = 1.40
-        alb_out = rgb_metal_lifted
-        coat, coat_r, n_str = 0.15, 0.10, 0.34
+        luma_g = (0.2126 * rgb_f[:, :, 0] + 0.7152 * rgb_f[:, :, 1] + 0.0722 * rgb_f[:, :, 2])[:, :, None]
+        rgb_gold = np.clip(luma_g + (rgb_f - luma_g) * 1.38, 0.0, 1.0)
+        # Preserve warm 24K depth without washing out to pale silver-white
+        alb_out = np.clip(np.power(rgb_gold, 1.06) * 0.96, 0.0, 1.0)
+        coat, coat_r, n_str = 0.18, 0.12, 0.36
         base_damp_override = np.zeros((H, W), dtype=np.float32)
     elif profile == "concrete":
         metallic = np.full((H, W), 0.02, dtype=np.float32)
@@ -287,22 +290,27 @@ def synthesize_pbr_maps(tex_rgb, mask_u8, uv_pos, profile, out_dir):
         alb_out = np.clip(np.power(np.clip(rgb_f, 0.0, 1.0), 1.48) * 0.44, 0.012, 0.30)
         coat, coat_r, n_str = 0.0, 0.50, 0.22
     elif profile == "lacquer_gloss":
-        # Rich saturated fine-art glossy enamel/lacquer (e.g. D304 Red Bull, D512-O Orange Horse).
-        # De-glares baked white studio specular streaks so real Clearcoat + spotlights provide
-        # crisp pinpoint enamel reflections over deep rich crimson / tangerine / cobalt pigment.
-        metallic = np.full((H, W), 0.02, dtype=np.float32)
-        roughness = np.clip(0.14 + 0.10 * (1.0 - lum_clean), 0.11, 0.26)
+        # Rich saturated fine-art glossy enamel/lacquer (e.g. D304 Red Bull, D512-O Orange Horse, A060-R Red Cello).
+        # Preserves vivid enamel brightness & hue while removing harsh studio glare so Clearcoat provides authentic sheen.
+        is_base_stone = ((h_norm < 0.18) & (sat < 0.22) & (lum_clean < 0.36)).astype(np.float32)
+        is_silver_part = ((h_norm >= 0.18) & (sat < 0.16) & (lum_clean > 0.32)).astype(np.float32)
+        metallic = np.where(is_silver_part > 0.5, 0.86, 0.02).astype(np.float32)
+        metallic = np.where(is_base_stone > 0.5, 0.02, metallic).astype(np.float32)
+        roughness = np.clip(0.13 + 0.10 * (1.0 - lum_clean), 0.10, 0.25)
+        roughness = np.where(is_base_stone > 0.5, 0.24, roughness).astype(np.float32)
         n_amp = 0.55
-        # Hue-preserving luminance depth & saturation restoration for chromatic lacquer
-        # (preserves exact R:G:B hue ratio so golden-orange D512-O never shifts reddish/peachy!)
-        is_chroma = np.clip((sat - 0.16) / 0.18, 0.0, 1.0)
+        # Hue-preserving deep rich pigment saturation so studio specular reflections never wash enamel pastel
+        is_chroma = np.clip((sat - 0.14) / 0.14, 0.0, 1.0)
         luma_0 = np.clip(0.2126 * rgb_f[:, :, 0] + 0.7152 * rgb_f[:, :, 1] + 0.0722 * rgb_f[:, :, 2], 1e-4, 1.0)
-        luma_tgt = np.power(luma_0, 1.28) * 0.72
+        luma_tgt = np.power(luma_0, 1.28) * 0.78
         rgb_rich = np.clip(rgb_f * (luma_tgt / luma_0)[:, :, None], 0.0, 1.0)
         luma_r = (0.2126 * rgb_rich[:, :, 0] + 0.7152 * rgb_rich[:, :, 1] + 0.0722 * rgb_rich[:, :, 2])[:, :, None]
-        rgb_rich = np.clip(luma_r + (rgb_rich - luma_r) * 1.18, 0.0, 1.0)
+        rgb_rich = np.clip(luma_r + (rgb_rich - luma_r) * 1.52, 0.0, 1.0)
+        # Keep dark granite base deep obsidian (not washed grey)
+        rgb_dark_base = np.clip(np.power(rgb_f, 1.35) * 0.62, 0.015, 0.35)
         alb_out = rgb_f * (1.0 - is_chroma[:, :, None]) + rgb_rich * is_chroma[:, :, None]
-        coat, coat_r, n_str = 0.36, 0.05, 0.16
+        alb_out = alb_out * (1.0 - is_base_stone[:, :, None]) + rgb_dark_base * is_base_stone[:, :, None]
+        coat, coat_r, n_str = 0.52, 0.04, 0.14
     elif profile == "ceramic_white":
         metallic = np.where(is_gold > 0.5, 0.90, 0.03).astype(np.float32)
         roughness = np.clip(0.11 + 0.08 * (1.0 - lum_clean), 0.07, 0.24)
@@ -311,10 +319,15 @@ def synthesize_pbr_maps(tex_rgb, mask_u8, uv_pos, profile, out_dir):
         coat, coat_r, n_str = 0.88, 0.05, 0.15
     elif profile == "book_matte":
         metallic = np.full((H, W), 0.02, dtype=np.float32)
-        roughness = np.clip(0.64 - 0.08 * lum_clean, 0.48, 0.78)
+        roughness = np.clip(0.68 - 0.10 * lum_clean, 0.52, 0.80)
         n_amp = 0.65
-        alb_out = rgb_f
-        coat, coat_r, n_str = 0.04, 0.35, 0.18
+        # Deepen saturated royal navy/cloth book covers against studio washout while keeping white/gold lettering bright
+        is_cover = np.clip((sat - 0.18) / 0.16, 0.0, 1.0) * np.clip((0.72 - lum_clean) / 0.25, 0.0, 1.0)
+        rgb_deep = np.clip(np.power(rgb_f, 1.45) * 0.76, 0.0, 1.0)
+        luma_b = (0.2126 * rgb_deep[:, :, 0] + 0.7152 * rgb_deep[:, :, 1] + 0.0722 * rgb_deep[:, :, 2])[:, :, None]
+        rgb_deep = np.clip(luma_b + (rgb_deep - luma_b) * 1.28, 0.0, 1.0)
+        alb_out = rgb_f * (1.0 - is_cover[:, :, None]) + rgb_deep * is_cover[:, :, None]
+        coat, coat_r, n_str = 0.03, 0.40, 0.18
     elif profile == "tall_stone_pedestal_metal":
         # Tall Jerusalem marble / slate column & stepped plinth supporting a metallic globe (M03A, M03B).
         is_pedestal = (h_norm < 0.565).astype(np.float32)

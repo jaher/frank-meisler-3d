@@ -55,6 +55,8 @@ def classify_material_profile(room, sku, name, desc):
         "B300", "B035", "B320", "A070", "A060", "D530", "N070", "D436", "D090", "A130",
         "A260", "A255", "A400", "A250", "B280", "A310", "B280-1", "A110", "E150", "A035", "B130",
         "P190", "A270", "A080", "A080-1",
+        # Pass 3 granite/marble plinth upgrades across rooms
+        "SP-KS", "UAE-1", "UAE-2", "G150", "G160", "L020", "L050", "L120", "B370",
     ):
         return "marble_base_metal"
     if s in ("SP89", "SP01"):
