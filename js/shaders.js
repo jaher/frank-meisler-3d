@@ -46,11 +46,18 @@ export function buildGalleryEnvironment(renderer) {
     envScene.add(mesh);
   };
 
-  // Warm Venetian lime-plaster & Jerusalem limestone gallery walls for soft broad metallic reflections
-  addPanel(13.5, 4.4, new THREE.Color(1.50, 1.40, 1.24), [0, 1.9, -7.6], [0, 0, 0]);
-  addPanel(13.5, 4.4, new THREE.Color(1.22, 1.12, 0.96), [0, 1.9, 7.6], [0, Math.PI, 0]);
-  addPanel(13.5, 4.4, new THREE.Color(1.38, 1.28, 1.12), [-7.6, 1.9, 0], [0, Math.PI / 2, 0]);
-  addPanel(13.5, 4.4, new THREE.Color(1.38, 1.28, 1.12), [7.6, 1.9, 0], [0, -Math.PI / 2, 0]);
+  // Warm Venetian lime-plaster & Jerusalem limestone gallery walls extending full height (upper + lower hemisphere)
+  // so metallic sculptures & sphere lower bowls reflect authentic lit gallery walls instead of a black horizon void!
+  addPanel(14.5, 6.8, new THREE.Color(1.42, 1.33, 1.18), [0, 0.8, -7.6], [0, 0, 0]);
+  addPanel(14.5, 6.8, new THREE.Color(1.18, 1.10, 0.96), [0, 0.8, 7.6], [0, Math.PI, 0]);
+  addPanel(14.5, 6.8, new THREE.Color(1.32, 1.23, 1.09), [-7.6, 0.8, 0], [0, Math.PI / 2, 0]);
+  addPanel(14.5, 6.8, new THREE.Color(1.32, 1.23, 1.09), [7.6, 0.8, 0], [0, -Math.PI / 2, 0]);
+
+  // Subtle lower-perimeter lit plinth & gallery bounce ring (gives downward-facing silver/gold/bronze hemispheres clean detail!)
+  addPanel(13.5, 2.2, new THREE.Color(0.76, 0.71, 0.63), [0, -2.9, -7.4], [0, 0, 0]);
+  addPanel(13.5, 2.2, new THREE.Color(0.70, 0.66, 0.58), [0, -2.9, 7.4], [0, Math.PI, 0]);
+  addPanel(13.5, 2.2, new THREE.Color(0.74, 0.69, 0.61), [-7.4, -2.9, 0], [0, Math.PI / 2, 0]);
+  addPanel(13.5, 2.2, new THREE.Color(0.74, 0.69, 0.61), [7.4, -2.9, 0], [0, -Math.PI / 2, 0]);
 
   // Warm smoked-oak & travertine mezzanine reflection band along upper perimeter
   addPanel(12.8, 1.1, new THREE.Color(1.85, 1.42, 0.88), [0, 2.8, 7.45], [0, Math.PI, 0]);
@@ -82,8 +89,10 @@ export function buildGalleryEnvironment(renderer) {
   // Subtle cool-daylight atrium clerestory center fill so sterling silver reads crisp & true
   addPanel(4.2, 4.2, new THREE.Color(1.55, 1.72, 2.05), [0, 4.12, 0], [Math.PI / 2, 0, 0]);
 
-  // Dark Nero Marquina marble floor bounce in lower hemisphere
-  addPanel(15.5, 15.5, new THREE.Color(0.11, 0.10, 0.095), [0, -4.1, 0], [-Math.PI / 2, 0, 0]);
+  // Balanced lit granite plinth & warm museum floor bounce in lower hemisphere
+  // (keeps jet-black granite pedestals rich while revealing fine cast-metal detail on downward sphere bowls!)
+  addPanel(15.5, 15.5, new THREE.Color(0.46, 0.44, 0.41), [0, -4.1, 0], [-Math.PI / 2, 0, 0]);
+  addPanel(5.2, 5.2, new THREE.Color(0.72, 0.68, 0.62), [0, -4.02, 0], [-Math.PI / 2, 0, 0]);
 
   const rt = pmrem.fromScene(envScene, 0.025);
   pmrem.dispose();

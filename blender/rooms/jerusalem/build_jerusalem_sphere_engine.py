@@ -180,75 +180,91 @@ def build_unified_sphere_atlas(sku, pano_path, y_top, y_bot, roll_frac, mode="si
     if abs(roll_frac) > 1e-4:
         arr_raw = np.roll(arr_raw, shift=int(AW * roll_frac), axis=1)
 
-    im_sharp = Image.fromarray((arr_raw * 255).astype(np.uint8), "RGB").filter(
-        ImageFilter.UnsharpMask(radius=2.0, percent=145, threshold=2)
-    )
-    pa = np.asarray(im_sharp, dtype=np.float32) / 255.0
+    # Edge-preserving gentle clean-up (eliminates studio sparkle noise while keeping arched gates,
+    # Lions of Judah, Menorah reliefs, and stone rampart panels razor-clean — NO harsh UnsharpMask glitter!)
+    im_clean = Image.fromarray((arr_raw * 255).astype(np.uint8), "RGB")
+    im_med = im_clean.filter(ImageFilter.MedianFilter(size=3))
+    pa = (np.asarray(im_clean, dtype=np.float32) * 0.70 + np.asarray(im_med, dtype=np.float32) * 0.30) / 255.0
     luma = 0.299 * pa[..., 0] + 0.587 * pa[..., 1] + 0.114 * pa[..., 2]
-    fbm_lo, hi_lo = _make_fbm_grid(LH_IN, AW, seed=seed, octaves=((32, 0.35), (128, 0.40), (384, 0.25)))
+    # Harvest exact same macro sand-cast foundry grain as upper half so bottom & top share ONE unified cast metal texture!
+    macro_hp_lo = np.tile(_extract_macro_grain(461, 1024, seed=seed + 11), (2, 2))[:LH_IN, :AW]
+    fbm_lo, _ = _make_fbm_grid(LH_IN, AW, seed=seed, octaves=((32, 0.50), (96, 0.35), (256, 0.15)))
 
     # Shared calibrated material palette for BOTH lower half AND upper half!
     if mode == "silver_gold":
-        prim_rgb = np.array([0.78, 0.77, 0.75], dtype=np.float32)
-        sec_rgb = np.array([0.84, 0.72, 0.42], dtype=np.float32)
-        burn_rgb = np.array([0.88, 0.77, 0.49], dtype=np.float32)
-        prim_rgh, sec_rgh, prim_met, sec_met = 0.28, 0.22, 0.93, 0.95
+        prim_rgb = np.array([0.80, 0.79, 0.77], dtype=np.float32)
+        sec_rgb = np.array([0.87, 0.75, 0.42], dtype=np.float32)
+        burn_rgb = np.array([0.90, 0.78, 0.47], dtype=np.float32)
+        prim_rgh, sec_rgh, prim_met, sec_met = 0.29, 0.23, 0.91, 0.94
 
-        goldness = np.clip((pa[..., 0] - pa[..., 2] - 0.055) / 0.22, 0.0, 1.0)
-        dark_cav = np.clip((0.24 - luma) / 0.19, 0.0, 1.0)
+        goldness = np.clip((pa[..., 0] - pa[..., 2] - 0.052) / 0.19, 0.0, 1.0)
+        dark_cav = np.clip((0.36 - luma) / 0.28, 0.0, 1.0) ** 1.35
         gold_w = goldness * (1.0 - dark_cav * 0.85)
-        shade_mod = np.clip(0.56 + luma * 0.52, 0.20, 1.04)
+        shade_mod = np.clip(0.44 + luma * 0.64, 0.18, 1.05)
         lo_alb = (prim_rgb[None, None, :] * (1.0 - gold_w[..., None]) + sec_rgb[None, None, :] * gold_w[..., None]) * shade_mod[..., None]
-        lo_alb = lo_alb * 0.72 + pa * 0.28
-        lo_alb = lo_alb * (1.0 + (fbm_lo - 0.5) * 0.08 + hi_lo * 0.022)[..., None] * (1.0 - dark_cav[..., None] * 0.78)
-        lo_ao = np.clip(0.36 + luma * 0.74 - dark_cav * 0.24, 0.18, 1.0)
-        lo_rgh = np.clip(prim_rgh - gold_w * 0.06 + dark_cav * 0.50 - (fbm_lo - 0.5) * 0.08, 0.14, 0.88)
-        lo_met = np.clip(prim_met + gold_w * 0.03 - dark_cav * 0.72, 0.14, 0.96)
+        lo_alb = lo_alb * 0.70 + pa * 0.30
+        lo_alb = lo_alb * (1.0 + macro_hp_lo * 0.22 + (fbm_lo - 0.5) * 0.06)[..., None] * (1.0 - dark_cav[..., None] * 0.74)
+        lo_ao = np.clip(0.32 + luma * 0.78 - dark_cav * 0.26, 0.16, 1.0)
+        lo_rgh = np.clip(prim_rgh - gold_w * 0.05 + dark_cav * 0.52 - macro_hp_lo * 0.16 - (fbm_lo - 0.5) * 0.05, 0.18, 0.88)
+        lo_met = np.clip(prim_met + gold_w * 0.03 - dark_cav * 0.70, 0.15, 0.95)
         hi_w = gold_w
     elif mode == "dark_bronze":
-        # Rich warm chestnut bronze — IDENTICAL tone on BOTH bottom bowl and upper Old City!
-        prim_rgb = np.array([0.46, 0.31, 0.19], dtype=np.float32)
+        # Rich warm espresso-chestnut antique bronze — IDENTICAL tone on BOTH bottom bowl and upper Old City!
+        # (Zero spurious white/silver specular blotches!)
+        prim_rgb = np.array([0.45, 0.30, 0.18], dtype=np.float32)
         sec_rgb = np.array([0.62, 0.45, 0.27], dtype=np.float32)
         burn_rgb = np.array([0.74, 0.57, 0.34], dtype=np.float32)
-        prim_rgh, sec_rgh, prim_met, sec_met = 0.32, 0.26, 0.90, 0.93
+        prim_rgh, sec_rgh, prim_met, sec_met = 0.33, 0.27, 0.89, 0.92
 
-        dark_cav = np.clip((0.15 - luma) / 0.14, 0.0, 1.0)
-        burnish = np.clip((luma - 0.34) / 0.42, 0.0, 1.0)
-        chroma = np.max(pa, axis=2) - np.min(pa, axis=2)
-        silver_spot = np.clip((0.09 - chroma) / 0.07, 0.0, 1.0) * np.clip((luma - 0.50) / 0.22, 0.0, 1.0)
-        silv_b = np.array([0.76, 0.74, 0.71], dtype=np.float32)[None, None, :]
-        shade_mod = np.clip(0.64 + luma * 0.56, 0.30, 1.12)
+        dark_cav = np.clip((0.28 - luma) / 0.22, 0.0, 1.0) ** 1.25
+        burnish = np.clip((luma - 0.38) / 0.38, 0.0, 1.0)
+        shade_mod = np.clip(0.44 + luma * 0.66, 0.20, 1.08)
         br_col = (prim_rgb[None, None, :] * (1.0 - burnish[..., None]) + sec_rgb[None, None, :] * burnish[..., None]) * shade_mod[..., None]
-        lo_alb = br_col * (1.0 - silver_spot[..., None] * 0.75) + silv_b * (silver_spot[..., None] * 0.75)
-        lo_alb = lo_alb * 0.78 + pa * 0.22
-        lo_alb = lo_alb * (1.0 + (fbm_lo - 0.5) * 0.09 + hi_lo * 0.024)[..., None] * (1.0 - dark_cav[..., None] * 0.65)
-        lo_ao = np.clip(0.48 + luma * 0.62 - dark_cav * 0.20, 0.26, 1.0)
-        lo_rgh = np.clip(prim_rgh - burnish * 0.09 + dark_cav * 0.38 - (fbm_lo - 0.5) * 0.08, 0.16, 0.84)
-        lo_met = np.clip(prim_met + burnish * 0.03 - dark_cav * 0.62, 0.18, 0.95)
+        lo_alb = br_col * 0.78 + pa * 0.22
+        lo_alb = lo_alb * (1.0 + macro_hp_lo * 0.24 + (fbm_lo - 0.5) * 0.06)[..., None] * (1.0 - dark_cav[..., None] * 0.68)
+        lo_ao = np.clip(0.36 + luma * 0.74 - dark_cav * 0.22, 0.18, 1.0)
+        lo_rgh = np.clip(prim_rgh - burnish * 0.07 + dark_cav * 0.44 - macro_hp_lo * 0.16 - (fbm_lo - 0.5) * 0.05, 0.20, 0.86)
+        lo_met = np.clip(prim_met + burnish * 0.03 - dark_cav * 0.62, 0.18, 0.94)
         hi_w = burnish
-    else:  # warm_bronze (K200-2)
-        prim_rgb = np.array([0.52, 0.36, 0.20], dtype=np.float32)
-        sec_rgb = np.array([0.72, 0.55, 0.29], dtype=np.float32)
-        burn_rgb = np.array([0.82, 0.65, 0.36], dtype=np.float32)
-        prim_rgh, sec_rgh, prim_met, sec_met = 0.29, 0.24, 0.92, 0.94
+    else:  # warm_bronze (K200-2) — authentic burnished antique espresso-bronze (never orange!)
+        prim_rgb = np.array([0.49, 0.35, 0.21], dtype=np.float32)
+        sec_rgb = np.array([0.68, 0.54, 0.32], dtype=np.float32)
+        burn_rgb = np.array([0.78, 0.64, 0.39], dtype=np.float32)
+        prim_rgh, sec_rgh, prim_met, sec_met = 0.31, 0.25, 0.91, 0.93
 
-        dark_cav = np.clip((0.18 - luma) / 0.16, 0.0, 1.0)
-        burnish = np.clip((luma - 0.36) / 0.40, 0.0, 1.0)
-        shade_mod = np.clip(0.58 + luma * 0.60, 0.24, 1.08)
+        dark_cav = np.clip((0.30 - luma) / 0.24, 0.0, 1.0) ** 1.25
+        burnish = np.clip((luma - 0.38) / 0.38, 0.0, 1.0)
+        shade_mod = np.clip(0.44 + luma * 0.66, 0.20, 1.08)
         lo_alb = (prim_rgb[None, None, :] * (1.0 - burnish[..., None]) + sec_rgb[None, None, :] * burnish[..., None]) * shade_mod[..., None]
         lo_alb = lo_alb * 0.76 + pa * 0.24
-        lo_alb = lo_alb * (1.0 + (fbm_lo - 0.5) * 0.09 + hi_lo * 0.024)[..., None] * (1.0 - dark_cav[..., None] * 0.72)
-        lo_ao = np.clip(0.42 + luma * 0.68 - dark_cav * 0.22, 0.22, 1.0)
-        lo_rgh = np.clip(prim_rgh - burnish * 0.09 + dark_cav * 0.42 - (fbm_lo - 0.5) * 0.08, 0.15, 0.86)
-        lo_met = np.clip(prim_met + burnish * 0.03 - dark_cav * 0.66, 0.16, 0.96)
+        lo_alb = lo_alb * (1.0 + macro_hp_lo * 0.24 + (fbm_lo - 0.5) * 0.06)[..., None] * (1.0 - dark_cav[..., None] * 0.70)
+        lo_ao = np.clip(0.34 + luma * 0.76 - dark_cav * 0.24, 0.18, 1.0)
+        lo_rgh = np.clip(prim_rgh - burnish * 0.07 + dark_cav * 0.46 - macro_hp_lo * 0.16 - (fbm_lo - 0.5) * 0.05, 0.19, 0.87)
+        lo_met = np.clip(prim_met + burnish * 0.03 - dark_cav * 0.64, 0.16, 0.95)
         hi_w = burnish
 
-    lo_alb = np.clip(lo_alb, 0.03, 0.94)
-    luma_blur = np.asarray(
-        Image.fromarray((np.clip(luma, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(radius=14)),
+    lo_alb = np.clip(lo_alb, 0.03, 0.95)
+    # Clean, smooth architectural heightmap for the lower bowl (matching upper hemisphere relief scale 1:1!)
+    # Smooth micro-glitter via radius=2.0 blur before computing architectural relief contrast, so walls
+    # stay smoothly cast, carved Lions/Menorahs rise cleanly, and arched portals recess cleanly with ZERO static!
+    luma_clean = np.asarray(
+        Image.fromarray((np.clip(luma, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(radius=2.0)),
         dtype=np.float32,
     ) / 255.0
-    lo_hgt = np.clip(0.54 + (luma - luma_blur) * 1.48 + hi_w * 0.13 - dark_cav * 0.46 + (fbm_lo - 0.5) * 0.09, 0.04, 0.98)
+    luma_broad = np.asarray(
+        Image.fromarray((np.clip(luma, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(radius=24.0)),
+        dtype=np.float32,
+    ) / 255.0
+    lo_hgt = np.clip(
+        0.58 + (luma_clean - luma_broad) * 0.86 + hi_w * 0.08 - dark_cav * 0.36 + macro_hp_lo * 0.18,
+        0.16, 0.90,
+    )
+    # Separate ultra-smooth monumental displacement map (radius=10px!) for the 3D lower bowl vertices
+    # so vertex normals stay buttery smooth & architectural — NEVER crumpled spiky foil!
+    lo_disp_smooth = np.asarray(
+        Image.fromarray((np.clip(lo_hgt, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(radius=10.0)),
+        dtype=np.float32,
+    ) / 255.0
     lo_orm = np.stack([lo_ao, lo_rgh, lo_met], axis=-1)
 
     # Place lower bowl into PIL rows 1075..1997 with 51px top/bottom clamped padding inside rows 1024..2048
@@ -367,11 +383,11 @@ def build_unified_sphere_atlas(sku, pano_path, y_top, y_bot, roll_frac, mode="si
     tex_orm = nt.nodes.new("ShaderNodeTexImage")
     tex_orm.image = _load_packed_image(f"{sku}_unified_orm", orm_img, "Non-Color", use_jpeg=True)
     tex_nrm = nt.nodes.new("ShaderNodeTexImage")
-    tex_nrm.image = _load_normal_image(f"{sku}_unified_normal", hgt_img, strength=2.3)
+    tex_nrm.image = _load_normal_image(f"{sku}_unified_normal", hgt_img, strength=1.35)
 
     sep = nt.nodes.new("ShaderNodeSeparateColor")
     nrm_node = nt.nodes.new("ShaderNodeNormalMap")
-    nrm_node.inputs["Strength"].default_value = 0.74
+    nrm_node.inputs["Strength"].default_value = 0.55
 
     nt.links.new(tex_col.outputs["Color"], bsdf.inputs["Base Color"])
     nt.links.new(tex_orm.outputs["Color"], sep.inputs["Color"])
@@ -405,7 +421,7 @@ def build_unified_sphere_atlas(sku, pano_path, y_top, y_bot, roll_frac, mode="si
     rim_acc_1d = hi_w[:rim_rows, :].mean(axis=0).astype(np.float32)
     rim_hgt_1d = lo_hgt[:rim_rows, :].mean(axis=0).astype(np.float32)
 
-    return mat, lo_hgt, {
+    return mat, lo_disp_smooth, {
         "rim_acc": rim_acc_1d,
         "rim_hgt": rim_hgt_1d,
         "up_acc": up_acc,
@@ -913,8 +929,9 @@ def build_unified_jerusalem_globe(
     bm = bmesh.new()
     uvl = bm.loops.layers.uv.new("UVMap")
 
-    # === PART 1: HIGH-RES LOWER PHOTO-DISPLACED WALL BOWL (UV v ∈ [0.025, 0.475]) ===
-    # Physical 3D vertex relief (9.0mm) is driven directly by the exact same `lower_hgt` POM heightmap!
+    # === PART 1: HIGH-RES LOWER ARCHITECTURAL WALL BOWL (UV v ∈ [0.025, 0.475]) ===
+    # Broad smooth monumental vertex relief (3.2mm max from radius=9px low-pass heightmap) so curved
+    # stone ramparts, arched gates & Lions of Judah catch clean museum speculars with ZERO crumpled foil noise!
     n_u, n_v = 200, 72
     H_map, W_map = lower_hgt.shape
     z_b0, z_b1 = 0.1375, 0.2935
@@ -933,8 +950,8 @@ def build_unified_jerusalem_globe(
             hx = int(uf * (W_map - 1)) % W_map
             hy = int(np.clip((1.0 - vf) * (H_map - 1), 0, H_map - 1))
             h_val = float(lower_hgt[hy, hx])
-            edge_taper = math.sin(min(1.0, vf * 5.0) * math.pi * 0.5) * math.sin(min(1.0, (1.0 - vf) * 7.0) * math.pi * 0.5)
-            disp = (h_val - 0.50) * 0.0090 * edge_taper
+            edge_taper = math.sin(min(1.0, vf * 4.5) * math.pi * 0.5) * math.sin(min(1.0, (1.0 - vf) * 6.0) * math.pi * 0.5)
+            disp = (h_val - 0.56) * 0.0028 * edge_taper
             r = r_base + disp
             row.append(bm.verts.new((r * math.sin(phi), -r * math.cos(phi), z)))
         rings_lo.append(row)
@@ -958,6 +975,10 @@ def build_unified_jerusalem_globe(
             f.smooth = True
             for lp, uv in zip(f.loops, [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]):
                 lp[uvl].uv = uv
+
+    # Sleek compact south-pole molded bearing ring right above the granite swivel stem
+    # (cleanly covers south pole pinch in bottom-up views without breaking the authentic spherical silhouette!)
+    _add_cyl(bm, 0.027, 0.042, 0.0055, 36, Matrix.Translation((0.0, 0.0, z_b0 + 0.0028)), 1, uvl, smooth=True)
 
     # Dark inner shelf floor behind the lower wall rim
     inner_top = [bm.verts.new((0.122 * math.sin((ui / float(n_u) - 0.5) * 2.0 * math.pi), -0.122 * math.cos((ui / float(n_u) - 0.5) * 2.0 * math.pi), z_b1 - 0.002)) for ui in range(n_u)]

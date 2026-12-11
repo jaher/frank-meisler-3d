@@ -159,8 +159,9 @@ def build_trophy_v2(sku, is_rose_marble=False):
     reset_scene()
     mat_gold_pol = make_champagne_gold_mat(f"FM_{sku}_ChampagneGold_Pol", polished=True, seed=305)
     mat_stone = make_rose_jerusalem_marble_mat(f"FM_{sku}_RoseMarble", seed=320) if is_rose_marble else make_charcoal_granite_mat(f"FM_{sku}_CharcoalGranite", seed=310)
-    pts_rib, us_rib, total_rib = _compute_helix_arclengths(n_seg=140)
-    mat_ribbon = make_helical_gold_ribbon_mat(sku, pts_rib, us_rib, total_rib, ribbon_h=0.0134)
+    pts_rib, us_rib, total_rib = _compute_helix_arclengths(n_seg=160)
+    ribbon_h = 0.0124
+    mat_ribbon = make_helical_gold_ribbon_mat(sku, pts_rib, us_rib, total_rib, ribbon_h=ribbon_h)
 
     # 1. Exact slanted stone base + square column + 4 brass feet + basketweave JERUSALEM plaque + helical gold ribbon
     z_f0 = 0.0125 if not is_rose_marble else 0.0098
@@ -185,12 +186,16 @@ def build_trophy_v2(sku, is_rose_marble=False):
     cy_p = 0.5 * (y_f0 + y_f1) - 0.0012 * math.cos(tilt_rad)
     cz_p = 0.5 * (z_f0 + z_f1) + 0.0012 * math.sin(tilt_rad)
 
+    ribbon_obj = build_helical_gold_ribbon(sku, pts_rib, us_rib, mat_ribbon, mat_gold_pol, ribbon_h=ribbon_h)
+    # Record every ribbon vertex's (r, z) for exact 360-degree axisymmetric clearance proof against RevolveGlobe!
+    rib_rz = [(math.hypot(v.co.x, v.co.y), v.co.z) for v in ribbon_obj.data.vertices]
+
     static_parts = [
         new_mesh_obj(f"{sku}_SlantedBase", bm_b, mat=mat_stone, smooth=False, box_uv_scale=7.5),
         make_beveled_box(f"{sku}_SquareColumn", (0.051, 0.051, 0.068), (0.0, 0.0, 0.0795), bevel=0.0014, mat=mat_stone),
-        make_turned_foot(f"{sku}_SwivelStem", 0.0, 0.0, 0.1130, r_top=0.0072, r_bot=0.0140, h=0.0235, mat=mat_gold_pol, stepped=True),
+        make_turned_foot(f"{sku}_SwivelStem", 0.0, 0.0, 0.1130, r_top=0.0072, r_bot=0.0140, h=0.0285, mat=mat_gold_pol, stepped=True),
         make_basketweave_jerusalem_plaque(sku, width_m=0.068, height_m=0.024, cx=0.0, cy=cy_p, cz=cz_p, tilt_x_rad=tilt_rad),
-        build_helical_gold_ribbon(sku, pts_rib, us_rib, mat_ribbon, mat_gold_pol, ribbon_h=0.0134),
+        ribbon_obj,
     ]
     foot_h = 0.0132 if not is_rose_marble else 0.0104
     for idx, (fx, fy) in enumerate([(-0.038, -0.058), (+0.038, -0.058), (-0.038, +0.043), (+0.038, +0.043)]):
@@ -206,7 +211,7 @@ def build_trophy_v2(sku, is_rose_marble=False):
     globe_obj = build_unified_jerusalem_globe(
         sku=sku,
         pano_path=pano_path,
-        y_top=0.514, y_bot=0.964, roll_frac=0.036,
+        y_top=0.560, y_bot=0.945, roll_frac=0.036,
         mode="silver_gold",
         seed=385 if not is_rose_marble else 389,
         out_hmap_path=hmap_out,
@@ -215,15 +220,39 @@ def build_trophy_v2(sku, is_rose_marble=False):
         gold_wall_ratio=0.14, front_menorah=True, finial_scale=1.18, mini_mode=True,
     )
     bpy.context.view_layer.objects.active = globe_obj
-    # Fit cleanly inside helical ribbon (radius <= 0.0438m, z = 0.134..0.228m)
-    z_bot, z_top = 0.134, 0.228
+    # Fit cleanly above lower coil (z_bot = 0.1395m > lower coil top 0.1297m) and well inside upper halo (r_in = 0.0537m)!
+    z_bot, z_top = 0.1395, 0.2300
     s_z = (z_top - z_bot) / (0.4535 - 0.1375)
-    s_xy = 0.274  # 0.158 * 0.274 = 0.0433m (safe 5mm clearance inside ribbon!)
+    s_xy = 0.264  # 0.158 * 0.264 = 0.0417m (max bastion turret 0.0445m vs ribbon r_in = 0.0537m -> >9mm clearance!)
     for v in globe_obj.data.vertices:
         v.co.x *= s_xy
         v.co.y *= s_xy
         v.co.z = z_bot + (v.co.z - 0.1375) * s_z
-    pivot = Vector((0.0, 0.0, 0.180))
+
+    # Exact 360° axisymmetric clearance verification: prove NO ribbon vertex can EVER touch ANY rotated sphere vertex!
+    # For every sphere vertex (r_s, z_s) and every ribbon vertex (r_r, z_r), the minimum 3D distance across ALL
+    # rotation angles around Z is sqrt((r_r - r_s)^2 + (z_r - z_s)^2) if r_r >= r_s, or NEGATIVE if inside the revolution hull!
+    z_bins = {}
+    for v in globe_obj.data.vertices:
+        rs = math.hypot(v.co.x, v.co.y)
+        zb = int(round(v.co.z * 500))  # 2mm vertical bins
+        if rs > z_bins.get(zb, 0.0):
+            z_bins[zb] = rs
+    sphere_hull = [(zb / 500.0, rm) for zb, rm in z_bins.items()]
+    min_clear_m = 1e9
+    penetrations = 0
+    for rr, zr in rib_rz:
+        # Check if (rr, zr) lies inside the axisymmetric revolution hull at height zr
+        local_rmax = max((rm for zs, rm in sphere_hull if abs(zs - zr) <= 0.0025), default=0.0)
+        if local_rmax > 0.0 and rr <= local_rmax:
+            penetrations += 1
+        d_min = min(math.hypot(max(0.0, rr - rm), zr - zs) for zs, rm in sphere_hull)
+        if d_min < min_clear_m:
+            min_clear_m = d_min
+    print(f"[{sku}] 360-DEG RIBBON CLEARANCE AUDIT: penetrations={penetrations}, min_clearance={min_clear_m * 1000:.2f} mm", flush=True)
+    assert penetrations == 0 and min_clear_m >= 0.0040, f"[{sku}] RIBBON PENETRATION OR TIGHT CLEARANCE: pen={penetrations}, min={min_clear_m*1000:.2f}mm"
+
+    pivot = Vector((0.0, 0.0, 0.184))
     for v in globe_obj.data.vertices:
         v.co -= pivot
     globe_obj.data.update()
@@ -253,7 +282,7 @@ SPHERE_SPECS = [
             (0.0445, 0.0740, 0.1275, 0.0014),
         ],
         "collar": (0.0245, 0.0235, 0.1265, 0.1400),
-        "y_top": 0.514, "y_bot": 0.964, "roll_frac": 0.036,
+        "y_top": 0.560, "y_bot": 0.945, "roll_frac": 0.036,
         "n_tiers": 8, "n_merlons": 76, "gold_wall_ratio": 0.14, "finial_scale": 1.06,
     },
     {
@@ -267,7 +296,7 @@ SPHERE_SPECS = [
         ],
         "collar": (0.0245, 0.0235, 0.1190, 0.1335),
         "sig_w_ratio": 0.34,
-        "y_top": 0.505, "y_bot": 0.960, "roll_frac": 0.0,
+        "y_top": 0.545, "y_bot": 0.955, "roll_frac": 0.0,
         "n_tiers": 8, "n_merlons": 76, "gold_wall_ratio": 0.18, "finial_scale": 1.06,
     },
     {
@@ -280,7 +309,7 @@ SPHERE_SPECS = [
         ],
         "collar": (0.0180, 0.0172, 0.0875, 0.0995),
         "sig_w_ratio": 0.37,
-        "y_top": 0.560, "y_bot": 0.970, "roll_frac": 0.0,
+        "y_top": 0.565, "y_bot": 0.945, "roll_frac": 0.0,
         "n_tiers": 8, "n_merlons": 68, "merlon_scale": 1.05, "gold_wall_ratio": 0.22, "finial_scale": 1.12,
     },
     {
@@ -293,7 +322,7 @@ SPHERE_SPECS = [
         ],
         "collar": (0.0145, 0.0138, 0.0875, 0.0990),
         "sig_w_ratio": 0.42,
-        "y_top": 0.565, "y_bot": 0.960, "roll_frac": 0.0,
+        "y_top": 0.595, "y_bot": 0.945, "roll_frac": 0.0,
         "n_tiers": 7, "n_merlons": 60, "merlon_scale": 1.12, "gold_wall_ratio": 0.20,
         "front_menorah": True, "finial_scale": 1.18, "mini_mode": True,
     },
@@ -307,7 +336,7 @@ SPHERE_SPECS = [
         ],
         "collar": (0.0132, 0.0126, 0.0815, 0.0920),
         "sig_w_ratio": 0.42,
-        "y_top": 0.565, "y_bot": 0.965, "roll_frac": 0.02,
+        "y_top": 0.615, "y_bot": 0.955, "roll_frac": 0.02,
         "n_tiers": 6, "n_merlons": 52, "merlon_scale": 1.18, "gold_wall_ratio": 0.20,
         "finial_scale": 1.24, "mini_mode": True,
     },
@@ -321,7 +350,7 @@ SPHERE_SPECS = [
         ],
         "collar": (0.0132, 0.0126, 0.0815, 0.0920),
         "sig_w_ratio": 0.42,
-        "y_top": 0.565, "y_bot": 0.965, "roll_frac": 0.025,
+        "y_top": 0.610, "y_bot": 0.955, "roll_frac": 0.025,
         "n_tiers": 6, "n_merlons": 52, "merlon_scale": 1.18, "gold_wall_ratio": 0.24,
         "finial_scale": 1.24, "mini_mode": True,
     },

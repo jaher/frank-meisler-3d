@@ -194,15 +194,32 @@ def make_basketweave_jerusalem_plaque(sku, width_m, height_m, cx, cy, cz, tilt_x
 
 
 def _helix_curve(t):
-    """Parametric 1.85-turn helical ribbon curve (r, phi, z) matching M03A/M03B photos!"""
-    ang_start = math.radians(-100.0)
-    ang_end = math.radians(422.0)  # Upper front-right swallowtail at +62 deg!
+    """
+    Parametric 1.85-turn helical ribbon curve (r, phi, z) matching M03A/M03B photos (`00.jpg`, `04.jpg`, `M03B/01.jpg`)
+    with GUARANTEED >= 5.5 mm radial/vertical air clearance around the revolving sphere at ALL 360° rotation angles!
+
+    Key geometry (matching real Frank Meisler trophy):
+      - Lower coil (`t = 0.00..0.32`, `phi = -110°..+66°`): wraps cleanly around the swivel stem
+        STRICTLY BELOW the sphere (`z_mid = 0.1235 m`, top edge `0.1297 m` < sphere bottom `0.1400 m`!).
+      - Outward radial flare (`t = 0.20..0.56`): sweeps RADIALLY OUTWARD first (`r: 0.0235 -> 0.0545 m`)
+        BEFORE climbing above the sphere bottom, so the rising arm NEVER crosses or clips the lower bowl!
+      - Upper front halo (`t = 0.56..1.00`, `phi = +198°..+435°`, crossing front `phi = 360° = 0°` to swallowtail at `+75°`):
+        sits proud outside the sphere (`r_mid = 0.0545 m`, `r_in = 0.0537 m` vs sphere max bastion radius `0.0445 m`
+        -> ~9–12 mm clean air gap all around 360°!), framing the lower equator cleanly at `z_mid = 0.1680 m`!
+    """
+    ang_start = math.radians(-110.0)
+    ang_end = math.radians(435.0)  # Upper front-right swallowtail V-notch at +75 deg!
     phi = ang_start + t * (ang_end - ang_start)
-    # Tight lower coil (phi around -60..+120, r~0.022, z~0.128) flaring gracefully into wide upper equatorial coil (r~0.0478, z~0.166)
-    s = np.clip((t - 0.18) / 0.62, 0.0, 1.0)
-    s = s * s * (3.0 - 2.0 * s)
-    r = 0.0215 + 0.0268 * float(s)
-    z = 0.1275 + 0.0410 * float(s) + 0.0020 * math.sin(t * math.pi * 2.0)
+
+    # Radial expansion completes EARLY (t = 0.20..0.56) while still low below the sphere!
+    sr = float(np.clip((t - 0.20) / 0.36, 0.0, 1.0))
+    sr = sr * sr * (3.0 - 2.0 * sr)
+    r = 0.0235 + 0.0310 * sr  # 0.0235 m around swivel stem -> 0.0545 m around sphere front!
+
+    # Vertical climb starts LATER (t = 0.42..0.82) ONLY AFTER radius has already cleared the sphere!
+    sz = float(np.clip((t - 0.42) / 0.40, 0.0, 1.0))
+    sz = sz * sz * (3.0 - 2.0 * sz)
+    z = 0.1235 + 0.0450 * sz + 0.0012 * math.sin(t * math.pi * 2.0)  # 0.1235 m -> 0.1685 m
     return r, phi, z
 
 

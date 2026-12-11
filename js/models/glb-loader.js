@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261210-58';
+import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261210-59';
 
 const DRACO_DECODER_PATH = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 
@@ -23,7 +23,7 @@ const _heightTexCache = new Map();
  * All heightMap materials share a single compiled WebGL program (`pom_v2_s0`).
  */
 export const POM_PRESETS = {
-  sphere: { matRegex: /_PhotoSphere$/i, scale: 0.0105, maxOffset: 0.018, shadowStrength: 0.38, clampUv: false, fadeStart: 3.5, fadeEnd: 9.0 },
+  sphere: { matRegex: /_PhotoSphere$/i, scale: 0.0046, maxOffset: 0.0072, shadowStrength: 0.24, clampUv: false, fadeStart: 3.5, fadeEnd: 9.0 },
   plaque: { matRegex: /^FM_PBR_/i, scale: 0.0080, maxOffset: 0.013, shadowStrength: 0.32, clampUv: true, fadeStart: 3.2, fadeEnd: 8.0 },
   concrete: { matRegex: /^FM_PBR_/i, scale: 0.0085, maxOffset: 0.014, shadowStrength: 0.34, clampUv: true, fadeStart: 3.2, fadeEnd: 8.0 },
   sculpt: { matRegex: /^FM_PBR_/i, scale: 0.0055, maxOffset: 0.009, shadowStrength: 0.26, clampUv: true, fadeStart: 2.8, fadeEnd: 7.0 },
@@ -45,7 +45,7 @@ export const POM_HEIGHT_REGISTRY = {
   'L020': { room: 'jerusalem', matRegex: /^FM_PBR_/i, scale: 0.0085, maxOffset: 0.014, shadowStrength: 0.34, clampUv: true, fadeStart: 3.2, fadeEnd: 8.0 },
   'L120': { room: 'jerusalem', matRegex: /^FM_PBR_/i, scale: 0.0080, maxOffset: 0.013, shadowStrength: 0.32, clampUv: true, fadeStart: 3.2, fadeEnd: 8.0 },
   'L130': { room: 'jewish-artifact', matRegex: /^FM_PBR_/i, scale: 0.0085, maxOffset: 0.014, shadowStrength: 0.34, clampUv: true, fadeStart: 3.2, fadeEnd: 8.0 },
-  'K020': { room: 'jerusalem', matRegex: /_PhotoSphere$/i, scale: 0.0105, maxOffset: 0.018, shadowStrength: 0.38, clampUv: false, fadeStart: 3.5, fadeEnd: 9.0 },
+  'K020': { room: 'jerusalem', matRegex: /_PhotoSphere$/i, scale: 0.0046, maxOffset: 0.0072, shadowStrength: 0.24, clampUv: false, fadeStart: 3.5, fadeEnd: 9.0 },
   // Room: gulf (Nano Banana 3 registered POM heightmaps)
   'UAE-1': { room: 'gulf', ...POM_PRESETS.sculpt },
   'UAE-2': { room: 'gulf', ...POM_PRESETS.sculpt },
