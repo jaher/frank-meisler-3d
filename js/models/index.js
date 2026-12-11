@@ -13,7 +13,7 @@ import {
   updateModelStreaming,
   getGlbMemoryStats,
   getMemoryProfile,
-} from './glb-loader.js?v=20261211-01';
+} from './glb-loader.js?v=20261211-02';
 
 export {
   beginRoomSession,
