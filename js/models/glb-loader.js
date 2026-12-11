@@ -18,7 +18,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261211-44';
+import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261211-45';
 
 const DRACO_DECODER_PATH = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 
@@ -27,6 +27,11 @@ let _roomEpoch = 0;
 let _activeRoomId = null;
 let _focusedSkuKey = null;
 let _desiredSkuKeys = new Set();
+let _maxModelAniso = 8;
+
+export function setModelAnisotropy(maxAniso) {
+  _maxModelAniso = Math.max(1, Math.min(16, Number(maxAniso) || 8));
+}
 
 // Room-scoped asset caches (completely cleared & GPU-disposed on room switch!)
 const _lod1Cache = new Map();       // url -> { roomId, epoch, promise, scene, texCount }
@@ -62,8 +67,8 @@ export function getMemoryProfile() {
     maxLod1TexSize: 512,
     maxLod0TexSize: 2048,
     maxFocusedTexSize: 2048,
-    maxAnisoLod0: 8,
-    maxAnisoLod1: 8,
+    maxAnisoLod0: _maxModelAniso,
+    maxAnisoLod1: _maxModelAniso,
   };
 }
 

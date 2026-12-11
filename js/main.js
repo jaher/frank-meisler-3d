@@ -10,7 +10,11 @@
  */
 
 import * as THREE from 'three';
-import { buildGalleryEnvironment } from './shaders.js?v=20261211-44';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+import { buildGalleryEnvironment } from './shaders.js?v=20261211-45';
 import {
   WINGS,
   ROOM_META_MAP,
@@ -18,8 +22,9 @@ import {
   loadCatalog,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261211-44';
-import { buildGalleryRoom } from './gallery.js?v=20261211-44';
+} from './catalog.js?v=20261211-45';
+import { setTextureAnisotropy } from './pbr-textures.js?v=20261211-45';
+import { buildGalleryRoom } from './gallery.js?v=20261211-45';
 import {
   buildSculptureForProduct,
   beginRoomSession,
@@ -30,12 +35,13 @@ import {
   updateModelStreaming,
   getGlbMemoryStats,
   getMemoryProfile,
-} from './models/index.js?v=20261211-44';
-import { FirstPersonWalkthrough } from './walkthrough.js?v=20261211-44';
-import { ProductFolioModal } from './product-folio.js?v=20261211-44';
-import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261211-44';
+  setModelAnisotropy,
+} from './models/index.js?v=20261211-45';
+import { FirstPersonWalkthrough } from './walkthrough.js?v=20261211-45';
+import { ProductFolioModal } from './product-folio.js?v=20261211-45';
+import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261211-45';
 
-export const ASSET_VERSION = '20261211-44';
+export const ASSET_VERSION = '20261211-45';
 
 const ORDERED_ROOM_IDS = Array.from(ROOM_META_MAP.keys());
 
@@ -212,13 +218,42 @@ class FrankMeislerGalleryApp {
     });
   }
 
+  getEffectivePixelRatio() {
+    const profile = getMemoryProfile();
+    const nativeDpr = Math.min(window.devicePixelRatio || 1, 2);
+    // Preserve native device DPR (up to 2x) on Retina desktop & mobile;
+    // apply crisp 1.5x supersampling on 1x non-Retina desktop monitors for clean gold trim, edges & plaques!
+    return profile.isMobile ? nativeDpr : Math.max(1.5, nativeDpr);
+  }
+
+  getAntialiasStatus() {
+    return {
+      mode: this.composer ? 'WebGL2-MSAA+SMAA' : 'WebGL-MSAA',
+      msaaSamples: this._msaaSamples || 0,
+      smaaActive: Boolean(this.smaaPass && this.smaaPass.enabled),
+      dpr: this.renderer ? this.renderer.getPixelRatio() : 1,
+      maxAnisotropy: this._maxAnisotropy || 8,
+    };
+  }
+
+  renderFrame() {
+    if (!this.renderer || !this.scene || !this.camera) return;
+    if (this.composer) {
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
+  }
+
   setupThree() {
+    const profile = getMemoryProfile();
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
       antialias: true,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const dpr = this.getEffectivePixelRatio();
+    this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -227,6 +262,12 @@ class FrankMeislerGalleryApp {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
+
+    // Enable hardware max anisotropic filtering (up to 16x) across ALL architecture, plaques & sculpture maps
+    const maxAniso = Math.min(16, Math.max(8, this.renderer.capabilities.getMaxAnisotropy() || 8));
+    this._maxAnisotropy = maxAniso;
+    setTextureAnisotropy(maxAniso);
+    setModelAnisotropy(maxAniso);
 
     initPomSystem(this.renderer);
     this.getPomStatus = getPomStatus;
@@ -243,6 +284,40 @@ class FrankMeislerGalleryApp {
     this.scene.environmentIntensity = 1.15;
 
     this.camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.04, 80);
+
+    // Multi-stage anti-aliasing pipeline:
+    //  1) WebGL2 HalfFloatType MSAA render target (up to 8x desktop / 4x mobile) resolves geometric edges in linear HDR
+    //  2) OutputPass applies exact ACESFilmic tone mapping + sRGB conversion
+    //  3) SMAAPass (edge-only subpixel morphological AA — never blurs interior textures or plaque lettering!)
+    //     eliminates post-tonemap high-contrast specular aliasing on gold trim, sphere rims & thin silhouettes
+    this.composer = null;
+    this.smaaPass = null;
+    this._msaaSamples = 0;
+    try {
+      const isWebGL2 = Boolean(this.renderer.capabilities.isWebGL2);
+      const maxSamples = isWebGL2 ? (this.renderer.capabilities.maxSamples || 4) : 0;
+      const samples = isWebGL2 ? Math.min(maxSamples, profile.isMobile ? 4 : 8) : 0;
+      this._msaaSamples = samples;
+      const rtW = Math.max(1, Math.floor(window.innerWidth * dpr));
+      const rtH = Math.max(1, Math.floor(window.innerHeight * dpr));
+      const rt = new THREE.WebGLRenderTarget(rtW, rtH, {
+        type: isWebGL2 ? THREE.HalfFloatType : THREE.UnsignedByteType,
+        samples,
+      });
+      const composer = new EffectComposer(this.renderer, rt);
+      composer.setPixelRatio(dpr);
+      composer.setSize(window.innerWidth, window.innerHeight);
+      composer.addPass(new RenderPass(this.scene, this.camera));
+      composer.addPass(new OutputPass());
+      const smaaPass = new SMAAPass(rtW, rtH);
+      composer.addPass(smaaPass);
+      this.composer = composer;
+      this.smaaPass = smaaPass;
+    } catch (err) {
+      console.warn('EffectComposer MSAA+SMAA fallback to direct WebGL MSAA:', err);
+      this.composer = null;
+      this.smaaPass = null;
+    }
 
     this.walkthrough = new FirstPersonWalkthrough(this.camera, this.canvas, {
       onPointerLockChange: (locked) => {
@@ -682,10 +757,15 @@ class FrankMeislerGalleryApp {
 
   bindEvents() {
     window.addEventListener('resize', () => {
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      const dpr = this.getEffectivePixelRatio();
+      this.renderer.setPixelRatio(dpr);
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(window.innerWidth, window.innerHeight);
+      if (this.composer) {
+        this.composer.setPixelRatio(dpr);
+        this.composer.setSize(window.innerWidth, window.innerHeight);
+      }
       this.requestRender();
     });
 
@@ -1084,7 +1164,7 @@ class FrankMeislerGalleryApp {
 
     this._needsRender = false;
     updatePomPerfWatchdog(dt);
-    this.renderer.render(this.scene, this.camera);
+    this.renderFrame();
   }
 }
 

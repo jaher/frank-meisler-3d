@@ -15,7 +15,25 @@ import * as THREE from 'three';
 const _CACHE = new Map();
 
 const ARCH_TEX_SIZE = 512;
-const ARCH_ANISO = 8;
+let _maxAniso = 8;
+
+export function setTextureAnisotropy(maxAniso) {
+  const n = Math.max(1, Math.min(16, Number(maxAniso) || 8));
+  _maxAniso = n;
+  for (const bundle of _CACHE.values()) {
+    if (!bundle) continue;
+    for (const tex of Object.values(bundle)) {
+      if (tex && tex.isTexture) {
+        tex.anisotropy = _maxAniso;
+        tex.needsUpdate = true;
+      }
+    }
+  }
+}
+
+export function getTextureAnisotropy() {
+  return _maxAniso;
+}
 
 // Fast deterministic toroidal hash & multi-octave seamless value noise
 function hash2(ix, iy, p, seed) {
@@ -115,7 +133,7 @@ function buildNormalDataTexture(height, size, strength = 2.0) {
   tex.generateMipmaps = true;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
-  tex.anisotropy = ARCH_ANISO;
+  tex.anisotropy = _maxAniso;
   tex.needsUpdate = true;
   return tex;
 }
@@ -137,7 +155,7 @@ function buildGrayDataTexture(arr, size) {
   tex.generateMipmaps = true;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
-  tex.anisotropy = ARCH_ANISO;
+  tex.anisotropy = _maxAniso;
   tex.needsUpdate = true;
   return tex;
 }
@@ -150,7 +168,7 @@ function buildSRGBDataTexture(rgba, size) {
   tex.generateMipmaps = true;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
-  tex.anisotropy = ARCH_ANISO;
+  tex.anisotropy = _maxAniso;
   tex.needsUpdate = true;
   return tex;
 }
@@ -1063,7 +1081,7 @@ export function createFolioBookSpreadTextures(roomTitle, roomSubtitle, pieceCoun
 
   const map = new THREE.CanvasTexture(c);
   map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 8;
+  map.anisotropy = _maxAniso;
 
   // Paired cotton-rag paper micro-fiber normal & roughness maps
   const paperBase = getOrBuild('ragPaperPbr', () => {

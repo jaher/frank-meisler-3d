@@ -13,7 +13,8 @@ import {
   updateModelStreaming,
   getGlbMemoryStats,
   getMemoryProfile,
-} from './glb-loader.js?v=20261211-44';
+  setModelAnisotropy,
+} from './glb-loader.js?v=20261211-45';
 
 export {
   beginRoomSession,
@@ -24,6 +25,7 @@ export {
   updateModelStreaming,
   getGlbMemoryStats,
   getMemoryProfile,
+  setModelAnisotropy,
 };
 
 export function buildSculptureForProduct(roomId, product, assetVersion, opts) {

@@ -16,7 +16,7 @@
  */
 
 import * as THREE from 'three';
-import { formatPrice, formatDims } from './catalog.js?v=20261211-44';
+import { formatPrice, formatDims } from './catalog.js?v=20261211-45';
 import {
   getNeroMarbleTextures,
   getMezzanineParquetTextures,
@@ -32,8 +32,9 @@ import {
   getMoroccoLeatherTextures,
   getAlabasterTextures,
   createFolioBookSpreadTextures,
-} from './pbr-textures.js?v=20261211-44';
-import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261211-44';
+  getTextureAnisotropy,
+} from './pbr-textures.js?v=20261211-45';
+import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261211-45';
 
 export const CEILING_H = 6.40;
 export const MEZZ_Y = 3.12;
@@ -391,7 +392,9 @@ function makeWallSignTexture(title, subtitle) {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = getTextureAnisotropy();
   return tex;
 }
 
@@ -438,16 +441,19 @@ function makeMezzaninePlaqueTexture(heading, subheading, lines) {
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = getTextureAnisotropy();
   return tex;
 }
 
-/** Render a crisp 512x160 museum plinth label plaque (title + price + dimensions); deduplicated per SKU for VRAM efficiency. */
+/** Render a crisp 1.5x supersampled (768x240) museum plinth label plaque with max hardware anisotropy; deduplicated per SKU. */
 function makePlinthLabelTexture(product) {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 160;
+  canvas.width = 768;
+  canvas.height = 240;
   const ctx = canvas.getContext('2d');
+  ctx.scale(1.5, 1.5);
 
   ctx.fillStyle = '#121216';
   ctx.fillRect(0, 0, 512, 160);
@@ -473,7 +479,9 @@ function makePlinthLabelTexture(product) {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = getTextureAnisotropy();
   return tex;
 }
 
