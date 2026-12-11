@@ -10,21 +10,29 @@
  */
 
 import * as THREE from 'three';
-import { buildGalleryEnvironment } from './shaders.js?v=20261210-60';
+import { buildGalleryEnvironment } from './shaders.js?v=20261210-61';
 import {
   WINGS,
   ROOM_META_MAP,
   loadCatalog,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261210-60';
-import { buildGalleryRoom } from './gallery.js?v=20261210-60';
-import { buildSculptureForProduct } from './models/index.js?v=20261210-60';
-import { FirstPersonWalkthrough } from './walkthrough.js?v=20261210-60';
-import { ProductFolioModal } from './product-folio.js?v=20261210-60';
-import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261210-60';
+} from './catalog.js?v=20261210-61';
+import { buildGalleryRoom } from './gallery.js?v=20261210-61';
+import {
+  buildSculptureForProduct,
+  beginRoomSession,
+  disposeRoomGlbAssets,
+  ensureFullResForContainer,
+  updateModelStreaming,
+  getGlbMemoryStats,
+  getMemoryProfile,
+} from './models/index.js?v=20261210-61';
+import { FirstPersonWalkthrough } from './walkthrough.js?v=20261210-61';
+import { ProductFolioModal } from './product-folio.js?v=20261210-61';
+import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261210-61';
 
-export const ASSET_VERSION = '20261210-60';
+export const ASSET_VERSION = '20261210-61';
 
 const ORDERED_ROOM_IDS = Array.from(ROOM_META_MAP.keys());
 
@@ -83,6 +91,10 @@ class FrankMeislerGalleryApp {
     this.lastTapTime = 0;
     this.scaleVisible = true;
     this.isLoaded = false;
+    this._needsRender = true;
+    this._lastActivityAt = performance.now();
+    this._lastStreamAt = 0;
+    this._lastCamSig = '';
 
     this.raycaster = new THREE.Raycaster();
     this.pointerNdc = new THREE.Vector2(-99, -99);
@@ -156,23 +168,60 @@ class FrankMeislerGalleryApp {
     }
   }
 
+  requestRender({ updateShadows = false } = {}) {
+    this._needsRender = true;
+    this._lastActivityAt = performance.now();
+    if (updateShadows && this.renderer) {
+      this.renderer.shadowMap.needsUpdate = true;
+    }
+  }
+
+  getMemoryStats() {
+    return {
+      ...getGlbMemoryStats(),
+      renderer: this.renderer ? {
+        geometries: this.renderer.info.memory.geometries,
+        textures: this.renderer.info.memory.textures,
+        calls: this.renderer.info.render.calls,
+        triangles: this.renderer.info.render.triangles,
+        dpr: this.renderer.getPixelRatio(),
+      } : null,
+    };
+  }
+
+  ensureFullResForEntry(entry) {
+    if (!entry?.sculpture) return Promise.resolve(false);
+    return ensureFullResForContainer(entry.sculpture, {
+      priority: 0,
+      onSwap: () => this.requestRender({ updateShadows: true }),
+    });
+  }
+
   setupThree() {
+    const profile = getMemoryProfile();
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
-      antialias: true,
+      antialias: !profile.isMobile,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const maxDpr = profile.lowMem ? 1.25 : 1.5;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
 
     initPomSystem(this.renderer);
     this.getPomStatus = getPomStatus;
-    this.setPomMode = setPomMode;
+    this.setPomMode = (mode) => {
+      const res = setPomMode(mode);
+      this.requestRender();
+      return res;
+    };
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0b0b0d);
@@ -320,11 +369,21 @@ class FrankMeislerGalleryApp {
     this.hoveredEntry = null;
     this.hideTooltip();
 
+    const prevRoomId = this.activeRoomId;
     if (this.currentRoom) {
       this.scene.remove(this.currentRoom.root);
       this.currentRoom.dispose();
+      this.currentRoom = null;
+    }
+    // Free EVERY cached GLB geometry, material, embedded texture & POM heightmap of the prior room!
+    if (prevRoomId) {
+      disposeRoomGlbAssets(prevRoomId);
+    }
+    if (this.renderer?.renderLists) {
+      this.renderer.renderLists.dispose();
     }
 
+    const epoch = beginRoomSession(roomId);
     this.activeRoomId = roomId;
     this.activeWingId = roomMeta.wingId;
     const products = this.catalog.byRoom.get(roomId) || [];
@@ -334,11 +393,26 @@ class FrankMeislerGalleryApp {
       roomMeta,
       nextRoomMeta,
       products,
-      buildModelFn: (p) => buildSculptureForProduct(roomId, p, ASSET_VERSION),
+      buildModelFn: (p, opts = {}) => buildSculptureForProduct(roomId, p, ASSET_VERSION, {
+        ...opts,
+        onLoaded: () => this.requestRender({ updateShadows: true }),
+      }),
     });
+    this.currentRoom.roomEpoch = epoch;
     this.currentRoom.modelsLoaded = false;
     this.currentRoom.readyPromise.then(() => {
-      if (this.currentRoom) this.currentRoom.modelsLoaded = true;
+      if (this.currentRoom && this.currentRoom.roomEpoch === epoch) {
+        this.currentRoom.modelsLoaded = true;
+        this.requestRender({ updateShadows: true });
+        // Immediately kick off proximity LOD0 streaming for sculptures nearest entrance!
+        updateModelStreaming(
+          this.camera,
+          this.currentRoom,
+          this.focusedEntry,
+          this.hoveredEntry,
+          () => this.requestRender({ updateShadows: true })
+        );
+      }
     }).catch((err) => {
       console.error(`Failed loading GLB models for room ${roomId}:`, err);
     });
@@ -346,6 +420,7 @@ class FrankMeislerGalleryApp {
     this.scene.add(this.currentRoom.root);
 
     this.walkthrough.setRoom(this.currentRoom);
+    this.requestRender({ updateShadows: true });
 
     this.footerWing.textContent = roomMeta.wingLabel;
     this.footerRoom.textContent = roomMeta.label.toUpperCase();
@@ -372,6 +447,9 @@ class FrankMeislerGalleryApp {
     }
     this.focusedEntry = entry;
     this.targetFov = this.getZoomFovForEntry(entry);
+    // Immediately stream full-resolution LOD0 + 512-layer POM for the zoomed sculpture!
+    this.ensureFullResForEntry(entry);
+    this.requestRender();
 
     const dist = this.walkthrough.pos.distanceTo(entry.focusPos);
     const duration = Math.max(0.38, Math.min(0.88, 0.36 + dist * 0.10));
@@ -421,6 +499,8 @@ class FrankMeislerGalleryApp {
     this.selectedEntry = entry;
     this.focusedEntry = entry;
     this.targetFov = this.getZoomFovForEntry(entry);
+    this.ensureFullResForEntry(entry);
+    this.requestRender();
     this.hideTooltip();
 
     const list = this.currentRoom?.interactables || [];
@@ -584,10 +664,26 @@ class FrankMeislerGalleryApp {
 
   bindEvents() {
     window.addEventListener('resize', () => {
+      const profile = getMemoryProfile();
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, profile.lowMem ? 1.25 : 1.5));
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(window.innerWidth, window.innerHeight);
+      this.requestRender();
     });
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) {
+        this.clock.getDelta(); // Reset clock delta so resuming from background never spikes dt
+        this.requestRender();
+      }
+    });
+
+    for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown']) {
+      window.addEventListener(ev, () => {
+        this._lastActivityAt = performance.now();
+      }, { passive: true });
+    }
 
     document.addEventListener('pointerdown', (e) => {
       if (!this.roomJumpMenu.classList.contains('hidden')) {
@@ -711,6 +807,7 @@ class FrankMeislerGalleryApp {
       btnScale.setAttribute('aria-pressed', String(this.scaleVisible));
       if (this.currentRoom) {
         this.currentRoom.scaleGroup.visible = this.scaleVisible;
+        this.requestRender({ updateShadows: true });
       }
     });
 
@@ -882,14 +979,20 @@ class FrankMeislerGalleryApp {
 
   animate() {
     requestAnimationFrame(() => this.animate());
-    const dt = Math.min(this.clock.getDelta(), 0.05);
 
-    updatePomPerfWatchdog(dt);
+    // Pause all WebGL rendering when browser tab is hidden (0% GPU/CPU background burn)
+    if (document.hidden) return;
+
+    const dt = Math.min(this.clock.getDelta(), 0.05);
+    const now = performance.now();
+
     this.walkthrough.update(dt);
 
+    let fovMoving = false;
     if (Math.abs(this.camera.fov - this.targetFov) > 0.05) {
       this.camera.fov += (this.targetFov - this.camera.fov) * Math.min(1, dt * 7.5);
       this.camera.updateProjectionMatrix();
+      fovMoving = true;
     }
 
     if (this.walkthrough.isPointerLocked && this.currentRoom) {
@@ -913,16 +1016,49 @@ class FrankMeislerGalleryApp {
       }
     }
 
+    let hasRevolving = false;
     if (this.currentRoom) {
       for (const entry of this.currentRoom.interactables) {
         const rev = entry.revolveTarget || entry.sculpture?.userData?.revolveTarget;
         if (rev) {
           const active = entry === this.selectedEntry || entry === this.focusedEntry || entry === this.hoveredEntry;
           rev.rotation.y += dt * (active ? 0.55 : 0.10);
+          hasRevolving = true;
         }
+      }
+
+      // Periodically run distance/frustum/focus LOD0 streaming & LRU eviction (every 180ms)
+      if (now - this._lastStreamAt >= 180) {
+        this._lastStreamAt = now;
+        updateModelStreaming(
+          this.camera,
+          this.currentRoom,
+          this.focusedEntry,
+          this.hoveredEntry,
+          () => this.requestRender({ updateShadows: true })
+        );
       }
     }
 
+    // Detect camera motion/rotation or active interaction so static rooms pause GPU rendering when idle!
+    const camSig = `${this.camera.position.x.toFixed(4)},${this.camera.position.y.toFixed(4)},${this.camera.position.z.toFixed(4)},${this.camera.rotation.y.toFixed(4)},${this.camera.rotation.x.toFixed(4)},${this.camera.fov.toFixed(2)}`;
+    const camChanged = camSig !== this._lastCamSig;
+    if (camChanged) this._lastCamSig = camSig;
+
+    const isActive =
+      this._needsRender ||
+      camChanged ||
+      fovMoving ||
+      hasRevolving ||
+      Boolean(this.walkthrough.glide) ||
+      this.walkthrough.isDraggingLook ||
+      this.walkthrough.keys.size > 0 ||
+      (now - this._lastActivityAt) < 450;
+
+    if (!isActive) return;
+
+    this._needsRender = false;
+    updatePomPerfWatchdog(dt);
     this.renderer.render(this.scene, this.camera);
   }
 }

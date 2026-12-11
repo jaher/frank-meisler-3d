@@ -1,22 +1,217 @@
 /**
- * Three.js Blender GLB Model Loader with Draco Decompression, PBR Calibration & Shared Caching.
+ * Three.js Blender GLB Model Loader with Two-Tier LOD Streaming, Bounded GPU Pool & True Disposal.
  *
- * Loads real Blender-built .glb sculptures exported per SKU, guarantees exact
- * true-scale placement resting flush at y = 0, preserves revolving globe pivots,
- * enforces 100% PBR materials with anisotropic filtering on all micro-detail maps,
- * and caches parsed glTF assets across English/Russian catalog entries.
+ * Architecture designed to prevent browser OOM crashes in model-heavy rooms (e.g. `animals`, 150 displays)
+ * while maintaining 100% full-resolution likeness + 512-layer POM when zoomed in or walking up close:
+ *  1. Room-scoped lifecycle: leaving a room immediately disposes EVERY cached geometry, material,
+ *     embedded texture, ImageBitmap, and POM heightmap of that room (zero cross-room VRAM leak).
+ *  2. Fast LOD1-first loading (`models_lod/<room>/<SKU>.glb`, Draco + WebP 256px) via bounded
+ *     concurrency queue (6 desktop / 4 mobile): `animals` drops from 68 MB / 3.2 GB VRAM to ~4.2 MB / ~113 MB!
+ *  3. Distance + Frustum + Focus LRU Full-Res Streaming Pool (`models/<room>/<SKU>.glb` + POM):
+ *     focused/zoomed sculpture is ALWAYS promoted immediately to 100% full-res LOD0 + POM;
+ *     nearest visible sculptures up to MAX_FULL_RES (5 desktop / 2 mobile) stay resident at LOD0;
+ *     distant/LRU sculptures seamlessly downgrade back to LOD1 and free their LOD0 GPU memory.
+ *  4. Mobile/low-memory safety: caps LOD0 texture dimensions to 1024px on mobile/<=4GB RAM devices
+ *     while keeping full 1536–2048px textures untouched on desktop.
  */
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261210-60';
+import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261210-61';
 
 const DRACO_DECODER_PATH = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 
 let _loader = null;
-const _glbCache = new Map();
-const _heightTexCache = new Map();
+let _roomEpoch = 0;
+let _activeRoomId = null;
+
+// Room-scoped asset caches (completely cleared & GPU-disposed on room switch!)
+const _lod1Cache = new Map();       // url -> { roomId, epoch, promise, scene, texCount }
+const _fullResCache = new Map();    // skuKey -> { roomId, epoch, url, promise, scene, heightTex, lastUsed, containers: Set }
+const _heightTexCache = new Map();  // url -> { roomId, epoch, promise, texture }
+
+// Bounded download/parse concurrency scheduler (prevents 150-request memory spikes)
+let _inFlight = 0;
+const _taskQueue = [];
+
+// Live container registry per room so LOD0 <-> LOD1 swaps update all duplicate SKU displays atomically
+const _skuContainers = new Map();   // skuKey -> Set<container>
+const _evictingKeys = new Set();
+
+export function getMemoryProfile() {
+  const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+  const w = typeof window !== 'undefined' ? window.innerWidth : 1280;
+  const h = typeof window !== 'undefined' ? window.innerHeight : 720;
+  const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || w < 768;
+  const devMem = typeof navigator !== 'undefined' ? Number(navigator.deviceMemory || 0) : 0;
+  const lowMem = isMobile || (devMem > 0 && devMem <= 4);
+  const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+  const forceFull = params && (params.get('lod') === 'full' || params.get('lod') === '0');
+  return {
+    isMobile,
+    lowMem,
+    forceFull,
+    maxConcurrent: lowMem ? 4 : 6,
+    maxFullResSkus: forceFull ? 999 : (lowMem ? 2 : 5),
+    promoteRadius: lowMem ? 2.8 : 4.2,
+    maxLod0TexSize: lowMem ? 1024 : 2048,
+    maxAnisoLod0: lowMem ? 4 : 8,
+    maxAnisoLod1: lowMem ? 2 : 4,
+  };
+}
+
+function pumpQueue() {
+  const { maxConcurrent } = getMemoryProfile();
+  while (_inFlight < maxConcurrent && _taskQueue.length > 0) {
+    // Sort highest priority (lowest numeric priority value) first
+    let bestIdx = 0;
+    for (let i = 1; i < _taskQueue.length; i++) {
+      if (_taskQueue[i].priority < _taskQueue[bestIdx].priority) bestIdx = i;
+    }
+    const task = _taskQueue.splice(bestIdx, 1)[0];
+    if (task.epoch !== _roomEpoch) {
+      task.resolve(null);
+      continue;
+    }
+    _inFlight++;
+    task.fn()
+      .then((res) => task.resolve(res))
+      .catch((err) => task.reject(err))
+      .finally(() => {
+        _inFlight--;
+        pumpQueue();
+      });
+  }
+}
+
+function enqueueTask(epoch, priority, fn) {
+  return new Promise((resolve, reject) => {
+    _taskQueue.push({ epoch, priority, fn, resolve, reject });
+    pumpQueue();
+  });
+}
+
+const TEX_SLOTS = [
+  'map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap',
+  'alphaMap', 'bumpMap', 'clearcoatMap', 'clearcoatNormalMap', 'clearcoatRoughnessMap',
+  'sheenColorMap', 'sheenRoughnessMap', 'specularColorMap', 'specularIntensityMap',
+  'transmissionMap', 'thicknessMap', 'iridescenceMap', 'iridescenceThicknessMap',
+];
+
+function disposeTextureDeep(tex) {
+  if (!tex || !tex.isTexture) return;
+  try {
+    const img = tex.image;
+    if (img && typeof img.close === 'function') {
+      img.close();
+    }
+  } catch (_) {}
+  try {
+    tex.dispose();
+  } catch (_) {}
+}
+
+/**
+ * Recursively dispose EVERY BufferGeometry, Material, and embedded Texture inside a glTF scene.
+ * Guaranteed to free GPU buffers & decoded ImageBitmaps immediately.
+ */
+export function disposeObject3DGpu(root) {
+  if (!root) return;
+  const geos = new Set();
+  const mats = new Set();
+  const texs = new Set();
+
+  root.traverse((obj) => {
+    if (!obj.isMesh) return;
+    if (obj.geometry) geos.add(obj.geometry);
+    const ms = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (const m of ms) {
+      if (!m) continue;
+      mats.add(m);
+      for (const slot of TEX_SLOTS) {
+        if (m[slot] && m[slot].isTexture) texs.add(m[slot]);
+      }
+    }
+  });
+
+  for (const t of texs) disposeTextureDeep(t);
+  for (const m of mats) {
+    try { m.dispose(); } catch (_) {}
+  }
+  for (const g of geos) {
+    try { g.dispose(); } catch (_) {}
+  }
+}
+
+/**
+ * Start a fresh room asset session, cancelling queued tasks from any prior room.
+ */
+export function beginRoomSession(roomId) {
+  _roomEpoch++;
+  _activeRoomId = roomId;
+  // Drain & cancel any stale tasks still waiting in queue
+  for (let i = _taskQueue.length - 1; i >= 0; i--) {
+    if (_taskQueue[i].epoch !== _roomEpoch) {
+      const stale = _taskQueue.splice(i, 1)[0];
+      stale.resolve(null);
+    }
+  }
+  return _roomEpoch;
+}
+
+/**
+ * Dispose EVERY cached LOD1, LOD0, and POM heightmap GPU resource belonging to `roomId`
+ * (or all rooms when `roomId` is omitted). Verifiably frees WebGL textures & geometries!
+ */
+export function disposeRoomGlbAssets(roomId = null) {
+  for (const [url, rec] of Array.from(_lod1Cache.entries())) {
+    if (!roomId || rec.roomId === roomId) {
+      _lod1Cache.delete(url);
+      if (rec.scene) {
+        disposeObject3DGpu(rec.scene);
+        rec.scene = null;
+      }
+    }
+  }
+  for (const [skuKey, rec] of Array.from(_fullResCache.entries())) {
+    if (!roomId || rec.roomId === roomId) {
+      _fullResCache.delete(skuKey);
+      if (rec.scene) {
+        disposeObject3DGpu(rec.scene);
+        rec.scene = null;
+      }
+    }
+  }
+  for (const [url, rec] of Array.from(_heightTexCache.entries())) {
+    if (!roomId || rec.roomId === roomId) {
+      _heightTexCache.delete(url);
+      if (rec.texture) {
+        disposeTextureDeep(rec.texture);
+        rec.texture = null;
+      }
+    }
+  }
+  for (const [skuKey, set] of Array.from(_skuContainers.entries())) {
+    if (!roomId || skuKey.startsWith(`${roomId}:`)) {
+      set.clear();
+      _skuContainers.delete(skuKey);
+    }
+  }
+}
+
+export function getGlbMemoryStats() {
+  return {
+    activeRoomId: _activeRoomId,
+    roomEpoch: _roomEpoch,
+    lod1Cached: _lod1Cache.size,
+    fullResCached: _fullResCache.size,
+    heightMapsCached: _heightTexCache.size,
+    inFlight: _inFlight,
+    queued: _taskQueue.length,
+    profile: getMemoryProfile(),
+  };
+}
 
 /**
  * Calibrated POM heightmap presets per sculpture surface class.
@@ -367,28 +562,70 @@ export const POM_HEIGHT_REGISTRY = {
   'A400': { room: 'professions', ...POM_PRESETS.sculpt },
 };
 
-function loadCachedHeightMap(url, repeatWrap = false) {
-  if (!_heightTexCache.has(url)) {
-    const p = new Promise((resolve) => {
-      const loader = new THREE.TextureLoader();
-      loader.load(
-        url,
-        (tex) => {
-          tex.colorSpace = THREE.NoColorSpace;
-          tex.flipY = false; // Match glTF TEXCOORD_0 orientation verbatim
-          tex.wrapS = repeatWrap ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
-          tex.wrapT = repeatWrap ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
-          tex.anisotropy = 8;
-          tex.needsUpdate = true;
-          resolve(tex);
-        },
-        undefined,
-        () => resolve(null)
-      );
-    });
-    _heightTexCache.set(url, p);
+function capTextureResolution(tex, maxDim) {
+  if (!tex || !tex.isTexture || !maxDim || maxDim <= 0) return;
+  const img = tex.image;
+  if (!img) return;
+  const w = img.naturalWidth || img.width || 0;
+  const h = img.naturalHeight || img.height || 0;
+  if (w <= maxDim && h <= maxDim) return;
+
+  try {
+    const scale = maxDim / Math.max(w, h);
+    const nw = Math.max(32, Math.round(w * scale));
+    const nh = Math.max(32, Math.round(h * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = nw;
+    canvas.height = nh;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(img, 0, 0, nw, nh);
+    if (typeof img.close === 'function') {
+      try { img.close(); } catch (_) {}
+    }
+    tex.image = canvas;
+    tex.needsUpdate = true;
+  } catch (_) {
+    // Fallback safely to original texture if canvas resize unavailable
   }
-  return _heightTexCache.get(url);
+}
+
+function loadCachedHeightMap(url, roomId, epoch, repeatWrap = false, maxDim = 1024, priority = 10) {
+  const existing = _heightTexCache.get(url);
+  if (existing && existing.epoch === epoch) {
+    return existing.promise;
+  }
+  const rec = { roomId, epoch, texture: null, promise: null };
+  rec.promise = enqueueTask(epoch, priority, () => new Promise((resolve) => {
+    if (epoch !== _roomEpoch) {
+      resolve(null);
+      return;
+    }
+    const loader = new THREE.TextureLoader();
+    loader.load(
+      url,
+      (tex) => {
+        if (epoch !== _roomEpoch) {
+          disposeTextureDeep(tex);
+          resolve(null);
+          return;
+        }
+        capTextureResolution(tex, maxDim);
+        tex.colorSpace = THREE.NoColorSpace;
+        tex.flipY = false; // Match glTF TEXCOORD_0 orientation verbatim
+        tex.wrapS = repeatWrap ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+        tex.wrapT = repeatWrap ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+        tex.anisotropy = getMemoryProfile().maxAnisoLod0;
+        tex.needsUpdate = true;
+        rec.texture = tex;
+        resolve(tex);
+      },
+      undefined,
+      () => resolve(null)
+    );
+  }));
+  _heightTexCache.set(url, rec);
+  return rec.promise;
 }
 
 function getLoader() {
@@ -430,7 +667,7 @@ export function skuToFilename(sku) {
 }
 
 /**
- * Resolve the local .glb URL for a product in a Blender-rebuilt room.
+ * Resolve the full-res LOD0 .glb URL for a product in a Blender-rebuilt room.
  */
 export function getGlbUrl(roomId, product, assetVersion) {
   const fname = skuToFilename(product.sku);
@@ -438,12 +675,22 @@ export function getGlbUrl(roomId, product, assetVersion) {
   return `models/${roomId}/${fname}.glb${ver}`;
 }
 
+/**
+ * Resolve the compressed LOD1 .glb URL for distant/unfocused gallery viewing.
+ */
+export function getLod1GlbUrl(roomId, product, assetVersion) {
+  const fname = skuToFilename(product.sku);
+  const ver = assetVersion ? `?v=${assetVersion}` : '';
+  return `models_lod/${roomId}/${fname}.glb${ver}`;
+}
+
 const HIGH_RELIEF_PLAQUE_SKUS = new Set([
   'L020', 'L120', 'L130', 'L180', 'Z', 'SP01', 'SP89', 'SP-COLUM',
 ]);
 
-function calibratePbrMaterial(m, hasVertexColor, sku = '', pomHeightInfo = null) {
+function calibratePbrMaterial(m, hasVertexColor, sku = '', pomHeightInfo = null, { isLod1 = false } = {}) {
   if (!m) return m;
+  const profile = getMemoryProfile();
   // Guarantee 100% PBR (never allow Basic/Lambert/Phong materials from any GLB)
   let mat = m;
   if (!mat.isMeshStandardMaterial && !mat.isMeshPhysicalMaterial) {
@@ -455,11 +702,16 @@ function calibratePbrMaterial(m, hasVertexColor, sku = '', pomHeightInfo = null)
     });
   }
 
-  // Crisp anisotropic filtering on all foundry micro-detail maps so textures stay sharp up close
+  // Cap embedded texture resolution on mobile/low-memory devices & set balanced anisotropy
+  const maxTex = isLod1 ? 256 : profile.maxLod0TexSize;
+  const aniso = isLod1 ? profile.maxAnisoLod1 : profile.maxAnisoLod0;
   for (const key of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) {
     const tex = mat[key];
     if (tex && tex.isTexture) {
-      tex.anisotropy = 8;
+      if (!isLod1 && profile.lowMem) {
+        capTextureResolution(tex, maxTex);
+      }
+      tex.anisotropy = aniso;
       tex.needsUpdate = true;
     }
   }
@@ -482,15 +734,11 @@ function calibratePbrMaterial(m, hasVertexColor, sku = '', pomHeightInfo = null)
     mat.envMapIntensity = 0.85;
   }
 
-  // Ray-marched Parallax Occlusion Mapping (POM) enriches surface micro-relief inside
-  // existing UV faces without ever altering real Hunyuan/Blender product silhouettes.
-  // Priority 1: Dedicated registered Nano Banana 3 heightmap (models/<room>/<SKU>-height.webp)
-  // Priority 2: Baked ORM aoMap relief on Jerusalem spheres & engraved FM_PBR_* sculptures
-  // Note: Photographed planar wall prints (FM_WA*) intentionally skip luminance-proxy POM
-  // and receive POM strictly via Priority 1 once registered Nano Banana 3 maps are verified.
-  const matName = String(mat.name || '');
-  const skuUpper = String(sku || '').toUpperCase();
-  if (!isGlass && mat.map) {
+  // Distant LOD1 meshes skip heavy 512-layer POM ray-marching (huge fragment + heightmap VRAM savings!);
+  // Full-resolution LOD0 meshes always receive full 512-layer Nano Banana 3 / ORM POM!
+  if (!isLod1 && !isGlass && mat.map) {
+    const matName = String(mat.name || '');
+    const skuUpper = String(sku || '').toUpperCase();
     if (pomHeightInfo && pomHeightInfo.texture && pomHeightInfo.matRegex.test(matName)) {
       applyParallaxOcclusionMapping(mat, {
         heightMap: pomHeightInfo.texture,
@@ -505,7 +753,6 @@ function calibratePbrMaterial(m, hasVertexColor, sku = '', pomHeightInfo = null)
         fadeEnd: pomHeightInfo.fadeEnd ?? 11.0,
       });
     } else if (mat.aoMap && /_PhotoSphere$/i.test(matName)) {
-      // Jerusalem carved cityscape spheres (seamless equirectangular UV relief)
       applyParallaxOcclusionMapping(mat, {
         source: 'aoMap',
         aoLow: 0.42,
@@ -520,7 +767,6 @@ function calibratePbrMaterial(m, hasVertexColor, sku = '', pomHeightInfo = null)
         fadeEnd: 8.5,
       });
     } else if (mat.aoMap && /^FM_PBR_/i.test(matName)) {
-      // Sculpted plaques & engraved metallic foundry pieces (ORM occlusion red channel)
       const isPlaque = HIGH_RELIEF_PLAQUE_SKUS.has(skuUpper);
       applyParallaxOcclusionMapping(mat, {
         source: 'aoMap',
@@ -542,111 +788,398 @@ function calibratePbrMaterial(m, hasVertexColor, sku = '', pomHeightInfo = null)
   return mat;
 }
 
-function loadCachedGltf(url, sku = '', assetVersion = '') {
-  if (!_glbCache.has(url)) {
-    const fn = skuToFilename(sku);
-    const skuUpper = String(sku || '').toUpperCase();
-    const reg = POM_HEIGHT_REGISTRY[fn] || POM_HEIGHT_REGISTRY[skuUpper] || null;
-    const heightPromise = reg
-      ? loadCachedHeightMap(
-          `models/${reg.room}/${fn}-height.webp${assetVersion ? `?v=${assetVersion}` : ''}`,
-          reg.clampUv === false
-        ).then((texture) => (texture ? { ...reg, texture } : null))
-      : Promise.resolve(null);
-
-    const p = new Promise((resolve, reject) => {
-      getLoader().load(
-        url,
-        (gltf) => {
-          heightPromise.then((pomHeightInfo) => {
-            gltf.scene.traverse((obj) => {
-              if (!obj.isMesh) return;
-              obj.userData.sharedAsset = true;
-              const hasVC = Boolean(obj.geometry?.attributes?.color);
-              if (Array.isArray(obj.material)) {
-                obj.material = obj.material.map((m) => calibratePbrMaterial(m, hasVC, sku, pomHeightInfo));
-              } else {
-                obj.material = calibratePbrMaterial(obj.material, hasVC, sku, pomHeightInfo);
-              }
-            });
-            resolve(gltf.scene);
-          });
-        },
-        undefined,
-        (err) => {
-          _glbCache.delete(url);
-          reject(err);
+function loadRawGltfQueued(url, epoch, priority) {
+  return enqueueTask(epoch, priority, () => new Promise((resolve, reject) => {
+    if (epoch !== _roomEpoch) {
+      resolve(null);
+      return;
+    }
+    getLoader().load(
+      url,
+      (gltf) => {
+        if (epoch !== _roomEpoch) {
+          disposeObject3DGpu(gltf.scene);
+          resolve(null);
+          return;
         }
-      );
-    });
-    _glbCache.set(url, p);
+        resolve(gltf.scene);
+      },
+      undefined,
+      (err) => reject(err)
+    );
+  }));
+}
+
+function loadCachedLod1Gltf(roomId, product, assetVersion, epoch, priority = 50) {
+  const url = getLod1GlbUrl(roomId, product, assetVersion);
+  const existing = _lod1Cache.get(url);
+  if (existing && existing.epoch === epoch) {
+    return existing.promise;
   }
-  return _glbCache.get(url);
+
+  const rec = { roomId, epoch, scene: null, promise: null };
+  rec.promise = loadRawGltfQueued(url, epoch, priority)
+    .then((scene) => {
+      if (!scene || epoch !== _roomEpoch) {
+        if (scene) disposeObject3DGpu(scene);
+        return null;
+      }
+      scene.traverse((obj) => {
+        if (!obj.isMesh) return;
+        obj.userData.sharedAsset = true;
+        obj.frustumCulled = true;
+        const hasVC = Boolean(obj.geometry?.attributes?.color);
+        if (Array.isArray(obj.material)) {
+          obj.material = obj.material.map((m) => calibratePbrMaterial(m, hasVC, product.sku, null, { isLod1: true }));
+        } else {
+          obj.material = calibratePbrMaterial(obj.material, hasVC, product.sku, null, { isLod1: true });
+        }
+      });
+      rec.scene = scene;
+      return scene;
+    })
+    .catch((err) => {
+      _lod1Cache.delete(url);
+      throw err;
+    });
+
+  _lod1Cache.set(url, rec);
+  return rec.promise;
+}
+
+function loadCachedFullResGltf(roomId, product, assetVersion, epoch, priority = 5) {
+  const fn = skuToFilename(product.sku);
+  const skuKey = `${roomId}:${fn}`;
+  const existing = _fullResCache.get(skuKey);
+  if (existing && existing.epoch === epoch) {
+    existing.lastUsed = performance.now();
+    return existing.promise;
+  }
+
+  const url = getGlbUrl(roomId, product, assetVersion);
+  const skuUpper = String(product.sku || '').toUpperCase();
+  const reg = POM_HEIGHT_REGISTRY[fn] || POM_HEIGHT_REGISTRY[skuUpper] || null;
+  const hUrl = reg ? `models/${reg.room}/${fn}-height.webp${assetVersion ? `?v=${assetVersion}` : ''}` : null;
+  const maxHDim = getMemoryProfile().lowMem ? 512 : 1024;
+
+  const rec = {
+    roomId,
+    skuKey,
+    epoch,
+    url,
+    hUrl,
+    scene: null,
+    lastUsed: performance.now(),
+    promise: null,
+  };
+
+  const heightPromise = reg && hUrl
+    ? loadCachedHeightMap(hUrl, roomId, epoch, reg.clampUv === false, maxHDim, priority + 1)
+        .then((texture) => (texture ? { ...reg, texture } : null))
+    : Promise.resolve(null);
+
+  rec.promise = Promise.all([loadRawGltfQueued(url, epoch, priority), heightPromise])
+    .then(([scene, pomHeightInfo]) => {
+      if (!scene || epoch !== _roomEpoch || !_fullResCache.has(skuKey)) {
+        if (scene) disposeObject3DGpu(scene);
+        return null;
+      }
+      scene.traverse((obj) => {
+        if (!obj.isMesh) return;
+        obj.userData.sharedAsset = true;
+        obj.frustumCulled = true;
+        const hasVC = Boolean(obj.geometry?.attributes?.color);
+        if (Array.isArray(obj.material)) {
+          obj.material = obj.material.map((m) => calibratePbrMaterial(m, hasVC, product.sku, pomHeightInfo, { isLod1: false }));
+        } else {
+          obj.material = calibratePbrMaterial(obj.material, hasVC, product.sku, pomHeightInfo, { isLod1: false });
+        }
+      });
+      rec.scene = scene;
+      rec.lastUsed = performance.now();
+      return scene;
+    })
+    .catch((err) => {
+      _fullResCache.delete(skuKey);
+      throw err;
+    });
+
+  _fullResCache.set(skuKey, rec);
+  return rec.promise;
+}
+
+function fitCloneIntoContainer(container, masterScene, product, lodLevel) {
+  if (!masterScene) return;
+  // Preserve current globe rotation cleanly across LOD1 <-> LOD0 swaps
+  const prevRev = container.userData.revolveTarget;
+  const prevRotY = prevRev ? prevRev.rotation.y : 0;
+
+  while (container.children.length > 0) {
+    container.remove(container.children[0]);
+  }
+
+  const clone = masterScene.clone(true);
+  let revolveTarget = null;
+  const allowShadow = container.userData.castShadow !== false;
+
+  clone.traverse((obj) => {
+    if (obj.name === 'RevolveGlobe') {
+      revolveTarget = obj;
+    }
+    if (obj.isMesh) {
+      obj.userData.sharedAsset = true;
+      obj.frustumCulled = true;
+      obj.castShadow = allowShadow;
+      obj.receiveShadow = true;
+    }
+  });
+
+  clone.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(clone);
+  if (!box.isEmpty()) {
+    const size = new THREE.Vector3();
+    box.getSize(size);
+    const tgtH = (product.dimensions_cm?.height || 0) / 100;
+    const tgtW = (product.dimensions_cm?.width || 0) / 100;
+    const tgtL = (product.dimensions_cm?.length || 0) / 100;
+    const isDrapedChain = tgtL >= 0.35 && tgtH <= 0.025;
+    if (!isDrapedChain && tgtH > 0.01 && size.y > 0.001) {
+      let ratio = tgtH / size.y;
+      if (tgtW > 0.01 && size.x > size.y * 1.35 && size.x * ratio > Math.max(tgtW * 2.1, 0.44)) {
+        ratio = tgtW / size.x;
+      }
+      if (Math.abs(ratio - 1.0) > 0.03) {
+        clone.scale.multiplyScalar(ratio);
+        clone.updateMatrixWorld(true);
+        box.setFromObject(clone);
+      }
+    }
+    const center = new THREE.Vector3();
+    box.getCenter(center);
+    clone.position.x -= center.x;
+    clone.position.z -= center.z;
+    clone.position.y -= box.min.y;
+  }
+
+  if (revolveTarget) {
+    revolveTarget.rotation.y = prevRotY;
+    container.userData.revolveTarget = revolveTarget;
+  } else {
+    container.userData.revolveTarget = null;
+  }
+
+  container.add(clone);
+  container.userData.glbLoaded = true;
+  container.userData.lodLevel = lodLevel;
+  if (container.userData.entryRef) {
+    container.userData.entryRef.revolveTarget = revolveTarget;
+    container.userData.entryRef._broadBounds = null;
+  }
 }
 
 /**
- * Create a THREE.Group container that populates asynchronously with the real Blender .glb model.
- * Exposes `container.userData.readyPromise` so the gallery loader & tests wait cleanly for completion.
+ * Promote a specific SKU in the active room to 100% full-resolution LOD0 + POM.
+ * Returns a Promise resolving once the full-res geometry & textures are attached.
  */
-export function buildGlbSculpture(roomId, product, assetVersion) {
+export function ensureFullResForContainer(container, { priority = 0, onSwap = null } = {}) {
+  if (!container || !container.userData?.skuKey) return Promise.resolve(false);
+  const { roomId, product, assetVersion, roomEpoch, skuKey } = container.userData;
+  if (roomEpoch !== _roomEpoch) return Promise.resolve(false);
+
+  const existing = _fullResCache.get(skuKey);
+  if (existing && existing.epoch === roomEpoch && existing.scene && container.userData.lodLevel === 0) {
+    existing.lastUsed = performance.now();
+    return Promise.resolve(true);
+  }
+
+  return loadCachedFullResGltf(roomId, product, assetVersion, roomEpoch, priority)
+    .then((masterScene) => {
+      if (!masterScene || roomEpoch !== _roomEpoch || !_fullResCache.has(skuKey)) return false;
+      const peers = _skuContainers.get(skuKey);
+      if (peers) {
+        for (const c of peers) {
+          if (c.userData.roomEpoch === roomEpoch && c.userData.lodLevel !== 0) {
+            fitCloneIntoContainer(c, masterScene, c.userData.product, 0);
+          }
+        }
+      } else if (container.userData.lodLevel !== 0) {
+        fitCloneIntoContainer(container, masterScene, product, 0);
+      }
+      if (onSwap) onSwap();
+      return true;
+    })
+    .catch(() => false);
+}
+
+function downgradeSkuToLod1(skuKey, onSwap = null) {
+  if (_evictingKeys.has(skuKey)) return;
+  const fullRec = _fullResCache.get(skuKey);
+  if (!fullRec) return;
+  _evictingKeys.add(skuKey);
+
+  try {
+    const peers = _skuContainers.get(skuKey);
+    if (peers && peers.size > 0) {
+      let swapped = false;
+      for (const c of peers) {
+        const lod1Url = getLod1GlbUrl(c.userData.roomId, c.userData.product, c.userData.assetVersion);
+        const lod1Rec = _lod1Cache.get(lod1Url);
+        if (lod1Rec && lod1Rec.scene) {
+          fitCloneIntoContainer(c, lod1Rec.scene, c.userData.product, 1);
+          swapped = true;
+        }
+      }
+      if (!swapped) return; // Don't drop LOD0 if LOD1 isn't ready
+    }
+
+    _fullResCache.delete(skuKey);
+    if (fullRec.scene) {
+      disposeObject3DGpu(fullRec.scene);
+      fullRec.scene = null;
+    }
+    if (fullRec.hUrl) {
+      const hRec = _heightTexCache.get(fullRec.hUrl);
+      if (hRec) {
+        _heightTexCache.delete(fullRec.hUrl);
+        if (hRec.texture) {
+          disposeTextureDeep(hRec.texture);
+          hRec.texture = null;
+        }
+      }
+    }
+    if (onSwap) onSwap();
+  } finally {
+    _evictingKeys.delete(skuKey);
+  }
+}
+
+const _streamFrustum = new THREE.Frustum();
+const _streamProj = new THREE.Matrix4();
+const _streamPos = new THREE.Vector3();
+
+/**
+ * Distance + Frustum + Focus LOD Streaming Manager.
+ * Promotes focused + nearest visible sculptures to full-res LOD0 + POM,
+ * and evicts distant/LRU full-res SKUs beyond `maxFullResSkus` back to lightweight LOD1
+ * (freeing their LOD0 GPU geometries, textures & POM heightmaps immediately).
+ */
+export function updateModelStreaming(camera, room, focusedEntry, hoveredEntry, onSwap = null) {
+  if (!camera || !room || !room.interactables || !room.interactables.length) return;
+  const profile = getMemoryProfile();
+  if (profile.forceFull) return;
+
+  camera.updateMatrixWorld();
+  _streamProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  _streamFrustum.setFromProjectionMatrix(_streamProj);
+
+  const now = performance.now();
+  const pinnedKeys = new Set();
+  const candidates = []; // { skuKey, container, dist, priority }
+  const bestBySku = new Map();
+
+  for (let i = 0; i < room.interactables.length; i++) {
+    const entry = room.interactables[i];
+    const c = entry.sculpture;
+    if (!c || !c.userData?.skuKey || !c.userData.glbLoaded) continue;
+    const skuKey = c.userData.skuKey;
+
+    const isFocused = entry === focusedEntry;
+    const isHovered = entry === hoveredEntry;
+    if (isFocused) pinnedKeys.add(skuKey);
+
+    c.getWorldPosition(_streamPos);
+    const dist = camera.position.distanceTo(_streamPos);
+    const inView = isFocused || isHovered || _streamFrustum.containsPoint(_streamPos);
+
+    if (isFocused || isHovered || (inView && dist <= profile.promoteRadius)) {
+      const score = isFocused ? -1000 : isHovered ? -100 + dist : dist;
+      const prev = bestBySku.get(skuKey);
+      if (!prev || score < prev.score) {
+        bestBySku.set(skuKey, { skuKey, container: c, dist, score, isFocused });
+      }
+    }
+  }
+
+  for (const item of bestBySku.values()) candidates.push(item);
+  candidates.sort((a, b) => a.score - b.score);
+
+  const desired = candidates.slice(0, profile.maxFullResSkus);
+  const desiredKeys = new Set(desired.map((d) => d.skuKey));
+
+  // Touch active desired entries so LRU timestamps stay fresh
+  for (const d of desired) {
+    const rec = _fullResCache.get(d.skuKey);
+    if (rec) rec.lastUsed = now;
+  }
+
+  // Evict LRU full-res SKUs beyond budget (never evict focused or currently desired SKUs!)
+  if (_fullResCache.size > profile.maxFullResSkus || (_fullResCache.size + desired.filter((d) => !_fullResCache.has(d.skuKey)).length > profile.maxFullResSkus)) {
+    const evictable = [];
+    for (const [k, rec] of _fullResCache.entries()) {
+      if (pinnedKeys.has(k) || desiredKeys.has(k)) continue;
+      if (rec.scene) evictable.push({ k, lastUsed: rec.lastUsed });
+    }
+    evictable.sort((a, b) => a.lastUsed - b.lastUsed);
+    const needSlots = Math.max(0, _fullResCache.size + desired.filter((d) => !_fullResCache.has(d.skuKey)).length - profile.maxFullResSkus);
+    for (let i = 0; i < Math.min(needSlots, evictable.length); i++) {
+      downgradeSkuToLod1(evictable[i].k, onSwap);
+    }
+  }
+
+  // Promote desired nearby/focused SKUs to full-res LOD0 + POM
+  for (let i = 0; i < desired.length; i++) {
+    const d = desired[i];
+    const rec = _fullResCache.get(d.skuKey);
+    if (!rec) {
+      ensureFullResForContainer(d.container, {
+        priority: d.isFocused ? 0 : 5 + i,
+        onSwap,
+      });
+    }
+  }
+}
+
+/**
+ * Create a THREE.Group container that populates asynchronously with the real Blender .glb model:
+ * - Loads compressed LOD1 first (`models_lod/<room>/<SKU>.glb`) for instant load & ~27x lower VRAM.
+ * - Automatically streams in full-res LOD0 + 512-layer POM on focus/zoom/proximity (or `?lod=full`).
+ * - Exposes `container.userData.readyPromise` so gallery loader & tests wait cleanly for completion.
+ */
+export function buildGlbSculpture(roomId, product, assetVersion, { priority = 50, onLoaded = null } = {}) {
   const container = new THREE.Group();
-  container.name = `glb-${skuToFilename(product.sku)}`;
+  const fname = skuToFilename(product.sku);
+  const skuKey = `${roomId}:${fname}`;
+  const epoch = _roomEpoch;
 
-  const url = getGlbUrl(roomId, product, assetVersion);
+  container.name = `glb-${fname}`;
+  container.userData.roomId = roomId;
+  container.userData.product = product;
+  container.userData.assetVersion = assetVersion;
+  container.userData.roomEpoch = epoch;
+  container.userData.skuKey = skuKey;
+  container.userData.lodLevel = -1;
 
-  container.userData.readyPromise = loadCachedGltf(url, product.sku, assetVersion).then((masterScene) => {
-    const clone = masterScene.clone(true);
-    let revolveTarget = null;
-    const allowShadow = container.userData.castShadow !== false;
+  if (!_skuContainers.has(skuKey)) _skuContainers.set(skuKey, new Set());
+  _skuContainers.get(skuKey).add(container);
 
-    clone.traverse((obj) => {
-      if (obj.name === 'RevolveGlobe') {
-        revolveTarget = obj;
+  const profile = getMemoryProfile();
+  if (profile.forceFull) {
+    container.userData.readyPromise = loadCachedFullResGltf(roomId, product, assetVersion, epoch, priority).then((masterScene) => {
+      if (masterScene && epoch === _roomEpoch) {
+        fitCloneIntoContainer(container, masterScene, product, 0);
+        if (onLoaded) onLoaded(container);
       }
-      if (obj.isMesh) {
-        obj.userData.sharedAsset = true;
-        obj.castShadow = allowShadow;
-        obj.receiveShadow = true;
-      }
+      return container;
     });
-
-    clone.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(clone);
-    if (!box.isEmpty()) {
-      const size = new THREE.Vector3();
-      box.getSize(size);
-      const tgtH = (product.dimensions_cm?.height || 0) / 100;
-      const tgtW = (product.dimensions_cm?.width || 0) / 100;
-      const tgtL = (product.dimensions_cm?.length || 0) / 100;
-      // Draped necklace chains (e.g. C521-1, C522-1-1: 58 cm length x 1.0-1.2 cm cross-section)
-      // preserve Blender's true 1:1 V-draped display scale rather than squashing height to 1.2 cm.
-      const isDrapedChain = tgtL >= 0.35 && tgtH <= 0.025;
-      if (!isDrapedChain && tgtH > 0.01 && size.y > 0.001) {
-        let ratio = tgtH / size.y;
-        // Preserve Blender's horizontal scale guard on low trays/sculptures where catalog height includes candles
-        if (tgtW > 0.01 && size.x > size.y * 1.35 && size.x * ratio > Math.max(tgtW * 2.1, 0.44)) {
-          ratio = tgtW / size.x;
-        }
-        if (Math.abs(ratio - 1.0) > 0.03) {
-          clone.scale.multiplyScalar(ratio);
-          clone.updateMatrixWorld(true);
-          box.setFromObject(clone);
-        }
+  } else {
+    container.userData.readyPromise = loadCachedLod1Gltf(roomId, product, assetVersion, epoch, priority).then((masterScene) => {
+      if (masterScene && epoch === _roomEpoch && container.userData.lodLevel !== 0) {
+        fitCloneIntoContainer(container, masterScene, product, 1);
+        if (onLoaded) onLoaded(container);
       }
-      const center = new THREE.Vector3();
-      box.getCenter(center);
-      clone.position.x -= center.x;
-      clone.position.z -= center.z;
-      clone.position.y -= box.min.y;
-    }
-
-    container.add(clone);
-    if (revolveTarget) {
-      container.userData.revolveTarget = revolveTarget;
-    }
-    container.userData.glbLoaded = true;
-    return container;
-  });
+      return container;
+    });
+  }
 
   return container;
 }

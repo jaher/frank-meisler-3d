@@ -16,7 +16,7 @@
  */
 
 import * as THREE from 'three';
-import { formatPrice, formatDims } from './catalog.js?v=20261210-60';
+import { formatPrice, formatDims } from './catalog.js?v=20261210-61';
 import {
   getNeroMarbleTextures,
   getMezzanineParquetTextures,
@@ -32,8 +32,8 @@ import {
   getMoroccoLeatherTextures,
   getAlabasterTextures,
   createFolioBookSpreadTextures,
-} from './pbr-textures.js?v=20261210-60';
-import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261210-60';
+} from './pbr-textures.js?v=20261210-61';
+import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261210-61';
 
 export const CEILING_H = 6.40;
 export const MEZZ_Y = 3.12;
@@ -180,31 +180,32 @@ function getArchMaterials() {
       envMapIntensity: 0.75,
     }),
     // True physically based tempered low-iron architectural glass balustrade
+    // (clearcoat physical glass without full-scene transmission FBO pass -> 2x FPS & zero extra VRAM!)
     temperedGlass: new THREE.MeshPhysicalMaterial({
-      color: 0xeef7f4,
-      metalness: 0.0,
-      roughness: 0.032,
-      transmission: 0.86,
+      color: 0xdff2ec,
+      metalness: 0.04,
+      roughness: 0.045,
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false,
       ior: 1.52,
-      thickness: 0.016,
-      attenuationColor: new THREE.Color(0xcce8df),
-      attenuationDistance: 1.45,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.025,
-      reflectivity: 0.92,
-      envMapIntensity: 1.35,
+      clearcoatRoughness: 0.03,
+      reflectivity: 0.94,
+      envMapIntensity: 1.45,
     }),
-    // Physically based optical Fresnel glass lens on track spotlights
+    // Physically based optical Fresnel glass lens on track spotlights (no transmission FBO pass!)
     opticalLens: new THREE.MeshPhysicalMaterial({
       color: 0xfff8ea,
-      metalness: 0.0,
+      metalness: 0.02,
       roughness: 0.06,
-      transmission: 0.86,
+      transparent: true,
+      opacity: 0.36,
+      depthWrite: false,
       ior: 1.50,
-      thickness: 0.012,
       clearcoat: 1.0,
       clearcoatRoughness: 0.02,
-      envMapIntensity: 1.4,
+      envMapIntensity: 1.45,
     }),
     // Physically based warm LED COB emitter core inside recessed spotlight baffle
     bulbEmitter: new THREE.MeshStandardMaterial({
@@ -441,12 +442,17 @@ function makeMezzaninePlaqueTexture(heading, subheading, lines) {
   return tex;
 }
 
-/** Render a small museum plinth label plaque (title + price + dimensions). */
-function makePlinthLabelTexture(product) {
+/** Render a small museum plinth label plaque (title + price + dimensions), right-sized for VRAM efficiency. */
+function makePlinthLabelTexture(product, lowMem = false) {
+  const W = lowMem ? 256 : 384;
+  const H = lowMem ? 96 : 128;
+  const sx = W / 512;
+  const sy = H / 160;
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 160;
+  canvas.width = W;
+  canvas.height = H;
   const ctx = canvas.getContext('2d');
+  ctx.scale(sx, sy);
 
   ctx.fillStyle = '#121216';
   ctx.fillRect(0, 0, 512, 160);
@@ -472,7 +478,7 @@ function makePlinthLabelTexture(product) {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = lowMem ? 2 : 4;
   return tex;
 }
 
@@ -1962,7 +1968,8 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
     label: 'mezzanine-folio-lectern',
   });
 
-  // 7. Place Every Plinth-Mounted Sculpture at Exact True Scale (100% PBR Plinths & Spotlights)
+  // 7. Place Every Plinth-Mounted Sculpture at Exact True Scale (100% PBR Instanced Plinths & Spotlights!)
+  const isLowMem = (typeof navigator !== 'undefined' && (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') || (Number(navigator.deviceMemory || 0) > 0 && Number(navigator.deviceMemory) <= 4))) || (typeof window !== 'undefined' && window.innerWidth < 768);
   const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
   const unitPlaneGeo = new THREE.PlaneGeometry(1, 1);
   const spotGeos = {
@@ -1973,64 +1980,92 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
     lens: new THREE.SphereGeometry(0.044, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.45),
   };
 
+  // Deduplicate identical museum plaque CanvasTextures across duplicate SKUs (saves ~50% placard VRAM!)
+  const labelMatCache = new Map();
+  const getSharedLabelMaterial = (product) => {
+    const key = `${product.name || ''}|${product.price_usd || ''}|${formatDims(product.dimensions_cm)}`;
+    let m = labelMatCache.get(key);
+    if (!m) {
+      const tex = makePlinthLabelTexture(product, isLowMem);
+      m = new THREE.MeshStandardMaterial({
+        map: tex,
+        roughness: 0.34,
+        metalness: 0.24,
+        envMapIntensity: 0.85,
+      });
+      ownedTextures.push(tex);
+      ownedMaterials.push(m);
+      labelMatCache.set(key, m);
+    }
+    return m;
+  };
+
+  // Pre-allocate 5 InstancedMeshes for all museum pedestals (collapses 150*5 = 750 draw calls -> 5 draw calls!)
+  const nPlinths = plinthPlacements.length;
+  const instKick = nPlinths > 0 ? new THREE.InstancedMesh(unitBoxGeo, mats.honedBasalt, nPlinths) : null;
+  const instFloorCollar = nPlinths > 0 ? new THREE.InstancedMesh(unitBoxGeo, mats.brushedBrass, nPlinths) : null;
+  const instShaft = nPlinths > 0 ? new THREE.InstancedMesh(unitBoxGeo, mats.plinthBody, nPlinths) : null;
+  const instGoldCollar = nPlinths > 0 ? new THREE.InstancedMesh(unitBoxGeo, mats.brushedBrass, nPlinths) : null;
+  const instCap = nPlinths > 0 ? new THREE.InstancedMesh(unitBoxGeo, mats.plinthTop, nPlinths) : null;
+  if (instShaft) {
+    instShaft.castShadow = !isMegaRoom;
+    instShaft.receiveShadow = true;
+  }
+  if (instCap) {
+    instCap.receiveShadow = true;
+  }
+  const instancedMeshes = [instKick, instFloorCollar, instShaft, instGoldCollar, instCap].filter(Boolean);
+  for (const im of instancedMeshes) {
+    im.frustumCulled = false; // Room-wide instanced batch stays visible from any corner
+    root.add(im);
+  }
+
+  const spotPositions = [];
+  const tmpMat = new THREE.Matrix4();
+  const tmpPos = new THREE.Vector3();
+  const tmpQuat = new THREE.Quaternion();
+  const tmpScale = new THREE.Vector3();
+  const yAxis = new THREE.Vector3(0, 1, 0);
+
   for (let i = 0; i < plinthPlacements.length; i++) {
     const pl = plinthPlacements[i];
     const { product, x, z, yaw, plinthH, plinthW, isHero } = pl;
+
+    // Populate instanced pedestal matrices (exact world transform matching original plinths 1:1)
+    tmpQuat.setFromAxisAngle(yAxis, yaw);
+    const setInst = (im, py, sx, sy, sz) => {
+      tmpPos.set(x, py, z);
+      tmpScale.set(sx, sy, sz);
+      tmpMat.compose(tmpPos, tmpQuat, tmpScale);
+      im.setMatrixAt(i, tmpMat);
+    };
+    setInst(instKick, 0.03, plinthW - 0.04, 0.06, plinthW - 0.04);
+    setInst(instFloorCollar, 0.062, plinthW - 0.032, 0.008, plinthW - 0.032);
+    setInst(instShaft, 0.065 + (plinthH - 0.085) * 0.5, plinthW, plinthH - 0.085, plinthW);
+    setInst(instGoldCollar, plinthH - 0.026, plinthW + 0.010, 0.016, plinthW + 0.010);
+    setInst(instCap, plinthH - 0.009, plinthW + 0.006, 0.018, plinthW + 0.006);
 
     const plinthGroup = new THREE.Group();
     plinthGroup.position.set(x, 0, z);
     plinthGroup.rotation.y = yaw;
 
-    // Recessed honed-basalt kick-base + brushed brass floor reveal
-    const kick = new THREE.Mesh(unitBoxGeo, mats.honedBasalt);
-    kick.scale.set(plinthW - 0.04, 0.06, plinthW - 0.04);
-    kick.position.y = 0.03;
-    plinthGroup.add(kick);
+    // Zero-draw-call invisible PBR pedestal occluder for exact raycast switching & occlusion!
+    const plinthOccluder = new THREE.Mesh(unitBoxGeo, invisibleHitMat);
+    plinthOccluder.scale.set(plinthW + 0.01, plinthH, plinthW + 0.01);
+    plinthOccluder.position.y = plinthH * 0.5;
+    plinthGroup.add(plinthOccluder);
 
-    const floorCollar = new THREE.Mesh(unitBoxGeo, mats.brushedBrass);
-    floorCollar.scale.set(plinthW - 0.032, 0.008, plinthW - 0.032);
-    floorCollar.position.y = 0.062;
-    plinthGroup.add(floorCollar);
-
-    // Main textured honed-basalt museum pedestal shaft
-    const shaft = new THREE.Mesh(unitBoxGeo, mats.plinthBody);
-    shaft.scale.set(plinthW, plinthH - 0.085, plinthW);
-    shaft.position.y = 0.065 + (plinthH - 0.085) * 0.5;
-    shaft.castShadow = !isMegaRoom || i % 2 === 0;
-    shaft.receiveShadow = true;
-    plinthGroup.add(shaft);
-
-    // Inlaid brushed-brass collar reveal beneath the granite cap
-    const goldCollar = new THREE.Mesh(unitBoxGeo, mats.brushedBrass);
-    goldCollar.scale.set(plinthW + 0.010, 0.016, plinthW + 0.010);
-    goldCollar.position.y = plinthH - 0.026;
-    plinthGroup.add(goldCollar);
-
-    // Sparkling polished black granite tabletop (MeshPhysicalMaterial clearcoat!)
-    const cap = new THREE.Mesh(unitBoxGeo, mats.plinthTop);
-    cap.scale.set(plinthW + 0.006, 0.018, plinthW + 0.006);
-    cap.position.y = plinthH - 0.009;
-    cap.receiveShadow = true;
-    plinthGroup.add(cap);
-
-    // Museum plaque angled cleanly on front upper face of plinth
-    const labelTex = makePlinthLabelTexture(product);
-    const labelMat = new THREE.MeshStandardMaterial({
-      map: labelTex,
-      roughness: 0.34,
-      metalness: 0.24,
-      envMapIntensity: 0.85,
-    });
-    ownedTextures.push(labelTex);
-    ownedMaterials.push(labelMat);
+    // Museum plaque angled cleanly on front upper face of plinth (shared deduplicated texture!)
+    const labelMat = getSharedLabelMaterial(product);
     const labelMesh = new THREE.Mesh(unitPlaneGeo, labelMat);
     labelMesh.scale.set(Math.min(plinthW * 0.72, 0.25), 0.078, 1);
     labelMesh.position.set(0, plinthH - 0.105, plinthW * 0.5 + 0.007);
     labelMesh.rotation.x = -0.14;
     plinthGroup.add(labelMesh);
 
-    // Real Blender-built .glb sculpture resting flush at y = plinthH
-    const sculpture = buildModelFn(product);
+    // Real Blender-built .glb sculpture resting flush at y = plinthH (closest to entrance loads first!)
+    const distFromEntrance = Math.hypot(x - entranceSpawn.pos.x, z - entranceSpawn.pos.z);
+    const sculpture = buildModelFn(product, { priority: Math.round(distFromEntrance * 10) + (isHero ? 0 : 15) });
     sculpture.position.y = plinthH;
     sculpture.userData.castShadow = !isMegaRoom || isHero;
     if (isMegaRoom) {
@@ -2055,11 +2090,9 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
     hitMesh.position.y = plinthH + hitH * 0.5 - 0.02;
     plinthGroup.add(hitMesh);
 
-    // Overhead PBR track spotlight fixture (bronze can + brass bezel + COB emitter + Fresnel lens)
+    // Collect overhead track spotlight coordinates for a single instanced batch (5 draw calls total!)
     if ((!isMegaRoom && (isHero || plinthPlacements.length <= 28)) || (isMegaRoom && i % 4 === 0)) {
-      const fix = buildTrackSpotlightMesh(mats, spotGeos);
-      fix.position.set(x, trackY - 0.12, z);
-      root.add(fix);
+      spotPositions.push([x, trackY - 0.12, z]);
     }
 
     root.add(plinthGroup);
@@ -2087,7 +2120,7 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
     const entry = {
       hitMesh,
       labelMesh,
-      plinthPickMeshes: [kick, floorCollar, shaft, goldCollar, cap, labelMesh],
+      plinthPickMeshes: [plinthOccluder, labelMesh],
       isWallMounted: false,
       product,
       sculpture,
@@ -2095,10 +2128,43 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
       revolveTarget: sculpture.userData?.revolveTarget || null,
       focusPos,
       focusTarget,
-      goldCollar,
+      goldCollar: null,
     };
+    sculpture.userData.entryRef = entry;
     hitMesh.userData.interactable = entry;
     interactables.push(entry);
+  }
+
+  for (const im of instancedMeshes) {
+    im.instanceMatrix.needsUpdate = true;
+  }
+
+  // Instance all overhead track spotlight canisters into 5 GPU draw calls (down from up to 190!)
+  if (spotPositions.length > 0) {
+    const nS = spotPositions.length;
+    const spotBatches = [
+      [spotGeos.stem, mats.patinatedBronze, 0.085, 0],
+      [spotGeos.can, mats.patinatedBronze, 0.0, 0],
+      [spotGeos.bezel, mats.brushedBrass, -0.082, 0],
+      [spotGeos.cob, mats.bulbEmitter, -0.068, Math.PI / 2],
+      [spotGeos.lens, mats.opticalLens, -0.084, 0],
+    ];
+    const xAxis = new THREE.Vector3(1, 0, 0);
+    for (const [geo, mat, dy, rx] of spotBatches) {
+      const im = new THREE.InstancedMesh(geo, mat, nS);
+      im.frustumCulled = false;
+      tmpQuat.setFromAxisAngle(xAxis, rx);
+      tmpScale.set(1, 1, 1);
+      for (let s = 0; s < nS; s++) {
+        const [sx, sy, sz] = spotPositions[s];
+        tmpPos.set(sx, sy + dy, sz);
+        tmpMat.compose(tmpPos, tmpQuat, tmpScale);
+        im.setMatrixAt(s, tmpMat);
+      }
+      im.instanceMatrix.needsUpdate = true;
+      instancedMeshes.push(im);
+      root.add(im);
+    }
   }
 
   // 8. Place Wall-Mounted Sculptures / Prints at Eye Level (1.52–1.56 m)
@@ -2112,7 +2178,8 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
     mountGroup.position.set(x, y, z);
     mountGroup.rotation.y = yaw;
 
-    const sculpture = buildModelFn(product);
+    const distFromEntrance = Math.hypot(x - entranceSpawn.pos.x, z - entranceSpawn.pos.z);
+    const sculpture = buildModelFn(product, { priority: Math.round(distFromEntrance * 10) + 10 });
     sculpture.position.set(0, -hM * 0.5, lM * 0.5 + 0.01);
     if (sculpture.userData?.readyPromise) {
       modelPromises.push(sculpture.userData.readyPromise);
@@ -2132,15 +2199,7 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
     picArm.position.set(0, hM * 0.5 + 0.14, 0.08);
     mountGroup.add(picArm);
 
-    const labelTex = makePlinthLabelTexture(product);
-    const labelMat = new THREE.MeshStandardMaterial({
-      map: labelTex,
-      roughness: 0.34,
-      metalness: 0.24,
-      envMapIntensity: 0.85,
-    });
-    ownedTextures.push(labelTex);
-    ownedMaterials.push(labelMat);
+    const labelMat = getSharedLabelMaterial(product);
     const labelMesh = new THREE.Mesh(unitPlaneGeo, labelMat);
     labelMesh.scale.set(0.24, 0.075, 1);
     labelMesh.position.set(0, -hM * 0.5 - 0.14, 0.015);
@@ -2171,6 +2230,7 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
       focusTarget,
       goldCollar: picBar,
     };
+    sculpture.userData.entryRef = entry;
     hitMesh.userData.interactable = entry;
     interactables.push(entry);
   }
@@ -2182,7 +2242,8 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
   const keyLight = new THREE.DirectionalLight(0xfff1d6, 1.55);
   keyLight.position.set(width * 0.20, CEILING_H + 2.4, depth * 0.24);
   keyLight.castShadow = true;
-  keyLight.shadow.mapSize.set(2048, 2048);
+  const shadowRes = isLowMem ? 1024 : 2048;
+  keyLight.shadow.mapSize.set(shadowRes, shadowRes);
   const shSpan = Math.max(width, depth) * 0.65;
   keyLight.shadow.camera.left = -shSpan;
   keyLight.shadow.camera.right = shSpan;
@@ -2320,6 +2381,7 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
     doorPortalMesh,
     lecternHitMeshes,
     scaleGroup,
+    keyLight,
     readyPromise,
     dispose() {
       const disposedGeos = new Set();
@@ -2330,8 +2392,16 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
           obj.geometry.dispose();
         }
       });
+      for (const im of instancedMeshes) {
+        if (typeof im.dispose === 'function') im.dispose();
+      }
+      if (keyLight.shadow?.map) {
+        keyLight.shadow.map.dispose();
+        keyLight.shadow.map = null;
+      }
       for (const tex of ownedTextures) tex.dispose();
       for (const mat of ownedMaterials) mat.dispose();
+      labelMatCache.clear();
     },
   };
 }

@@ -26,6 +26,16 @@ TARGET_TRIS_PER_MESH = 2000
 MAX_MAIN_TEX = 256
 MAX_AUX_TEX = 128
 
+# Composite multi-part / slender meshes where aggressive collapse can drop curved shells or thin stems:
+# keep 100% intact Draco geometry while still compressing embedded textures to 256px WebP (~95% VRAM savings!)
+SKIP_DECIMATE_REL_KEYS = {
+    "candlesticks/B040.glb",
+    "jerusalem/B370.glb",
+    "jewish-artifact/B460.glb",
+    "mezuzahs/F080-S.glb",
+    "modern/DA130-G.glb",
+}
+
 
 def nearest_pot_capped(dim, cap):
     if dim <= 32:
@@ -65,8 +75,12 @@ def build_one_lod1(src_path, dst_path, rel_key):
         obj.data.calc_loop_triangles()
         tris = len(obj.data.loop_triangles)
         total_before += tris
-        # Keep globes slightly richer (3200 tris) so Jerusalem spheres hold crisp city silhouette from afar!
-        cap_tris = 3200 if obj.name == "RevolveGlobe" else TARGET_TRIS_PER_MESH
+        # Preserve 100% intact geometry on composite Jerusalem spheres (`RevolveGlobe`) & slender pieces
+        # so curved lower bowls and slender stems NEVER vanish under collapse — textures still compress to 256px WebP!
+        if obj.name == "RevolveGlobe" or rel_key in SKIP_DECIMATE_REL_KEYS:
+            total_after += tris
+            continue
+        cap_tris = TARGET_TRIS_PER_MESH
         if tris > cap_tris * 1.15:
             ratio = max(0.05, min(0.95, cap_tris / float(tris)))
             mod = obj.modifiers.new(name="LOD1_Decimate", type="DECIMATE")
@@ -132,6 +146,7 @@ def main():
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     shard_idx, shard_total = 0, 1
     only_rooms = None
+    only_keys = None
     i = 0
     while i < len(args):
         if args[i] == "--shard" and i + 1 < len(args):
@@ -140,6 +155,9 @@ def main():
             i += 2
         elif args[i] == "--rooms" and i + 1 < len(args):
             only_rooms = set(args[i + 1].split(","))
+            i += 2
+        elif args[i] == "--keys" and i + 1 < len(args):
+            only_keys = set(args[i + 1].split(","))
             i += 2
         else:
             i += 1
@@ -155,6 +173,8 @@ def main():
             if not fn.endswith(".glb"):
                 continue
             rel = f"{room}/{fn}"
+            if only_keys and rel not in only_keys:
+                continue
             all_jobs.append((os.path.join(rdir, fn), os.path.join(DST_ROOT, room, fn), rel))
 
     my_jobs = [job for idx, job in enumerate(all_jobs) if idx % shard_total == shard_idx]

@@ -14,6 +14,17 @@ import * as THREE from 'three';
 
 const _CACHE = new Map();
 
+const _IS_LOW_MEM = (() => {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || window.innerWidth < 768;
+  const devMem = Number(navigator.deviceMemory || 0);
+  return isMobile || (devMem > 0 && devMem <= 4);
+})();
+
+const ARCH_TEX_SIZE = _IS_LOW_MEM ? 256 : 512;
+const ARCH_ANISO = _IS_LOW_MEM ? 2 : 8;
+
 // Fast deterministic toroidal hash & multi-octave seamless value noise
 function hash2(ix, iy, p, seed) {
   const x = ((ix % p) + p) % p;
@@ -112,7 +123,7 @@ function buildNormalDataTexture(height, size, strength = 2.0) {
   tex.generateMipmaps = true;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
-  tex.anisotropy = 8;
+  tex.anisotropy = ARCH_ANISO;
   tex.needsUpdate = true;
   return tex;
 }
@@ -134,7 +145,7 @@ function buildGrayDataTexture(arr, size) {
   tex.generateMipmaps = true;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
-  tex.anisotropy = 8;
+  tex.anisotropy = ARCH_ANISO;
   tex.needsUpdate = true;
   return tex;
 }
@@ -147,7 +158,7 @@ function buildSRGBDataTexture(rgba, size) {
   tex.generateMipmaps = true;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
-  tex.anisotropy = 8;
+  tex.anisotropy = ARCH_ANISO;
   tex.needsUpdate = true;
   return tex;
 }
@@ -181,7 +192,7 @@ function getOrBuild(key, builder) {
  */
 export function getNeroMarbleTextures(repX = 1, repY = 1) {
   const base = getOrBuild('neroMarble', () => {
-    const size = 512;
+    const size = ARCH_TEX_SIZE;
     const rgba = new Uint8Array(size * size * 4);
     const height = new Float32Array(size * size);
     const rough = new Float32Array(size * size);
@@ -265,7 +276,7 @@ export function getNeroMarbleTextures(repX = 1, repY = 1) {
  */
 export function getMezzanineParquetTextures(repX = 1, repY = 1) {
   const base = getOrBuild('mezzanineParquet', () => {
-    const size = 512;
+    const size = ARCH_TEX_SIZE;
     const rgba = new Uint8Array(size * size * 4);
     const height = new Float32Array(size * size);
     const rough = new Float32Array(size * size);
@@ -375,7 +386,7 @@ export function getMezzanineParquetTextures(repX = 1, repY = 1) {
  */
 export function getJaffaPlasterTextures(repX = 1, repY = 1) {
   const base = getOrBuild('jaffaPlaster', () => {
-    const size = 512;
+    const size = ARCH_TEX_SIZE;
     const rgba = new Uint8Array(size * size * 4);
     const height = new Float32Array(size * size);
     const rough = new Float32Array(size * size);
@@ -434,7 +445,7 @@ export function getJaffaPlasterTextures(repX = 1, repY = 1) {
  */
 export function getMezzanineStoneTextures(repX = 1, repY = 1) {
   const base = getOrBuild('mezzanineStone', () => {
-    const size = 512;
+    const size = ARCH_TEX_SIZE;
     const rgba = new Uint8Array(size * size * 4);
     const height = new Float32Array(size * size);
     const rough = new Float32Array(size * size);
@@ -513,7 +524,7 @@ export function getMezzanineStoneTextures(repX = 1, repY = 1) {
  */
 export function getFlutedOakTextures(repX = 1, repY = 1) {
   const base = getOrBuild('flutedOak', () => {
-    const size = 512;
+    const size = ARCH_TEX_SIZE;
     const rgba = new Uint8Array(size * size * 4);
     const height = new Float32Array(size * size);
     const rough = new Float32Array(size * size);
@@ -580,7 +591,7 @@ export function getFlutedOakTextures(repX = 1, repY = 1) {
  */
 export function getAcousticCeilingTextures(repX = 1, repY = 1) {
   const base = getOrBuild('acousticCeiling', () => {
-    const size = 512;
+    const size = ARCH_TEX_SIZE;
     const rgba = new Uint8Array(size * size * 4);
     const height = new Float32Array(size * size);
     const rough = new Float32Array(size * size);
@@ -632,7 +643,7 @@ export function getAcousticCeilingTextures(repX = 1, repY = 1) {
  */
 export function getHonedBasaltTextures(repX = 1, repY = 1) {
   const base = getOrBuild('honedBasalt', () => {
-    const size = 512;
+    const size = ARCH_TEX_SIZE;
     const rgba = new Uint8Array(size * size * 4);
     const height = new Float32Array(size * size);
     const rough = new Float32Array(size * size);
@@ -676,7 +687,7 @@ export function getHonedBasaltTextures(repX = 1, repY = 1) {
  */
 export function getGraniteTopTextures(repX = 1, repY = 1) {
   const base = getOrBuild('graniteTop', () => {
-    const size = 512;
+    const size = ARCH_TEX_SIZE;
     const rgba = new Uint8Array(size * size * 4);
     const height = new Float32Array(size * size);
     const rough = new Float32Array(size * size);
@@ -721,7 +732,7 @@ export function getGraniteTopTextures(repX = 1, repY = 1) {
  */
 export function getBrushedBrassTextures(repX = 1, repY = 1) {
   const base = getOrBuild('brushedBrass', () => {
-    const size = 512;
+    const size = ARCH_TEX_SIZE;
     const rgba = new Uint8Array(size * size * 4);
     const height = new Float32Array(size * size);
     const rough = new Float32Array(size * size);
@@ -771,7 +782,7 @@ export function getBrushedBrassTextures(repX = 1, repY = 1) {
  */
 export function getPatinatedBronzeTextures(repX = 1, repY = 1) {
   const base = getOrBuild('patinatedBronze', () => {
-    const size = 512;
+    const size = ARCH_TEX_SIZE;
     const rgba = new Uint8Array(size * size * 4);
     const height = new Float32Array(size * size);
     const rough = new Float32Array(size * size);
@@ -818,7 +829,7 @@ export function getPatinatedBronzeTextures(repX = 1, repY = 1) {
  */
 export function getEbonizedWalnutTextures(repX = 1, repY = 1) {
   const base = getOrBuild('ebonizedWalnut', () => {
-    const size = 512;
+    const size = ARCH_TEX_SIZE;
     const rgba = new Uint8Array(size * size * 4);
     const height = new Float32Array(size * size);
     const rough = new Float32Array(size * size);
