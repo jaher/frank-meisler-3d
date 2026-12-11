@@ -3,7 +3,7 @@
  * (599 catalog entries / 310 unique SKUs — ZERO procedural geometry anywhere in the gallery).
  */
 
-import { buildGlbSculpture } from './glb-loader.js?v=20261210-49';
+import { buildGlbSculpture } from './glb-loader.js?v=20261210-50';
 
 export function buildSculptureForProduct(roomId, product, assetVersion) {
   return buildGlbSculpture(roomId, product, assetVersion);
