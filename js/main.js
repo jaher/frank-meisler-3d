@@ -14,7 +14,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
-import { buildGalleryEnvironment } from './shaders.js?v=20261211-48';
+import { buildGalleryEnvironment } from './shaders.js?v=20261211-49';
 import {
   WINGS,
   ROOM_META_MAP,
@@ -22,9 +22,9 @@ import {
   loadCatalog,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261211-48';
-import { setTextureAnisotropy } from './pbr-textures.js?v=20261211-48';
-import { buildGalleryRoom } from './gallery.js?v=20261211-48';
+} from './catalog.js?v=20261211-49';
+import { setTextureAnisotropy } from './pbr-textures.js?v=20261211-49';
+import { buildGalleryRoom } from './gallery.js?v=20261211-49';
 import {
   buildSculptureForProduct,
   beginRoomSession,
@@ -36,12 +36,12 @@ import {
   getGlbMemoryStats,
   getMemoryProfile,
   setModelAnisotropy,
-} from './models/index.js?v=20261211-48';
-import { FirstPersonWalkthrough } from './walkthrough.js?v=20261211-48';
-import { ProductFolioModal } from './product-folio.js?v=20261211-48';
-import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261211-48';
+} from './models/index.js?v=20261211-49';
+import { FirstPersonWalkthrough } from './walkthrough.js?v=20261211-49';
+import { ProductFolioModal } from './product-folio.js?v=20261211-49';
+import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261211-49';
 
-export const ASSET_VERSION = '20261211-48';
+export const ASSET_VERSION = '20261211-49';
 
 const ORDERED_ROOM_IDS = Array.from(ROOM_META_MAP.keys());
 
