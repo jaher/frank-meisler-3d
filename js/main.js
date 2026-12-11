@@ -10,7 +10,7 @@
  */
 
 import * as THREE from 'three';
-import { buildGalleryEnvironment } from './shaders.js?v=20261211-17';
+import { buildGalleryEnvironment } from './shaders.js?v=20261211-18';
 import {
   WINGS,
   ROOM_META_MAP,
@@ -18,8 +18,8 @@ import {
   loadCatalog,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261211-17';
-import { buildGalleryRoom } from './gallery.js?v=20261211-17';
+} from './catalog.js?v=20261211-18';
+import { buildGalleryRoom } from './gallery.js?v=20261211-18';
 import {
   buildSculptureForProduct,
   beginRoomSession,
@@ -30,12 +30,12 @@ import {
   updateModelStreaming,
   getGlbMemoryStats,
   getMemoryProfile,
-} from './models/index.js?v=20261211-17';
-import { FirstPersonWalkthrough } from './walkthrough.js?v=20261211-17';
-import { ProductFolioModal } from './product-folio.js?v=20261211-17';
-import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261211-17';
+} from './models/index.js?v=20261211-18';
+import { FirstPersonWalkthrough } from './walkthrough.js?v=20261211-18';
+import { ProductFolioModal } from './product-folio.js?v=20261211-18';
+import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261211-18';
 
-export const ASSET_VERSION = '20261211-17';
+export const ASSET_VERSION = '20261211-18';
 
 const ORDERED_ROOM_IDS = Array.from(ROOM_META_MAP.keys());
 
