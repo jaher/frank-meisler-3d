@@ -134,6 +134,12 @@ def main():
                     missing.append(("BLENDER_ROOMS", rel, rel))
                 elif rel not in tracked:
                     untracked.append(("BLENDER_ROOMS", rel, rel))
+                rel_lod = os.path.join("models_lod", rm, f"{fname}.glb")
+                full_lod = os.path.join(ROOT, rel_lod)
+                if not os.path.isfile(full_lod):
+                    missing.append(("BLENDER_ROOMS_LOD1", rel_lod, rel_lod))
+                elif rel_lod not in tracked:
+                    untracked.append(("BLENDER_ROOMS_LOD1", rel_lod, rel_lod))
 
         # Also verify every registered POM companion heightmap in POM_HEIGHT_REGISTRY exists & is tracked
         m_pom = re.search(r"POM_HEIGHT_REGISTRY\s*=\s*\{(.*?)\};", glb_src, re.S)
