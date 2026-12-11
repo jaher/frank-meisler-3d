@@ -16,7 +16,7 @@
  */
 
 import * as THREE from 'three';
-import { formatPrice, formatDims } from './catalog.js?v=20261210-96';
+import { formatPrice, formatDims } from './catalog.js?v=20261210-97';
 import {
   getNeroMarbleTextures,
   getMezzanineParquetTextures,
@@ -32,8 +32,8 @@ import {
   getMoroccoLeatherTextures,
   getAlabasterTextures,
   createFolioBookSpreadTextures,
-} from './pbr-textures.js?v=20261210-96';
-import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261210-96';
+} from './pbr-textures.js?v=20261210-97';
+import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261210-97';
 
 export const CEILING_H = 6.40;
 export const MEZZ_Y = 3.12;
