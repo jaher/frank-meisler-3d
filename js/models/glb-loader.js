@@ -18,13 +18,14 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261210-61';
+import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261210-62';
 
 const DRACO_DECODER_PATH = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 
 let _loader = null;
 let _roomEpoch = 0;
 let _activeRoomId = null;
+let _focusedSkuKey = null;
 
 // Room-scoped asset caches (completely cleared & GPU-disposed on room switch!)
 const _lod1Cache = new Map();       // url -> { roomId, epoch, promise, scene, texCount }
@@ -38,11 +39,11 @@ const _taskQueue = [];
 // Live container registry per room so LOD0 <-> LOD1 swaps update all duplicate SKU displays atomically
 const _skuContainers = new Map();   // skuKey -> Set<container>
 const _evictingKeys = new Set();
+const _pendingSwaps = [];           // Frame-paced LOD0 attach queue (<=1 swap/frame eliminates jank!)
 
 export function getMemoryProfile() {
   const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
   const w = typeof window !== 'undefined' ? window.innerWidth : 1280;
-  const h = typeof window !== 'undefined' ? window.innerHeight : 720;
   const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || w < 768;
   const devMem = typeof navigator !== 'undefined' ? Number(navigator.deviceMemory || 0) : 0;
   const lowMem = isMobile || (devMem > 0 && devMem <= 4);
@@ -53,12 +54,93 @@ export function getMemoryProfile() {
     lowMem,
     forceFull,
     maxConcurrent: lowMem ? 4 : 6,
-    maxFullResSkus: forceFull ? 999 : (lowMem ? 2 : 5),
-    promoteRadius: lowMem ? 2.8 : 4.2,
+    maxFullResSkus: forceFull ? 999 : (lowMem ? 2 : 6),
+    maxFullResVramBytes: forceFull ? 1e12 : ((lowMem ? 48 : 180) * 1024 * 1024),
+    promoteRadius: lowMem ? 4.6 : 6.2,
+    demoteRadius: lowMem ? 6.0 : 7.8,
     maxLod0TexSize: lowMem ? 1024 : 2048,
+    maxFocusedTexSize: lowMem ? 1536 : 2048,
     maxAnisoLod0: lowMem ? 4 : 8,
     maxAnisoLod1: lowMem ? 2 : 4,
   };
+}
+
+function estimateTextureVramBytes(tex) {
+  if (!tex || !tex.isTexture || !tex.image) return 0;
+  const img = tex.image;
+  const w = img.naturalWidth || img.width || 0;
+  const h = img.naturalHeight || img.height || 0;
+  return Math.round(w * h * 4 * (tex.generateMipmaps === false ? 1.0 : 1.3333));
+}
+
+function estimateSceneVramBytes(root) {
+  if (!root) return 0;
+  const seenTex = new Set();
+  const seenGeo = new Set();
+  let bytes = 0;
+  root.traverse((obj) => {
+    if (!obj.isMesh) return;
+    if (obj.geometry && !seenGeo.has(obj.geometry)) {
+      seenGeo.add(obj.geometry);
+      for (const attr of Object.values(obj.geometry.attributes || {})) {
+        if (attr?.array) bytes += attr.array.byteLength;
+      }
+      if (obj.geometry.index?.array) bytes += obj.geometry.index.array.byteLength;
+    }
+    const ms = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (const m of ms) {
+      if (!m) continue;
+      for (const slot of TEX_SLOTS) {
+        const t = m[slot];
+        if (t && t.isTexture) {
+          const id = t.source ? t.source.uuid : t.uuid;
+          if (!seenTex.has(id)) {
+            seenTex.add(id);
+            bytes += estimateTextureVramBytes(t);
+          }
+        }
+      }
+    }
+  });
+  return bytes;
+}
+
+function getFullResVramBytes() {
+  const profile = getMemoryProfile();
+  const fallbackEst = profile.lowMem ? 18 * 1024 * 1024 : 32 * 1024 * 1024;
+  let sum = 0;
+  for (const rec of _fullResCache.values()) {
+    sum += rec.vramBytes || rec.estBytes || fallbackEst;
+  }
+  return sum;
+}
+
+export function setFocusedContainer(container) {
+  _focusedSkuKey = container?.userData?.skuKey || null;
+}
+
+function enforceFullResBudget(pinnedKeys = new Set(), reserveBytes = 0, reserveCount = 0, keepKeys = new Set(), onSwap = null) {
+  const profile = getMemoryProfile();
+  if (profile.forceFull) return;
+
+  const evictable = [];
+  for (const [k, rec] of _fullResCache.entries()) {
+    if (pinnedKeys.has(k) || (_focusedSkuKey && k === _focusedSkuKey)) continue;
+    if (rec.scene) {
+      evictable.push({ k, inHysteresis: keepKeys.has(k) ? 1 : 0, lastUsed: rec.lastUsed || 0 });
+    }
+  }
+  evictable.sort((a, b) => (a.inHysteresis - b.inHysteresis) || (a.lastUsed - b.lastUsed));
+
+  let idx = 0;
+  while (
+    idx < evictable.length &&
+    (_fullResCache.size + reserveCount > profile.maxFullResSkus ||
+      getFullResVramBytes() + reserveBytes > profile.maxFullResVramBytes)
+  ) {
+    downgradeSkuToLod1(evictable[idx].k, onSwap);
+    idx++;
+  }
 }
 
 function pumpQueue() {
@@ -150,6 +232,8 @@ export function disposeObject3DGpu(root) {
 export function beginRoomSession(roomId) {
   _roomEpoch++;
   _activeRoomId = roomId;
+  _focusedSkuKey = null;
+  _pendingSwaps.length = 0;
   // Drain & cancel any stale tasks still waiting in queue
   for (let i = _taskQueue.length - 1; i >= 0; i--) {
     if (_taskQueue[i].epoch !== _roomEpoch) {
@@ -206,6 +290,7 @@ export function getGlbMemoryStats() {
     roomEpoch: _roomEpoch,
     lod1Cached: _lod1Cache.size,
     fullResCached: _fullResCache.size,
+    fullResVramMB: +(getFullResVramBytes() / 1048576).toFixed(1),
     heightMapsCached: _heightTexCache.size,
     inFlight: _inFlight,
     queued: _taskQueue.length,
@@ -657,7 +742,19 @@ export const BLENDER_ROOMS = new Set([
   'universal-sculptures',
   'jewellery',
   'animals',
+  'animals-safari',
+  'animals-equestrian',
+  'animals-companions',
+  'animals-birds',
+  'animals-marine',
 ]);
+
+/**
+ * Resolve the physical on-disk models folder for a room (all 5 Animals topic rooms share `models/animals/`).
+ */
+export function getModelFolder(roomId) {
+  return String(roomId || '').startsWith('animals-') ? 'animals' : roomId;
+}
 
 /**
  * Sanitize a product SKU into its deterministic .glb filename.
@@ -670,25 +767,27 @@ export function skuToFilename(sku) {
  * Resolve the full-res LOD0 .glb URL for a product in a Blender-rebuilt room.
  */
 export function getGlbUrl(roomId, product, assetVersion) {
+  const folder = getModelFolder(roomId);
   const fname = skuToFilename(product.sku);
   const ver = assetVersion ? `?v=${assetVersion}` : '';
-  return `models/${roomId}/${fname}.glb${ver}`;
+  return `models/${folder}/${fname}.glb${ver}`;
 }
 
 /**
  * Resolve the compressed LOD1 .glb URL for distant/unfocused gallery viewing.
  */
 export function getLod1GlbUrl(roomId, product, assetVersion) {
+  const folder = getModelFolder(roomId);
   const fname = skuToFilename(product.sku);
   const ver = assetVersion ? `?v=${assetVersion}` : '';
-  return `models_lod/${roomId}/${fname}.glb${ver}`;
+  return `models_lod/${folder}/${fname}.glb${ver}`;
 }
 
 const HIGH_RELIEF_PLAQUE_SKUS = new Set([
   'L020', 'L120', 'L130', 'L180', 'Z', 'SP01', 'SP89', 'SP-COLUM',
 ]);
 
-function calibratePbrMaterial(m, hasVertexColor, sku = '', pomHeightInfo = null, { isLod1 = false } = {}) {
+function calibratePbrMaterial(m, hasVertexColor, sku = '', pomHeightInfo = null, { isLod1 = false, isFocused = false } = {}) {
   if (!m) return m;
   const profile = getMemoryProfile();
   // Guarantee 100% PBR (never allow Basic/Lambert/Phong materials from any GLB)
@@ -702,8 +801,9 @@ function calibratePbrMaterial(m, hasVertexColor, sku = '', pomHeightInfo = null,
     });
   }
 
-  // Cap embedded texture resolution on mobile/low-memory devices & set balanced anisotropy
-  const maxTex = isLod1 ? 256 : profile.maxLod0TexSize;
+  // Cap embedded texture resolution on mobile/low-memory devices while giving focused/zoomed statues
+  // crisp high-res detail (1536px mobile / full 2048px desktop)!
+  const maxTex = isLod1 ? 256 : (isFocused ? profile.maxFocusedTexSize : profile.maxLod0TexSize);
   const aniso = isLod1 ? profile.maxAnisoLod1 : profile.maxAnisoLod0;
   for (const key of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) {
     const tex = mat[key];
@@ -847,7 +947,7 @@ function loadCachedLod1Gltf(roomId, product, assetVersion, epoch, priority = 50)
   return rec.promise;
 }
 
-function loadCachedFullResGltf(roomId, product, assetVersion, epoch, priority = 5) {
+function loadCachedFullResGltf(roomId, product, assetVersion, epoch, priority = 5, { isFocused = false } = {}) {
   const fn = skuToFilename(product.sku);
   const skuKey = `${roomId}:${fn}`;
   const existing = _fullResCache.get(skuKey);
@@ -860,7 +960,7 @@ function loadCachedFullResGltf(roomId, product, assetVersion, epoch, priority = 
   const skuUpper = String(product.sku || '').toUpperCase();
   const reg = POM_HEIGHT_REGISTRY[fn] || POM_HEIGHT_REGISTRY[skuUpper] || null;
   const hUrl = reg ? `models/${reg.room}/${fn}-height.webp${assetVersion ? `?v=${assetVersion}` : ''}` : null;
-  const maxHDim = getMemoryProfile().lowMem ? 512 : 1024;
+  const maxHDim = getMemoryProfile().lowMem ? (isFocused ? 1024 : 512) : 1024;
 
   const rec = {
     roomId,
@@ -869,6 +969,8 @@ function loadCachedFullResGltf(roomId, product, assetVersion, epoch, priority = 
     url,
     hUrl,
     scene: null,
+    estBytes: getMemoryProfile().lowMem ? 20 * 1024 * 1024 : 34 * 1024 * 1024,
+    vramBytes: 0,
     lastUsed: performance.now(),
     promise: null,
   };
@@ -890,13 +992,19 @@ function loadCachedFullResGltf(roomId, product, assetVersion, epoch, priority = 
         obj.frustumCulled = true;
         const hasVC = Boolean(obj.geometry?.attributes?.color);
         if (Array.isArray(obj.material)) {
-          obj.material = obj.material.map((m) => calibratePbrMaterial(m, hasVC, product.sku, pomHeightInfo, { isLod1: false }));
+          obj.material = obj.material.map((m) => calibratePbrMaterial(m, hasVC, product.sku, pomHeightInfo, { isLod1: false, isFocused }));
         } else {
-          obj.material = calibratePbrMaterial(obj.material, hasVC, product.sku, pomHeightInfo, { isLod1: false });
+          obj.material = calibratePbrMaterial(obj.material, hasVC, product.sku, pomHeightInfo, { isLod1: false, isFocused });
         }
       });
       rec.scene = scene;
+      rec.vramBytes = estimateSceneVramBytes(scene) + (pomHeightInfo?.texture ? estimateTextureVramBytes(pomHeightInfo.texture) : 0);
       rec.lastUsed = performance.now();
+      // Immediately trim any over-budget unfocused LOD0 entries after actual texture size is known
+      // (ALWAYS pin both this newly loaded SKU AND the active focused SKU!)
+      const pinAfter = new Set([skuKey]);
+      if (_focusedSkuKey) pinAfter.add(_focusedSkuKey);
+      enforceFullResBudget(pinAfter, 0, 0);
       return scene;
     })
     .catch((err) => {
@@ -977,35 +1085,85 @@ function fitCloneIntoContainer(container, masterScene, product, lodLevel) {
   }
 }
 
+function applyFullResToSkuContainers(skuKey, roomEpoch, masterScene, fallbackContainer, onSwap) {
+  if (!masterScene || roomEpoch !== _roomEpoch || !_fullResCache.has(skuKey)) return false;
+  const peers = _skuContainers.get(skuKey);
+  if (peers) {
+    for (const c of peers) {
+      if (c.userData.roomEpoch === roomEpoch && c.userData.lodLevel !== 0) {
+        fitCloneIntoContainer(c, masterScene, c.userData.product, 0);
+      }
+    }
+  } else if (fallbackContainer && fallbackContainer.userData.lodLevel !== 0) {
+    fitCloneIntoContainer(fallbackContainer, masterScene, fallbackContainer.userData.product, 0);
+  }
+  if (onSwap) onSwap();
+  return true;
+}
+
+/**
+ * Flush at most `maxPerFrame` deferred background LOD0 swaps per animation frame
+ * so orbiting/walking stays buttery smooth with ZERO multi-model upload hitches!
+ */
+export function flushPendingLodSwaps(maxPerFrame = 1) {
+  let didSwap = false;
+  let count = 0;
+  while (count < maxPerFrame && _pendingSwaps.length > 0) {
+    const job = _pendingSwaps.shift();
+    if (job.roomEpoch !== _roomEpoch) continue;
+    const rec = _fullResCache.get(job.skuKey);
+    if (!rec || !rec.scene) continue;
+    if (applyFullResToSkuContainers(job.skuKey, job.roomEpoch, rec.scene, job.container, job.onSwap)) {
+      didSwap = true;
+      count++;
+    }
+  }
+  return didSwap;
+}
+
 /**
  * Promote a specific SKU in the active room to 100% full-resolution LOD0 + POM.
- * Returns a Promise resolving once the full-res geometry & textures are attached.
+ * - `immediate: true` (zoom/focus) attaches right away so close-ups are instantaneously full-res.
+ * - `immediate: false` (proximity/hover prefetch) paces attachment 1-per-frame to eliminate jank!
  */
-export function ensureFullResForContainer(container, { priority = 0, onSwap = null } = {}) {
+export function ensureFullResForContainer(container, { priority = 0, immediate = true, isFocused = true, onSwap = null } = {}) {
   if (!container || !container.userData?.skuKey) return Promise.resolve(false);
   const { roomId, product, assetVersion, roomEpoch, skuKey } = container.userData;
   if (roomEpoch !== _roomEpoch) return Promise.resolve(false);
 
-  const existing = _fullResCache.get(skuKey);
-  if (existing && existing.epoch === roomEpoch && existing.scene && container.userData.lodLevel === 0) {
-    existing.lastUsed = performance.now();
-    return Promise.resolve(true);
+  if (isFocused) {
+    _focusedSkuKey = skuKey;
   }
 
-  return loadCachedFullResGltf(roomId, product, assetVersion, roomEpoch, priority)
+  const existing = _fullResCache.get(skuKey);
+  if (existing && existing.epoch === roomEpoch && existing.scene) {
+    existing.lastUsed = performance.now();
+    if (container.userData.lodLevel === 0) {
+      return Promise.resolve(true);
+    }
+    if (immediate) {
+      return Promise.resolve(applyFullResToSkuContainers(skuKey, roomEpoch, existing.scene, container, onSwap));
+    }
+  }
+
+  // Evict LRU unfocused LOD0 assets BEFORE downloading/uploading the new one -> ZERO transient peak spike!
+  if (!existing) {
+    const profile = getMemoryProfile();
+    const estBytes = profile.lowMem ? 20 * 1024 * 1024 : 34 * 1024 * 1024;
+    const pinBefore = new Set([skuKey]);
+    if (_focusedSkuKey) pinBefore.add(_focusedSkuKey);
+    enforceFullResBudget(pinBefore, estBytes, 1, new Set(), onSwap);
+  }
+
+  return loadCachedFullResGltf(roomId, product, assetVersion, roomEpoch, priority, { isFocused })
     .then((masterScene) => {
       if (!masterScene || roomEpoch !== _roomEpoch || !_fullResCache.has(skuKey)) return false;
-      const peers = _skuContainers.get(skuKey);
-      if (peers) {
-        for (const c of peers) {
-          if (c.userData.roomEpoch === roomEpoch && c.userData.lodLevel !== 0) {
-            fitCloneIntoContainer(c, masterScene, c.userData.product, 0);
-          }
-        }
-      } else if (container.userData.lodLevel !== 0) {
-        fitCloneIntoContainer(container, masterScene, product, 0);
+      if (immediate) {
+        return applyFullResToSkuContainers(skuKey, roomEpoch, masterScene, container, onSwap);
       }
-      if (onSwap) onSwap();
+      if (!_pendingSwaps.some((j) => j.skuKey === skuKey && j.roomEpoch === roomEpoch)) {
+        _pendingSwaps.push({ skuKey, roomEpoch, container, onSwap });
+      }
       return true;
     })
     .catch(() => false);
@@ -1073,8 +1231,11 @@ export function updateModelStreaming(camera, room, focusedEntry, hoveredEntry, o
   _streamFrustum.setFromProjectionMatrix(_streamProj);
 
   const now = performance.now();
+  _focusedSkuKey = focusedEntry?.sculpture?.userData?.skuKey || null;
   const pinnedKeys = new Set();
-  const candidates = []; // { skuKey, container, dist, priority }
+  if (_focusedSkuKey) pinnedKeys.add(_focusedSkuKey);
+  const keepKeys = new Set(); // Hysteresis band: keep existing LOD0 inside demoteRadius to avoid pop thrashing!
+  const candidates = []; // { skuKey, container, dist, score, isFocused }
   const bestBySku = new Map();
 
   for (let i = 0; i < room.interactables.length; i++) {
@@ -1091,7 +1252,14 @@ export function updateModelStreaming(camera, room, focusedEntry, hoveredEntry, o
     const dist = camera.position.distanceTo(_streamPos);
     const inView = isFocused || isHovered || _streamFrustum.containsPoint(_streamPos);
 
-    if (isFocused || isHovered || (inView && dist <= profile.promoteRadius)) {
+    // Hysteresis: already-resident LOD0 within demoteRadius stays warm so moving slightly never pops back!
+    if (dist <= profile.demoteRadius && _fullResCache.has(skuKey)) {
+      keepKeys.add(skuKey);
+    }
+
+    // Preemptively promote focused, hovered, close-proximity (even if just turning toward it within 2.5m),
+    // or visible sculptures within promoteRadius (6.4m desktop / 4.8m mobile)!
+    if (isFocused || isHovered || dist <= 2.5 || (inView && dist <= profile.promoteRadius)) {
       const score = isFocused ? -1000 : isHovered ? -100 + dist : dist;
       const prev = bestBySku.get(skuKey);
       if (!prev || score < prev.score) {
@@ -1112,30 +1280,34 @@ export function updateModelStreaming(camera, room, focusedEntry, hoveredEntry, o
     if (rec) rec.lastUsed = now;
   }
 
-  // Evict LRU full-res SKUs beyond budget (never evict focused or currently desired SKUs!)
-  if (_fullResCache.size > profile.maxFullResSkus || (_fullResCache.size + desired.filter((d) => !_fullResCache.has(d.skuKey)).length > profile.maxFullResSkus)) {
-    const evictable = [];
-    for (const [k, rec] of _fullResCache.entries()) {
-      if (pinnedKeys.has(k) || desiredKeys.has(k)) continue;
-      if (rec.scene) evictable.push({ k, lastUsed: rec.lastUsed });
-    }
-    evictable.sort((a, b) => a.lastUsed - b.lastUsed);
-    const needSlots = Math.max(0, _fullResCache.size + desired.filter((d) => !_fullResCache.has(d.skuKey)).length - profile.maxFullResSkus);
-    for (let i = 0; i < Math.min(needSlots, evictable.length); i++) {
-      downgradeSkuToLod1(evictable[i].k, onSwap);
-    }
-  }
+  // Enforce BOTH count cap AND hard GPU VRAM byte ceiling without thrashing desired/focused entries!
+  const protectedKeys = new Set([...pinnedKeys, ...desiredKeys]);
+  const estPerSku = profile.lowMem ? 20 * 1024 * 1024 : 34 * 1024 * 1024;
 
-  // Promote desired nearby/focused SKUs to full-res LOD0 + POM
+  // Promote desired nearby/focused SKUs one by one in priority order, checking VRAM headroom
+  // so lower-priority background neighbors NEVER evict focused or higher-priority nearby statues!
   for (let i = 0; i < desired.length; i++) {
     const d = desired[i];
     const rec = _fullResCache.get(d.skuKey);
-    if (!rec) {
-      ensureFullResForContainer(d.container, {
-        priority: d.isFocused ? 0 : 5 + i,
-        onSwap,
-      });
+    if (rec) continue;
+
+    // Make room ONLY from non-pinned, non-higher-priority entries
+    const higherPriorityPins = new Set(pinnedKeys);
+    for (let j = 0; j < i; j++) higherPriorityPins.add(desired[j].skuKey);
+    enforceFullResBudget(higherPriorityPins, estPerSku, 1, new Set([...keepKeys, ...protectedKeys]), onSwap);
+
+    // For non-focused background prefetches, skip if higher-priority resident models already fill the VRAM/count budget
+    if (!d.isFocused) {
+      if (_fullResCache.size >= profile.maxFullResSkus) break;
+      if (getFullResVramBytes() + estPerSku > profile.maxFullResVramBytes) break;
     }
+
+    ensureFullResForContainer(d.container, {
+      priority: d.isFocused ? 0 : 4 + i,
+      immediate: d.isFocused,
+      isFocused: d.isFocused,
+      onSwap,
+    });
   }
 }
 

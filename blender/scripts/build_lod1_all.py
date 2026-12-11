@@ -14,15 +14,19 @@ Design goals:
   - Supports parallel sharding via `--shard <idx>/<total>` across Blender worker processes!
 """
 
+import math
 import os
 import shutil
 import sys
 import bpy
+import bmesh
+import mathutils
 
 SRC_ROOT = "/workspace/models"
 DST_ROOT = "/workspace/models_lod"
 
-TARGET_TRIS_PER_MESH = 2000
+TARGET_TRIS_PER_MESH = 2400
+MIN_DECIMATE_TRIS = 3200
 MAX_MAIN_TEX = 256
 MAX_AUX_TEX = 128
 
@@ -46,12 +50,21 @@ def nearest_pot_capped(dim, cap):
     return min(p, cap)
 
 
-def is_aux_image(img_name):
+def get_tex_cap(img_name, rel_key):
     nm = (img_name or "").lower()
-    return any(k in nm for k in (
+    # Keep actual pendant/sculpture front artwork crisp at 256px, while uniform micro-grain metal/enamel/chain maps
+    # on distant LOD1 jewellery pendants compress to 64px (16x less GPU VRAM with identical distant appearance!)
+    if rel_key.startswith("jewellery/") and any(k in nm for k in (
+        "foundry_", "enamel", "silverchain", "goldchain", "auto_enamel",
+    )):
+        return 64
+    if any(k in nm for k in (
         "granite", "marble", "nero", "basalt", "wood", "walnut",
         "plinth", "base", "collar", "stem", "pedestal", "foot", "ribbon",
-    ))
+        "foundry_", "enamel", "silverchain",
+    )):
+        return MAX_AUX_TEX
+    return MAX_MAIN_TEX
 
 
 def build_one_lod1(src_path, dst_path, rel_key):
@@ -67,7 +80,8 @@ def build_one_lod1(src_path, dst_path, rel_key):
 
     bpy.ops.import_scene.gltf(filepath=src_path)
 
-    # 1. Decimate dense meshes cleanly while keeping silhouettes, UVs & RevolveGlobe intact
+    # 1. Weld glTF-split vertices BEFORE decimating so meshes stay 100% watertight (zero triangle shatter!),
+    #    keeping silhouettes, per-loop UVs, materials, vertex colors, RevolveGlobe & ribbons intact
     mesh_objs = [o for o in bpy.context.scene.objects if o.type == "MESH" and len(o.data.polygons) > 0]
     total_before = 0
     total_after = 0
@@ -75,34 +89,67 @@ def build_one_lod1(src_path, dst_path, rel_key):
         obj.data.calc_loop_triangles()
         tris = len(obj.data.loop_triangles)
         total_before += tris
-        # Preserve 100% intact geometry on composite Jerusalem spheres (`RevolveGlobe`) & slender pieces
-        # so curved lower bowls and slender stems NEVER vanish under collapse — textures still compress to 256px WebP!
-        if obj.name == "RevolveGlobe" or rel_key in SKIP_DECIMATE_REL_KEYS:
+        # Preserve 100% intact geometry on composite Jerusalem spheres (`RevolveGlobe`), trophy ribbons & slender pieces
+        # so curved lower bowls, text bands and slender stems NEVER degrade — textures still compress to 256px WebP!
+        if obj.name == "RevolveGlobe" or "PedestalAndRibbon" in obj.name or rel_key in SKIP_DECIMATE_REL_KEYS:
             total_after += tris
             continue
-        cap_tris = TARGET_TRIS_PER_MESH
-        if tris > cap_tris * 1.15:
-            ratio = max(0.05, min(0.95, cap_tris / float(tris)))
-            mod = obj.modifiers.new(name="LOD1_Decimate", type="DECIMATE")
-            mod.decimate_type = "COLLAPSE"
-            mod.ratio = ratio
-            mod.use_collapse_triangulate = True
+        if tris > MIN_DECIMATE_TRIS:
+            # Weld coincident UV/normal-seam vertices in local space (preserves per-loop UVs & color attributes!)
+            bb = [mathutils.Vector(v) for v in obj.bound_box]
+            diag = (
+                mathutils.Vector((max(p.x for p in bb), max(p.y for p in bb), max(p.z for p in bb)))
+                - mathutils.Vector((min(p.x for p in bb), min(p.y for p in bb), min(p.z for p in bb)))
+            ).length
+            weld_dist = max(1e-6, min(1e-4, diag * 2e-4))
+            bm = bmesh.new()
+            bm.from_mesh(obj.data)
+            bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=weld_dist)
+            bm.to_mesh(obj.data)
+            bm.free()
+            obj.data.update()
+
+            obj.data.calc_loop_triangles()
+            tris_w = len(obj.data.loop_triangles)
+            if tris_w > MIN_DECIMATE_TRIS:
+                ratio = max(0.05, min(0.95, TARGET_TRIS_PER_MESH / float(tris_w)))
+                mod = obj.modifiers.new(name="LOD1_Decimate", type="DECIMATE")
+                mod.decimate_type = "COLLAPSE"
+                mod.ratio = ratio
+                mod.delimit = {"MATERIAL"}
+                mod.use_collapse_triangulate = True
+                bpy.context.view_layer.objects.active = obj
+                obj.select_set(True)
+                try:
+                    bpy.ops.object.modifier_apply(modifier=mod.name)
+                except Exception:
+                    obj.modifiers.remove(mod)
+                obj.select_set(False)
+
+            # Restore razor-flat normals on 90-deg plinths/plaques while keeping organic curves smooth
+            obj.data.polygons.foreach_set("use_smooth", [True] * len(obj.data.polygons))
+            es = obj.modifiers.new(name="LOD1_Sharp", type="EDGE_SPLIT")
+            es.use_edge_angle = True
+            es.split_angle = math.radians(45.0)
+            es.use_edge_sharp = False
             bpy.context.view_layer.objects.active = obj
             obj.select_set(True)
             try:
-                bpy.ops.object.modifier_apply(modifier=mod.name)
+                bpy.ops.object.modifier_apply(modifier=es.name)
             except Exception:
-                obj.modifiers.remove(mod)
+                obj.modifiers.remove(es)
             obj.select_set(False)
+            obj.data.update()
+
         obj.data.calc_loop_triangles()
         total_after += len(obj.data.loop_triangles)
 
-    # 2. Downscale embedded PBR textures to crisp power-of-two WebP sizes (256 max main, 128 max aux)
+    # 2. Downscale embedded PBR textures to crisp power-of-two WebP sizes (256 max main, 128 aux, 64 jewellery metal grain)
     for img in list(bpy.data.images):
         w, h = img.size[0], img.size[1]
         if w <= 0 or h <= 0:
             continue
-        cap = MAX_AUX_TEX if is_aux_image(img.name) else MAX_MAIN_TEX
+        cap = get_tex_cap(img.name, rel_key)
         if w > cap or h > cap:
             # Preserve aspect ratio while staying strictly power-of-two <= cap
             if w >= h:

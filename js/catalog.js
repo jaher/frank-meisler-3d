@@ -1,12 +1,12 @@
 /**
- * Catalog Loader & frank-meisler.com Wing / Room Taxonomy
+ * Catalog Loader & frank-meisler.com Wing / Room Taxonomy (18 Curated Rooms across 5 Wings)
  *
- * Maps every one of the 599 products in data/catalog.json into the exact
- * category structure of frank-meisler.com:
- *   JUDAICA: Jerusalem, Mezuzahs, Jewish Figures, Jewish Artifact, Candlesticks, Klezmers
- *   UNIVERSAL: Animals, Professions & Hobbies, Universal Sculptures, Jewellery
- *   NEW COLLECTIONS: Modern, Gulf, Meisler in Color
- *   SPECIAL PROJECTS: Special Commissions & Editions
+ * Maps every one of the 599 products in data/catalog.json into balanced, museum-grade rooms:
+ *   JUDAICA (6): Jerusalem, Mezuzahs, Jewish Figures, Jewish Artifact, Candlesticks, Klezmers
+ *   ANIMALS (5): Big Cats & Safari, Horses/Bulls & Desert, Dogs/Cats & Primates, Birds & Winged, Marine/Frogs & Mythic
+ *   UNIVERSAL (3): Professions & Hobbies, Universal Sculptures, Jewellery
+ *   NEW COLLECTIONS (3): Modern, Gulf, Meisler in Color
+ *   SPECIAL PROJECTS (1): Special Commissions & Editions
  */
 
 export const WINGS = [
@@ -23,10 +23,20 @@ export const WINGS = [
     ],
   },
   {
+    id: 'animals',
+    label: 'ANIMALS',
+    rooms: [
+      { id: 'animals-safari', label: 'Big Cats & Safari', subtitle: 'Lions, Tigers, Elephants, Rhinos & Savanna Wildlife' },
+      { id: 'animals-equestrian', label: 'Horses, Bulls & Desert', subtitle: 'Stallions, Bulls, Camels, Rams & Pastoral Herd' },
+      { id: 'animals-companions', label: 'Dogs, Cats & Primates', subtitle: 'Dogs, Cats, Rabbit & Wise Monkeys' },
+      { id: 'animals-birds', label: 'Birds & Winged', subtitle: 'Owls, Eagles, Falcons, Swans & Butterflies' },
+      { id: 'animals-marine', label: 'Marine, Frogs & Mythic', subtitle: 'Dolphins, Oysters, Crabs, Royal Frogs & Dragon' },
+    ],
+  },
+  {
     id: 'universal',
     label: 'UNIVERSAL',
     rooms: [
-      { id: 'animals', label: 'Animals', subtitle: 'The Animal Kingdom in Metal' },
       { id: 'professions', label: 'Professions & Hobbies', subtitle: 'Human Pursuits & Character' },
       { id: 'universal-sculptures', label: 'Universal Sculptures', subtitle: 'Artists, Thinkers & Icons' },
       { id: 'jewellery', label: 'Jewellery', subtitle: 'Sculptural Miniatures to Wear' },
@@ -49,6 +59,59 @@ export const WINGS = [
     ],
   },
 ];
+
+const ROOM_ALIASES = {
+  animals: 'animals-safari',
+};
+
+export function resolveRoomAlias(roomId) {
+  if (!roomId) return null;
+  const mapped = ROOM_ALIASES[roomId] || roomId;
+  return ROOM_META_MAP.has(mapped) ? mapped : null;
+}
+
+// Explicit deterministic SKU taxonomy partitioning all 75 animal SKUs (150 displays) into 5 balanced topic rooms
+const ANIMAL_TOPIC_BY_SKU = {
+  // 1. Big Cats & Safari (17 unique SKUs / 34 displays)
+  D330: 'animals-safari', D331: 'animals-safari', D521: 'animals-safari', D522: 'animals-safari',
+  P050: 'animals-safari', P050A: 'animals-safari', P050B: 'animals-safari', P050C: 'animals-safari',
+  D480: 'animals-safari', D490: 'animals-safari', B540: 'animals-safari',
+  D200: 'animals-safari', D437: 'animals-safari', 'D437-1': 'animals-safari',
+  D100: 'animals-safari', 'D100-W': 'animals-safari', D435: 'animals-safari',
+  // 2. Horses, Bulls & Desert (14 unique SKUs / 28 displays)
+  D310: 'animals-equestrian', D315: 'animals-equestrian', D320: 'animals-equestrian',
+  D450: 'animals-equestrian', D510: 'animals-equestrian', D511: 'animals-equestrian',
+  D302: 'animals-equestrian', D303: 'animals-equestrian', D305: 'animals-equestrian',
+  D270: 'animals-equestrian', 'D270-1': 'animals-equestrian',
+  D280: 'animals-equestrian', D290: 'animals-equestrian', 'D290-G': 'animals-equestrian',
+  // 3. Dogs, Cats & Primates (18 unique SKUs / 36 displays)
+  D160: 'animals-companions', D210: 'animals-companions', D220: 'animals-companions', D470: 'animals-companions',
+  P060: 'animals-companions', P060A: 'animals-companions', P060B: 'animals-companions', P060C: 'animals-companions',
+  D400: 'animals-companions', D460: 'animals-companions', P200: 'animals-companions', D150: 'animals-companions',
+  D430: 'animals-companions', D431: 'animals-companions', D432: 'animals-companions',
+  D433: 'animals-companions', D434: 'animals-companions', D436: 'animals-companions',
+  // 4. Birds & Winged (14 unique SKUs / 28 displays)
+  D070: 'animals-birds', D080: 'animals-birds', D090: 'animals-birds',
+  D140: 'animals-birds', D340: 'animals-birds', D350: 'animals-birds', P190: 'animals-birds',
+  D410: 'animals-birds', D420: 'animals-birds', P070: 'animals-birds', P720: 'animals-birds',
+  P010: 'animals-birds', P710: 'animals-birds', P730: 'animals-birds',
+  // 5. Marine, Frogs & Mythic (12 unique SKUs / 24 displays)
+  D300: 'animals-marine', D301: 'animals-marine', N060: 'animals-marine', N070: 'animals-marine',
+  P020: 'animals-marine', P025: 'animals-marine',
+  N240: 'animals-marine', N250: 'animals-marine', P680: 'animals-marine', P700: 'animals-marine',
+  D500: 'animals-marine', D530: 'animals-marine',
+};
+
+export function classifyAnimalSubroom(product) {
+  const cleanSku = sanitizeLookalikeCyrillic(product.sku || '').trim().toUpperCase();
+  if (ANIMAL_TOPIC_BY_SKU[cleanSku]) return ANIMAL_TOPIC_BY_SKU[cleanSku];
+  const nm = (product.name || '').toLowerCase();
+  if (/owl|eagle|falcon|pelican|ostrich|swan|dove|butterfly|fly|сова|орел|сокол|пеликан|страус|лебедь|голуб|бабочк|мух/.test(nm)) return 'animals-birds';
+  if (/dolphin|crab|oyster|frog|scorpion|dragon|дельфин|краб|устриц|лягуш|скорпион|дракон/.test(nm)) return 'animals-marine';
+  if (/horse|bull|camel|goat|ram|лошад|конь|бык|верблюд|козел|баран/.test(nm)) return 'animals-equestrian';
+  if (/dog|poodle|bulldog|cat|rabbit|monkey|chimp|evil|motherhood|собак|пудель|бульдог|кот|кошк|кролик|обезьян|шимпанз/.test(nm)) return 'animals-companions';
+  return 'animals-safari';
+}
 
 export const ROOM_META_MAP = new Map();
 for (const wing of WINGS) {
@@ -88,7 +151,7 @@ export function classifyProductRoom(product) {
   if (hasCat('jewelry', 'украшения')) return 'jewellery';
   if (hasCat('professions', 'профессии')) return 'professions';
   if (hasCat('universal sculptures', 'универсальные скульптуры')) return 'universal-sculptures';
-  if (hasCat('animals', 'животные')) return 'animals';
+  if (hasCat('animals', 'животные')) return classifyAnimalSubroom(product);
 
   // 4. Broad NEW COLLECTIONS / JUDAICA / UNIVERSAL fallbacks + uncategorized items
   if (hasCat('new collections', 'новые коллекции')) return 'modern';
