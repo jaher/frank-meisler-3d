@@ -51,10 +51,17 @@ def make_english_brass_plaque(sku, line1, line2, cx, y_front, cz, width_m, heigh
     dr = ImageDraw.Draw(im)
     dr.rounded_rectangle([5, 5, W - 6, H - 6], radius=22, fill=(196, 162, 78), outline=(88, 66, 26), width=5)
     dr.rounded_rectangle([16, 15, W - 17, H - 16], radius=14, fill=(42, 32, 15), outline=(234, 198, 108), width=4)
-    f1 = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf", 50)
-    f2 = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSerif-Italic.ttf", 34)
-    for txt, fnt, cy_t in [(line1, f1, 68), (line2, f2, 138)]:
+    for txt, base_sz, font_path, cy_t in [
+        (line1, 50, "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf", 68),
+        (line2, 34, "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Italic.ttf", 138),
+    ]:
+        sz = base_sz
+        fnt = ImageFont.truetype(font_path, sz)
         bb = dr.textbbox((0, 0), txt, font=fnt)
+        while (bb[2] - bb[0]) > (W - 76) and sz > 18:
+            sz -= 2
+            fnt = ImageFont.truetype(font_path, sz)
+            bb = dr.textbbox((0, 0), txt, font=fnt)
         tw, th = bb[2] - bb[0], bb[3] - bb[1]
         tx = (W - tw) // 2 - bb[0]
         ty = cy_t - th // 2 - bb[1]
