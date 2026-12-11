@@ -14,16 +14,8 @@ import * as THREE from 'three';
 
 const _CACHE = new Map();
 
-const _IS_LOW_MEM = (() => {
-  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
-  const ua = navigator.userAgent || '';
-  const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || window.innerWidth < 768;
-  const devMem = Number(navigator.deviceMemory || 0);
-  return isMobile || (devMem > 0 && devMem <= 4);
-})();
-
-const ARCH_TEX_SIZE = _IS_LOW_MEM ? 256 : 512;
-const ARCH_ANISO = _IS_LOW_MEM ? 2 : 8;
+const ARCH_TEX_SIZE = 512;
+const ARCH_ANISO = 8;
 
 // Fast deterministic toroidal hash & multi-octave seamless value noise
 function hash2(ix, iy, p, seed) {

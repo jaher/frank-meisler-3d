@@ -25,8 +25,9 @@ import mathutils
 SRC_ROOT = "/workspace/models"
 DST_ROOT = "/workspace/models_lod"
 
-TARGET_TRIS_PER_MESH = 2400
-MIN_DECIMATE_TRIS = 3200
+TARGET_TRIS_PER_MESH = 3200
+MIN_DECIMATE_TRIS = 4000
+MAX_MAIN_ALBEDO_TEX = 512
 MAX_MAIN_TEX = 256
 MAX_AUX_TEX = 128
 
@@ -50,10 +51,10 @@ def nearest_pot_capped(dim, cap):
     return min(p, cap)
 
 
-def get_tex_cap(img_name, rel_key):
-    nm = (img_name or "").lower()
-    # Keep actual pendant/sculpture front artwork crisp at 256px, while uniform micro-grain metal/enamel/chain maps
-    # on distant LOD1 jewellery pendants compress to 64px (16x less GPU VRAM with identical distant appearance!)
+def get_tex_cap(img, rel_key):
+    img_name = img.name or ""
+    nm = img_name.lower()
+    is_srgb = (getattr(img.colorspace_settings, "name", "sRGB") == "sRGB")
     if rel_key.startswith("jewellery/") and any(k in nm for k in (
         "foundry_", "enamel", "silverchain", "goldchain", "auto_enamel",
     )):
@@ -64,6 +65,8 @@ def get_tex_cap(img_name, rel_key):
         "foundry_", "enamel", "silverchain",
     )):
         return MAX_AUX_TEX
+    if is_srgb and not any(k in nm for k in ("orm", "nrm", "normal", "rough", "rgh", "metal", "ao")):
+        return MAX_MAIN_ALBEDO_TEX
     return MAX_MAIN_TEX
 
 
@@ -144,12 +147,12 @@ def build_one_lod1(src_path, dst_path, rel_key):
         obj.data.calc_loop_triangles()
         total_after += len(obj.data.loop_triangles)
 
-    # 2. Downscale embedded PBR textures to crisp power-of-two WebP sizes (256 max main, 128 aux, 64 jewellery metal grain)
+    # 2. Downscale embedded PBR textures cleanly (512 main albedo, 256 ORM/nrm, 128 aux, 64 jewellery grain)
     for img in list(bpy.data.images):
         w, h = img.size[0], img.size[1]
         if w <= 0 or h <= 0:
             continue
-        cap = get_tex_cap(img.name, rel_key)
+        cap = get_tex_cap(img, rel_key)
         if w > cap or h > cap:
             # Preserve aspect ratio while staying strictly power-of-two <= cap
             if w >= h:

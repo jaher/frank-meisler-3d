@@ -16,7 +16,7 @@
  */
 
 import * as THREE from 'three';
-import { formatPrice, formatDims } from './catalog.js?v=20261211-43';
+import { formatPrice, formatDims } from './catalog.js?v=20261211-44';
 import {
   getNeroMarbleTextures,
   getMezzanineParquetTextures,
@@ -32,8 +32,8 @@ import {
   getMoroccoLeatherTextures,
   getAlabasterTextures,
   createFolioBookSpreadTextures,
-} from './pbr-textures.js?v=20261211-43';
-import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261211-43';
+} from './pbr-textures.js?v=20261211-44';
+import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261211-44';
 
 export const CEILING_H = 6.40;
 export const MEZZ_Y = 3.12;
@@ -442,17 +442,12 @@ function makeMezzaninePlaqueTexture(heading, subheading, lines) {
   return tex;
 }
 
-/** Render a small museum plinth label plaque (title + price + dimensions), right-sized for VRAM efficiency. */
-function makePlinthLabelTexture(product, lowMem = false) {
-  const W = lowMem ? 256 : 384;
-  const H = lowMem ? 96 : 128;
-  const sx = W / 512;
-  const sy = H / 160;
+/** Render a crisp 512x160 museum plinth label plaque (title + price + dimensions); deduplicated per SKU for VRAM efficiency. */
+function makePlinthLabelTexture(product) {
   const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
+  canvas.width = 512;
+  canvas.height = 160;
   const ctx = canvas.getContext('2d');
-  ctx.scale(sx, sy);
 
   ctx.fillStyle = '#121216';
   ctx.fillRect(0, 0, 512, 160);
@@ -478,7 +473,7 @@ function makePlinthLabelTexture(product, lowMem = false) {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = lowMem ? 2 : 4;
+  tex.anisotropy = 4;
   return tex;
 }
 
@@ -1986,7 +1981,7 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
     const key = `${product.name || ''}|${product.price_usd || ''}|${formatDims(product.dimensions_cm)}`;
     let m = labelMatCache.get(key);
     if (!m) {
-      const tex = makePlinthLabelTexture(product, isLowMem);
+      const tex = makePlinthLabelTexture(product);
       m = new THREE.MeshStandardMaterial({
         map: tex,
         roughness: 0.34,
@@ -2242,8 +2237,7 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
   const keyLight = new THREE.DirectionalLight(0xfff1d6, 1.55);
   keyLight.position.set(width * 0.20, CEILING_H + 2.4, depth * 0.24);
   keyLight.castShadow = true;
-  const shadowRes = isLowMem ? 1024 : 2048;
-  keyLight.shadow.mapSize.set(shadowRes, shadowRes);
+  keyLight.shadow.mapSize.set(2048, 2048);
   const shSpan = Math.max(width, depth) * 0.65;
   keyLight.shadow.camera.left = -shSpan;
   keyLight.shadow.camera.right = shSpan;

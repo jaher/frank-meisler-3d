@@ -18,7 +18,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261211-43';
+import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261211-44';
 
 const DRACO_DECODER_PATH = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 
@@ -26,6 +26,7 @@ let _loader = null;
 let _roomEpoch = 0;
 let _activeRoomId = null;
 let _focusedSkuKey = null;
+let _desiredSkuKeys = new Set();
 
 // Room-scoped asset caches (completely cleared & GPU-disposed on room switch!)
 const _lod1Cache = new Map();       // url -> { roomId, epoch, promise, scene, texCount }
@@ -54,14 +55,15 @@ export function getMemoryProfile() {
     lowMem,
     forceFull,
     maxConcurrent: lowMem ? 4 : 6,
-    maxFullResSkus: forceFull ? 999 : (lowMem ? 2 : 6),
-    maxFullResVramBytes: forceFull ? 1e12 : ((lowMem ? 48 : 180) * 1024 * 1024),
-    promoteRadius: lowMem ? 4.6 : 6.2,
-    demoteRadius: lowMem ? 6.0 : 7.8,
-    maxLod0TexSize: lowMem ? 1024 : 2048,
-    maxFocusedTexSize: lowMem ? 1536 : 2048,
-    maxAnisoLod0: lowMem ? 4 : 8,
-    maxAnisoLod1: lowMem ? 2 : 4,
+    maxFullResSkus: forceFull ? 999 : (lowMem ? 6 : 20),
+    maxFullResVramBytes: forceFull ? 1e12 : ((lowMem ? 245 : 850) * 1024 * 1024),
+    promoteRadius: lowMem ? 8.5 : 18.0,
+    demoteRadius: lowMem ? 11.5 : 24.0,
+    maxLod1TexSize: 512,
+    maxLod0TexSize: 2048,
+    maxFocusedTexSize: 2048,
+    maxAnisoLod0: 8,
+    maxAnisoLod1: 8,
   };
 }
 
@@ -106,8 +108,7 @@ function estimateSceneVramBytes(root) {
 }
 
 function getFullResVramBytes() {
-  const profile = getMemoryProfile();
-  const fallbackEst = profile.lowMem ? 18 * 1024 * 1024 : 32 * 1024 * 1024;
+  const fallbackEst = 38 * 1024 * 1024;
   let sum = 0;
   for (const rec of _fullResCache.values()) {
     sum += rec.vramBytes || rec.estBytes || fallbackEst;
@@ -233,6 +234,7 @@ export function beginRoomSession(roomId) {
   _roomEpoch++;
   _activeRoomId = roomId;
   _focusedSkuKey = null;
+  _desiredSkuKeys.clear();
   _pendingSwaps.length = 0;
   // Drain & cancel any stale tasks still waiting in queue
   for (let i = _taskQueue.length - 1; i >= 0; i--) {
@@ -801,16 +803,11 @@ function calibratePbrMaterial(m, hasVertexColor, sku = '', pomHeightInfo = null,
     });
   }
 
-  // Cap embedded texture resolution on mobile/low-memory devices while giving focused/zoomed statues
-  // crisp high-res detail (1536px mobile / full 2048px desktop)!
-  const maxTex = isLod1 ? 256 : (isFocused ? profile.maxFocusedTexSize : profile.maxLod0TexSize);
+  // Full native texture resolution and 8x anisotropic filtering everywhere (zero visible texture/aniso caps!)
   const aniso = isLod1 ? profile.maxAnisoLod1 : profile.maxAnisoLod0;
   for (const key of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) {
     const tex = mat[key];
     if (tex && tex.isTexture) {
-      if (!isLod1 && profile.lowMem) {
-        capTextureResolution(tex, maxTex);
-      }
       tex.anisotropy = aniso;
       tex.needsUpdate = true;
     }
@@ -960,7 +957,7 @@ function loadCachedFullResGltf(roomId, product, assetVersion, epoch, priority = 
   const skuUpper = String(product.sku || '').toUpperCase();
   const reg = POM_HEIGHT_REGISTRY[fn] || POM_HEIGHT_REGISTRY[skuUpper] || null;
   const hUrl = reg ? `models/${reg.room}/${fn}-height.webp${assetVersion ? `?v=${assetVersion}` : ''}` : null;
-  const maxHDim = getMemoryProfile().lowMem ? (isFocused ? 1024 : 512) : 1024;
+  const maxHDim = 1024;
 
   const rec = {
     roomId,
@@ -969,7 +966,7 @@ function loadCachedFullResGltf(roomId, product, assetVersion, epoch, priority = 
     url,
     hUrl,
     scene: null,
-    estBytes: getMemoryProfile().lowMem ? 20 * 1024 * 1024 : 34 * 1024 * 1024,
+    estBytes: 38 * 1024 * 1024,
     vramBytes: 0,
     lastUsed: performance.now(),
     promise: null,
@@ -1000,11 +997,11 @@ function loadCachedFullResGltf(roomId, product, assetVersion, epoch, priority = 
       rec.scene = scene;
       rec.vramBytes = estimateSceneVramBytes(scene) + (pomHeightInfo?.texture ? estimateTextureVramBytes(pomHeightInfo.texture) : 0);
       rec.lastUsed = performance.now();
-      // Immediately trim any over-budget unfocused LOD0 entries after actual texture size is known
-      // (ALWAYS pin both this newly loaded SKU AND the active focused SKU!)
+      // Trim any over-budget distant LOD0 entries after actual texture size is known
+      // (ALWAYS protect newly loaded SKU, active focused SKU, AND currently visible nearby desired SKUs!)
       const pinAfter = new Set([skuKey]);
       if (_focusedSkuKey) pinAfter.add(_focusedSkuKey);
-      enforceFullResBudget(pinAfter, 0, 0);
+      enforceFullResBudget(pinAfter, 0, 0, _desiredSkuKeys);
       return scene;
     })
     .catch((err) => {
@@ -1146,25 +1143,19 @@ export function ensureFullResForContainer(container, { priority = 0, immediate =
     }
   }
 
-  // Evict LRU unfocused LOD0 assets BEFORE downloading/uploading the new one -> ZERO transient peak spike!
+  // Evict LRU distant LOD0 assets BEFORE downloading/uploading the new one (never evict focused or visible desired SKUs!)
   if (!existing) {
-    const profile = getMemoryProfile();
-    const estBytes = profile.lowMem ? 20 * 1024 * 1024 : 34 * 1024 * 1024;
+    const estBytes = 38 * 1024 * 1024;
     const pinBefore = new Set([skuKey]);
     if (_focusedSkuKey) pinBefore.add(_focusedSkuKey);
-    enforceFullResBudget(pinBefore, estBytes, 1, new Set(), onSwap);
+    enforceFullResBudget(pinBefore, estBytes, 1, _desiredSkuKeys, onSwap);
   }
 
   return loadCachedFullResGltf(roomId, product, assetVersion, roomEpoch, priority, { isFocused })
     .then((masterScene) => {
       if (!masterScene || roomEpoch !== _roomEpoch || !_fullResCache.has(skuKey)) return false;
-      if (immediate) {
-        return applyFullResToSkuContainers(skuKey, roomEpoch, masterScene, container, onSwap);
-      }
-      if (!_pendingSwaps.some((j) => j.skuKey === skuKey && j.roomEpoch === roomEpoch)) {
-        _pendingSwaps.push({ skuKey, roomEpoch, container, onSwap });
-      }
-      return true;
+      // Attach immediately on arrival (already naturally paced by maxConcurrent queue; avoids stalling in _pendingSwaps!)
+      return applyFullResToSkuContainers(skuKey, roomEpoch, masterScene, container, onSwap);
     })
     .catch(() => false);
 }
@@ -1273,6 +1264,7 @@ export function updateModelStreaming(camera, room, focusedEntry, hoveredEntry, o
 
   const desired = candidates.slice(0, profile.maxFullResSkus);
   const desiredKeys = new Set(desired.map((d) => d.skuKey));
+  _desiredSkuKeys = desiredKeys;
 
   // Touch active desired entries so LRU timestamps stay fresh
   for (const d of desired) {
@@ -1282,14 +1274,20 @@ export function updateModelStreaming(camera, room, focusedEntry, hoveredEntry, o
 
   // Enforce BOTH count cap AND hard GPU VRAM byte ceiling without thrashing desired/focused entries!
   const protectedKeys = new Set([...pinnedKeys, ...desiredKeys]);
-  const estPerSku = profile.lowMem ? 20 * 1024 * 1024 : 34 * 1024 * 1024;
+  const estPerSku = 38 * 1024 * 1024;
 
   // Promote desired nearby/focused SKUs one by one in priority order, checking VRAM headroom
   // so lower-priority background neighbors NEVER evict focused or higher-priority nearby statues!
   for (let i = 0; i < desired.length; i++) {
     const d = desired[i];
     const rec = _fullResCache.get(d.skuKey);
-    if (rec) continue;
+    if (rec) {
+      // Ensure already-cached LOD0 scene is attached to all peer containers (never left stuck on LOD1!)
+      if (rec.scene && d.container.userData.lodLevel !== 0) {
+        applyFullResToSkuContainers(d.skuKey, _roomEpoch, rec.scene, d.container, onSwap);
+      }
+      continue;
+    }
 
     // Make room ONLY from non-pinned, non-higher-priority entries
     const higherPriorityPins = new Set(pinnedKeys);

@@ -10,7 +10,7 @@
  */
 
 import * as THREE from 'three';
-import { buildGalleryEnvironment } from './shaders.js?v=20261211-43';
+import { buildGalleryEnvironment } from './shaders.js?v=20261211-44';
 import {
   WINGS,
   ROOM_META_MAP,
@@ -18,8 +18,8 @@ import {
   loadCatalog,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261211-43';
-import { buildGalleryRoom } from './gallery.js?v=20261211-43';
+} from './catalog.js?v=20261211-44';
+import { buildGalleryRoom } from './gallery.js?v=20261211-44';
 import {
   buildSculptureForProduct,
   beginRoomSession,
@@ -30,12 +30,12 @@ import {
   updateModelStreaming,
   getGlbMemoryStats,
   getMemoryProfile,
-} from './models/index.js?v=20261211-43';
-import { FirstPersonWalkthrough } from './walkthrough.js?v=20261211-43';
-import { ProductFolioModal } from './product-folio.js?v=20261211-43';
-import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261211-43';
+} from './models/index.js?v=20261211-44';
+import { FirstPersonWalkthrough } from './walkthrough.js?v=20261211-44';
+import { ProductFolioModal } from './product-folio.js?v=20261211-44';
+import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261211-44';
 
-export const ASSET_VERSION = '20261211-43';
+export const ASSET_VERSION = '20261211-44';
 
 const ORDERED_ROOM_IDS = Array.from(ROOM_META_MAP.keys());
 
@@ -213,14 +213,12 @@ class FrankMeislerGalleryApp {
   }
 
   setupThree() {
-    const profile = getMemoryProfile();
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
-      antialias: !profile.isMobile,
+      antialias: true,
       powerPreference: 'high-performance',
     });
-    const maxDpr = profile.lowMem ? 1.25 : 1.5;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -443,6 +441,8 @@ class FrankMeislerGalleryApp {
     this.footerRoom.textContent = roomMeta.label.toUpperCase();
     this.roomCounter.textContent = `${products.length} PIECES IN ROOM · ${this.catalog.items.length} TOTAL CATALOG`;
     this.drawerSubtitle.textContent = `${this.catalog.items.length} pieces across ${ORDERED_ROOM_IDS.length} rooms`;
+    if (this.wingNav) this.renderNavigation();
+    if (this.roomJumpList) this.renderRoomJumpMenu();
   }
 
   getZoomFovForEntry(entry) {
@@ -682,8 +682,7 @@ class FrankMeislerGalleryApp {
 
   bindEvents() {
     window.addEventListener('resize', () => {
-      const profile = getMemoryProfile();
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, profile.lowMem ? 1.25 : 1.5));
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(window.innerWidth, window.innerHeight);
@@ -1048,8 +1047,8 @@ class FrankMeislerGalleryApp {
         }
       }
 
-      // Flush at most 1 background LOD0 swap per frame for zero-jank smooth orbit/walk!
-      if (flushPendingLodSwaps(1)) {
+      // Flush up to 4 deferred background LOD0 swaps per frame so all visible foreground/midground statues promote swiftly
+      if (flushPendingLodSwaps(4)) {
         this.requestRender({ updateShadows: true });
       }
 
