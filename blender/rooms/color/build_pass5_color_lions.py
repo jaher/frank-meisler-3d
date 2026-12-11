@@ -47,8 +47,14 @@ def save_and_bind(bl_nodes, target_name, arr_01, out_fp, colorspace="sRGB"):
     new_img.colorspace_settings.name = colorspace
     new_img.pack()
     for n in bl_nodes:
-        if n.type == "TEX_IMAGE" and n.image and target_name in n.image.name.lower():
-            n.image = new_img
+        if n.type == "TEX_IMAGE" and n.image:
+            nm = n.image.name.lower()
+            if target_name == "orm":
+                hit = ("orm" in nm) and ("normal" not in nm)
+            else:
+                hit = target_name in nm
+            if hit:
+                n.image = new_img
 
 
 def smoothstep(e0, e1, x):
@@ -121,7 +127,7 @@ def calibrate_lion(sku):
     bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
 
     alb_img = next(n.image for n in nt.nodes if n.type == "TEX_IMAGE" and n.image and "albedo" in n.image.name.lower())
-    orm_img = next(n.image for n in nt.nodes if n.type == "TEX_IMAGE" and n.image and "orm" in n.image.name.lower())
+    orm_img = next(n.image for n in nt.nodes if n.type == "TEX_IMAGE" and n.image and "orm" in n.image.name.lower() and "normal" not in n.image.name.lower())
 
     alb = img_to_np(alb_img)
     orm = img_to_np(orm_img)
