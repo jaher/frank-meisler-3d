@@ -14,7 +14,7 @@ import {
   getGlbMemoryStats,
   getMemoryProfile,
   setModelAnisotropy,
-} from './glb-loader.js?v=20261211-46';
+} from './glb-loader.js?v=20261211-47';
 
 export {
   beginRoomSession,
