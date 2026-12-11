@@ -16,7 +16,7 @@
  */
 
 import * as THREE from 'three';
-import { formatPrice, formatDims } from './catalog.js?v=20261210-28';
+import { formatPrice, formatDims } from './catalog.js?v=20261210-29';
 import {
   getNeroMarbleTextures,
   getMezzanineParquetTextures,
@@ -32,8 +32,8 @@ import {
   getMoroccoLeatherTextures,
   getAlabasterTextures,
   createFolioBookSpreadTextures,
-} from './pbr-textures.js?v=20261210-28';
-import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261210-28';
+} from './pbr-textures.js?v=20261210-29';
+import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261210-29';
 
 export const CEILING_H = 6.40;
 export const MEZZ_Y = 3.12;
@@ -2043,16 +2043,16 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
     }
     plinthGroup.add(sculpture);
 
-    // Invisible PBR click/hover hitbox covering sculpture + upper plinth
+    // Invisible PBR click/hover fallback hitbox tightly covering sculpture
     const footW = Math.max((product.dimensions_cm?.width || 12) / 100, 0.08);
     const footL = Math.max((product.dimensions_cm?.length || 10) / 100, 0.08);
     const hM = Math.max((product.dimensions_cm?.height || 15) / 100, 0.14);
-    const hitW = Math.max(plinthW * 0.92, footW * 1.25);
-    const hitD = Math.max(plinthW * 0.92, footL * 1.25);
-    const hitH = Math.max(hM + 0.10, 0.26);
+    const hitW = Math.max(footW * 1.12, Math.min(plinthW * 0.86, 0.24));
+    const hitD = Math.max(footL * 1.12, Math.min(plinthW * 0.86, 0.24));
+    const hitH = Math.max(hM + 0.05, 0.20);
     const hitMesh = new THREE.Mesh(unitBoxGeo, invisibleHitMat);
     hitMesh.scale.set(hitW, hitH, hitD);
-    hitMesh.position.y = plinthH + hitH * 0.5 - 0.04;
+    hitMesh.position.y = plinthH + hitH * 0.5 - 0.02;
     plinthGroup.add(hitMesh);
 
     // Overhead PBR track spotlight fixture (bronze can + brass bezel + COB emitter + Fresnel lens)
@@ -2086,6 +2086,9 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
 
     const entry = {
       hitMesh,
+      labelMesh,
+      plinthPickMeshes: [kick, floorCollar, shaft, goldCollar, cap, labelMesh],
+      isWallMounted: false,
       product,
       sculpture,
       plinthGroup,
@@ -2157,6 +2160,9 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
 
     const entry = {
       hitMesh,
+      labelMesh,
+      plinthPickMeshes: [labelMesh, picBar, picArm],
+      isWallMounted: true,
       product,
       sculpture,
       plinthGroup: mountGroup,

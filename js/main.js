@@ -10,21 +10,21 @@
  */
 
 import * as THREE from 'three';
-import { buildGalleryEnvironment } from './shaders.js?v=20261210-28';
+import { buildGalleryEnvironment } from './shaders.js?v=20261210-29';
 import {
   WINGS,
   ROOM_META_MAP,
   loadCatalog,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261210-28';
-import { buildGalleryRoom } from './gallery.js?v=20261210-28';
-import { buildSculptureForProduct } from './models/index.js?v=20261210-28';
-import { FirstPersonWalkthrough } from './walkthrough.js?v=20261210-28';
-import { ProductFolioModal } from './product-folio.js?v=20261210-28';
-import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261210-28';
+} from './catalog.js?v=20261210-29';
+import { buildGalleryRoom } from './gallery.js?v=20261210-29';
+import { buildSculptureForProduct } from './models/index.js?v=20261210-29';
+import { FirstPersonWalkthrough } from './walkthrough.js?v=20261210-29';
+import { ProductFolioModal } from './product-folio.js?v=20261210-29';
+import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261210-29';
 
-export const ASSET_VERSION = '20261210-28';
+export const ASSET_VERSION = '20261210-29';
 
 const ORDERED_ROOM_IDS = Array.from(ROOM_META_MAP.keys());
 
@@ -366,6 +366,7 @@ class FrankMeislerGalleryApp {
     if (!entry) return;
     this.closeRoomJumpMenu();
     this.hideTooltip();
+    this.selectedEntry = null;
     if (!this.focusedEntry) {
       this.walkthrough.saveCurrentView();
     }
@@ -378,6 +379,7 @@ class FrankMeislerGalleryApp {
   }
 
   clearZoom({ restoreView = false, instant = false } = {}) {
+    this.selectedEntry = null;
     this.focusedEntry = null;
     this.targetFov = this.defaultFov;
     if (instant && this.camera) {
@@ -754,18 +756,127 @@ class FrankMeislerGalleryApp {
     });
   }
 
+  getEntryBroadphaseBounds(entry) {
+    const glbLoaded = Boolean(entry.sculpture?.userData?.glbLoaded);
+    if (entry._broadBounds && entry._broadBoundsLoaded === glbLoaded) {
+      return entry._broadBounds;
+    }
+    const targetObj = entry.plinthGroup || entry.sculpture || entry.hitMesh;
+    if (!targetObj) return null;
+    targetObj.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(targetObj);
+    if (box.isEmpty()) return null;
+    if (entry.revolveTarget || entry.sculpture?.userData?.revolveTarget) {
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
+      const r = Math.hypot(size.x, size.z) * 0.55;
+      box.min.x = Math.min(box.min.x, center.x - r);
+      box.max.x = Math.max(box.max.x, center.x + r);
+      box.min.z = Math.min(box.min.z, center.z - r);
+      box.max.z = Math.max(box.max.z, center.z + r);
+    }
+    box.expandByScalar(0.02);
+    entry._broadBounds = box;
+    entry._broadBoundsLoaded = glbLoaded;
+    return box;
+  }
+
   pickTarget(ndc) {
     if (!this.currentRoom) return null;
+    this.camera.updateMatrixWorld();
     this.raycaster.setFromCamera(ndc, this.camera);
-    const meshes = this.currentRoom.interactables.map((e) => e.hitMesh);
-    if (this.currentRoom.doorPortalMesh) meshes.push(this.currentRoom.doorPortalMesh);
-    if (this.currentRoom.lecternHitMeshes) meshes.push(...this.currentRoom.lecternHitMeshes);
-    const hits = this.raycaster.intersectObjects(meshes, false);
-    if (!hits.length) return null;
-    const obj = hits[0].object;
-    if (obj.userData.interactable) return { type: 'sculpture', entry: obj.userData.interactable };
-    if (obj.userData.doorTargetRoom) return { type: 'door', roomMeta: obj.userData.doorTargetRoom };
-    if (obj.userData.isFolioLectern) return { type: 'lectern' };
+    const ray = this.raycaster.ray;
+    const interactables = this.currentRoom.interactables || [];
+    const focused = this.focusedEntry;
+
+    let bestExact = null; // { distance, type, entry?, roomMeta? }
+    const broadHits = [];
+
+    for (let i = 0; i < interactables.length; i++) {
+      const entry = interactables[i];
+      const bounds = this.getEntryBroadphaseBounds(entry);
+      if (!bounds || !ray.intersectsBox(bounds)) continue;
+
+      const isFocused = entry === focused;
+      const glbLoaded = Boolean(entry.sculpture?.userData?.glbLoaded);
+
+      // 1. Exact 3D triangle raycast against the loaded sculpture geometry
+      if (entry.sculpture && glbLoaded) {
+        const meshHits = this.raycaster.intersectObject(entry.sculpture, true);
+        for (let j = 0; j < meshHits.length; j++) {
+          const h = meshHits[j];
+          if (h.distance < 0.05) continue;
+          if (!bestExact || h.distance < bestExact.distance) {
+            bestExact = { distance: h.distance, type: 'sculpture', entry };
+          }
+          break;
+        }
+      }
+
+      // 2. Exact intersection against the visible pedestal / plaque meshes
+      if (entry.plinthPickMeshes && entry.plinthPickMeshes.length) {
+        const plinthHits = this.raycaster.intersectObjects(entry.plinthPickMeshes, false);
+        for (let j = 0; j < plinthHits.length; j++) {
+          const h = plinthHits[j];
+          if (h.distance < 0.05) continue;
+          if (!bestExact || h.distance < bestExact.distance) {
+            // For non-focused entries, clicking any part of their pedestal switches to them.
+            // For the focused entry, clicking its title plaque opens specs, while its blank
+            // pedestal shaft acts strictly as an opaque occluder (never falsely opens specs).
+            const isTargetable = !isFocused || h.object === entry.labelMesh;
+            bestExact = isTargetable
+              ? { distance: h.distance, type: 'sculpture', entry }
+              : { distance: h.distance, type: 'occluder' };
+          }
+          break;
+        }
+      }
+
+      // 3. Collect forgiving hitbox fallback ONLY for non-focused entries (or unloaded GLBs),
+      // so the focused model's empty-air hitbox padding NEVER hijacks clicks meant for another model!
+      if (!isFocused || !glbLoaded) {
+        broadHits.push(entry.hitMesh);
+      }
+    }
+
+    // Also test doorway portal and 3D folio lecterns against exact depth
+    const staticTargets = [];
+    if (this.currentRoom.doorPortalMesh) staticTargets.push(this.currentRoom.doorPortalMesh);
+    if (this.currentRoom.lecternHitMeshes) staticTargets.push(...this.currentRoom.lecternHitMeshes);
+    if (staticTargets.length) {
+      const staticHits = this.raycaster.intersectObjects(staticTargets, false);
+      for (let j = 0; j < staticHits.length; j++) {
+        const h = staticHits[j];
+        if (h.distance < 0.05) continue;
+        if (!bestExact || h.distance < bestExact.distance) {
+          const obj = h.object;
+          if (obj.userData.doorTargetRoom) {
+            bestExact = { distance: h.distance, type: 'door', roomMeta: obj.userData.doorTargetRoom };
+          } else if (obj.userData.isFolioLectern) {
+            bestExact = { distance: h.distance, type: 'lectern' };
+          }
+        }
+        break;
+      }
+    }
+
+    if (bestExact) {
+      if (bestExact.type === 'sculpture') return { type: 'sculpture', entry: bestExact.entry };
+      if (bestExact.type === 'door') return { type: 'door', roomMeta: bestExact.roomMeta };
+      if (bestExact.type === 'lectern') return { type: 'lectern' };
+      return null; // Occluded by focused pedestal shaft
+    }
+
+    // Pass 2: Forgiving bounding-box fallback for slender/distant non-focused sculptures
+    if (broadHits.length) {
+      const fbHits = this.raycaster.intersectObjects(broadHits, false);
+      if (fbHits.length && fbHits[0].object.userData.interactable) {
+        return { type: 'sculpture', entry: fbHits[0].object.userData.interactable };
+      }
+    }
+
     return null;
   }
 
