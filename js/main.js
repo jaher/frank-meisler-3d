@@ -14,17 +14,18 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
-import { buildGalleryEnvironment } from './shaders.js?v=20261211-54';
+import { buildGalleryEnvironment } from './shaders.js?v=20261212-01';
 import {
   WINGS,
   ROOM_META_MAP,
   resolveRoomAlias,
   loadCatalog,
+  isProductWithinMaxPrice,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261211-54';
-import { setTextureAnisotropy } from './pbr-textures.js?v=20261211-54';
-import { buildGalleryRoom } from './gallery.js?v=20261211-54';
+} from './catalog.js?v=20261212-01';
+import { setTextureAnisotropy } from './pbr-textures.js?v=20261212-01';
+import { buildGalleryRoom } from './gallery.js?v=20261212-01';
 import {
   buildSculptureForProduct,
   beginRoomSession,
@@ -36,14 +37,63 @@ import {
   getGlbMemoryStats,
   getMemoryProfile,
   setModelAnisotropy,
-} from './models/index.js?v=20261211-54';
-import { FirstPersonWalkthrough } from './walkthrough.js?v=20261211-54';
-import { ProductFolioModal } from './product-folio.js?v=20261211-54';
-import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261211-54';
+} from './models/index.js?v=20261212-01';
+import { FirstPersonWalkthrough } from './walkthrough.js?v=20261212-01';
+import { ProductFolioModal } from './product-folio.js?v=20261212-01';
+import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261212-01';
 
-export const ASSET_VERSION = '20261211-54';
+export const ASSET_VERSION = '20261212-01';
 
 const ORDERED_ROOM_IDS = Array.from(ROOM_META_MAP.keys());
+
+// Piecewise-linear price-slider curve covering $0..$95,000 + ALL smoothly across 0..1000
+const PRICE_SLIDER_MAX = 1000;
+const PRICE_ALL_THRESHOLD = 986;
+const PRICE_ANCHORS = [
+  { pos: 0, price: 0, step: 10 },
+  { pos: 40, price: 100, step: 25 },
+  { pos: 140, price: 500, step: 50 },
+  { pos: 240, price: 1000, step: 100 },
+  { pos: 440, price: 3000, step: 100 },
+  { pos: 620, price: 6000, step: 250 },
+  { pos: 740, price: 10000, step: 500 },
+  { pos: 880, price: 30000, step: 1000 },
+  { pos: 985, price: 95000, step: 1000 },
+];
+
+function sliderPosToMaxPrice(rawPos) {
+  const pos = Math.max(0, Math.min(PRICE_SLIDER_MAX, Number(rawPos) || 0));
+  if (pos >= PRICE_ALL_THRESHOLD) return Infinity;
+  if (pos <= 0) return 0;
+  for (let i = 0; i < PRICE_ANCHORS.length - 1; i++) {
+    const a = PRICE_ANCHORS[i];
+    const b = PRICE_ANCHORS[i + 1];
+    if (pos <= b.pos) {
+      const t = (pos - a.pos) / (b.pos - a.pos);
+      const raw = a.price + t * (b.price - a.price);
+      const snapped = Math.round(raw / a.step) * a.step;
+      return Math.max(a.price, Math.min(b.price, snapped));
+    }
+  }
+  return 95000;
+}
+
+function maxPriceToSliderPos(maxPrice) {
+  if (maxPrice === null || maxPrice === undefined || !Number.isFinite(maxPrice)) {
+    return PRICE_SLIDER_MAX;
+  }
+  const p = Math.max(0, Number(maxPrice));
+  if (p <= 0) return 0;
+  for (let i = 0; i < PRICE_ANCHORS.length - 1; i++) {
+    const a = PRICE_ANCHORS[i];
+    const b = PRICE_ANCHORS[i + 1];
+    if (p <= b.price) {
+      const t = (p - a.price) / (b.price - a.price);
+      return Math.round(a.pos + t * (b.pos - a.pos));
+    }
+  }
+  return 985;
+}
 
 class FrankMeislerGalleryApp {
   constructor() {
@@ -79,6 +129,17 @@ class FrankMeislerGalleryApp {
     this.catalogSearch = document.getElementById('catalog-search');
     this.catalogList = document.getElementById('catalog-list');
     this.drawerSubtitle = document.getElementById('drawer-subtitle');
+
+    // Top Price Range Filter Bar
+    this.priceFilterBar = document.getElementById('price-filter-bar');
+    this.priceSlider = document.getElementById('price-range-slider');
+    this.priceValueEl = document.getElementById('price-range-value');
+    this.priceCountEl = document.getElementById('price-range-count');
+    this.priceResetBtn = document.getElementById('price-range-reset');
+    this.priceEmptyNotice = document.getElementById('price-empty-notice');
+    this.priceEmptyText = document.getElementById('price-empty-text');
+    this.priceEmptyResetBtn = document.getElementById('price-empty-reset');
+    this.maxPrice = Infinity;
 
     this.scene = null;
     this.camera = null;
@@ -130,6 +191,10 @@ class FrankMeislerGalleryApp {
       const params = new URLSearchParams(window.location.search);
       const urlRoom = resolveRoomAlias(params.get('room'));
       const urlView = params.get('view');
+      const urlMaxPrice = params.get('maxPrice');
+      if (urlMaxPrice !== null && urlMaxPrice !== '' && Number.isFinite(Number(urlMaxPrice)) && Number(urlMaxPrice) >= 0) {
+        this.maxPrice = Number(urlMaxPrice);
+      }
       const initialRoom = urlRoom || 'jerusalem';
       const initialMeta = ROOM_META_MAP.get(initialRoom);
 
@@ -360,8 +425,171 @@ class FrankMeislerGalleryApp {
     }
   }
 
+  getRoomFilteredCount(roomId) {
+    const list = this.catalog?.byRoom?.get(roomId) || [];
+    if (!Number.isFinite(this.maxPrice)) return list.length;
+    let count = 0;
+    for (let i = 0; i < list.length; i++) {
+      if (isProductWithinMaxPrice(list[i], this.maxPrice)) count++;
+    }
+    return count;
+  }
+
+  getCatalogFilteredCount() {
+    const items = this.catalog?.items || [];
+    if (!Number.isFinite(this.maxPrice)) return items.length;
+    let count = 0;
+    for (let i = 0; i < items.length; i++) {
+      if (isProductWithinMaxPrice(items[i], this.maxPrice)) count++;
+    }
+    return count;
+  }
+
+  getVisibleRoomEntries() {
+    const list = this.currentRoom?.interactables || [];
+    if (!Number.isFinite(this.maxPrice)) return list;
+    return list.filter((e) => !e.priceHidden);
+  }
+
+  getPriceFilterStatus() {
+    const totalRoom = this.currentRoom?.interactables?.length || 0;
+    const visRoom = this.getVisibleRoomEntries().length;
+    const totalCat = this.catalog?.items?.length || 0;
+    const visCat = this.getCatalogFilteredCount();
+    return {
+      maxPrice: Number.isFinite(this.maxPrice) ? this.maxPrice : null,
+      isFiltered: Number.isFinite(this.maxPrice),
+      roomVisible: visRoom,
+      roomTotal: totalRoom,
+      catalogVisible: visCat,
+      catalogTotal: totalCat,
+    };
+  }
+
+  syncPriceBarUI(roomVisible, roomTotal) {
+    const isFiltered = Number.isFinite(this.maxPrice);
+    const sliderPos = this.priceSlider ? Number(this.priceSlider.value) : PRICE_SLIDER_MAX;
+    const fillPct = `${Math.max(0, Math.min(100, (sliderPos / PRICE_SLIDER_MAX) * 100)).toFixed(1)}%`;
+
+    const maxCatPrice = this.catalog?.maxCatalogPrice || 95000;
+    const maxCatStr = `$${maxCatPrice.toLocaleString('en-US')}`;
+
+    if (this.priceSlider) {
+      this.priceSlider.style.setProperty('--fill-pct', fillPct);
+      const valText = isFiltered
+        ? (this.maxPrice === 0 ? '$0' : `Up to $${this.maxPrice.toLocaleString('en-US')}`)
+        : `All prices (up to ${maxCatStr})`;
+      this.priceSlider.setAttribute('aria-valuetext', valText);
+    }
+
+    if (this.priceValueEl) {
+      this.priceValueEl.textContent = isFiltered
+        ? (this.maxPrice === 0 ? '$0' : `UP TO $${this.maxPrice.toLocaleString('en-US')}`)
+        : `ALL · ${maxCatStr}`;
+      this.priceValueEl.classList.toggle('filtered', isFiltered);
+    }
+
+    if (this.priceResetBtn) {
+      this.priceResetBtn.classList.toggle('hidden', !isFiltered);
+    }
+
+    const catTotal = this.catalog?.items?.length || 0;
+    const catVisible = this.getCatalogFilteredCount();
+
+    if (this.priceCountEl) {
+      this.priceCountEl.textContent = isFiltered
+        ? `${roomVisible}/${roomTotal} IN ROOM · ${catVisible}/${catTotal} TOTAL`
+        : '';
+    }
+
+    if (this.roomCounter) {
+      this.roomCounter.textContent = isFiltered
+        ? `${roomVisible} OF ${roomTotal} IN ROOM · ${catVisible} OF ${catTotal} CATALOG`
+        : `${roomTotal} PIECES IN ROOM · ${catTotal} TOTAL CATALOG`;
+    }
+
+    if (this.priceEmptyNotice && this.priceEmptyText) {
+      const showEmpty = isFiltered && roomTotal > 0 && roomVisible === 0;
+      this.priceEmptyNotice.classList.toggle('hidden', !showEmpty);
+      if (showEmpty) {
+        const roomLabel = ROOM_META_MAP.get(this.activeRoomId)?.label || 'this room';
+        const capStr = this.maxPrice === 0 ? '$0' : `$${this.maxPrice.toLocaleString('en-US')}`;
+        this.priceEmptyText.textContent = `No sculptures in ${roomLabel} up to ${capStr}. Raise the price range or visit another room.`;
+      }
+    }
+  }
+
+  applyPriceFilter({ updateNav = true, triggerStream = true } = {}) {
+    let visibleCount = 0;
+    let totalCount = 0;
+    if (this.currentRoom && typeof this.currentRoom.applyPriceVisibility === 'function') {
+      const res = this.currentRoom.applyPriceVisibility((p) => isProductWithinMaxPrice(p, this.maxPrice));
+      visibleCount = res.visibleCount;
+      totalCount = res.totalCount;
+    } else {
+      totalCount = this.catalog?.byRoom?.get(this.activeRoomId)?.length || 0;
+      visibleCount = this.getRoomFilteredCount(this.activeRoomId);
+    }
+
+    // Dismiss tooltip / zoom / folio if the active piece was just filtered out
+    if (this.hoveredEntry?.priceHidden) {
+      this.hoveredEntry = null;
+      this.canvas?.classList.remove('pointer');
+      this.hideTooltip();
+    }
+    if (this.folio?.isOpen && this.selectedEntry?.priceHidden) {
+      this.folio.close(true);
+      this.selectedEntry = null;
+      this.focusedEntry = null;
+      this.targetFov = this.defaultFov;
+      if (this.walkthrough) this.walkthrough.enabled = true;
+    } else if (this.focusedEntry?.priceHidden) {
+      this.clearZoom();
+    }
+
+    // If stands reappeared where the visitor walked while hidden, gently nudge clear
+    if (this.walkthrough && typeof this.walkthrough.resolveCurrentCollisions === 'function') {
+      this.walkthrough.resolveCurrentCollisions();
+    }
+
+    this.syncPriceBarUI(visibleCount, totalCount);
+
+    if (updateNav) {
+      if (this.wingNav) this.renderNavigation();
+      if (this.roomJumpMenu) this.renderRoomJumpMenu();
+    }
+
+    if (this.catalogDrawer && !this.catalogDrawer.classList.contains('hidden')) {
+      this.renderCatalogList(this.catalogSearch.value);
+    }
+
+    this.requestRender({ updateShadows: true });
+
+    if (triggerStream && this.currentRoom?.modelsLoaded && this.camera) {
+      updateModelStreaming(
+        this.camera,
+        this.currentRoom,
+        this.focusedEntry,
+        this.hoveredEntry,
+        () => this.requestRender({ updateShadows: true })
+      );
+    }
+  }
+
+  setMaxPrice(maxPrice, { fromSlider = false } = {}) {
+    const nextMax = (maxPrice === null || maxPrice === undefined || !Number.isFinite(Number(maxPrice)))
+      ? Infinity
+      : Math.max(0, Number(maxPrice));
+    this.maxPrice = nextMax;
+    if (!fromSlider && this.priceSlider) {
+      this.priceSlider.value = String(maxPriceToSliderPos(nextMax));
+    }
+    this.applyPriceFilter({ updateNav: true, triggerStream: true });
+  }
+
   renderNavigation() {
     this.wingNav.innerHTML = '';
+    const isFiltered = Number.isFinite(this.maxPrice);
     for (const wing of WINGS) {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -369,7 +597,10 @@ class FrankMeislerGalleryApp {
       btn.textContent = wing.label;
       btn.dataset.wing = wing.id;
       const wingTotal = wing.rooms.reduce((acc, r) => acc + (this.catalog.byRoom.get(r.id)?.length || 0), 0);
-      btn.title = `${wing.label} (${wingTotal} pieces)`;
+      const wingVis = wing.rooms.reduce((acc, r) => acc + this.getRoomFilteredCount(r.id), 0);
+      btn.title = isFiltered
+        ? `${wing.label} (${wingVis} of ${wingTotal} pieces in range)`
+        : `${wing.label} (${wingTotal} pieces)`;
       btn.addEventListener('click', () => {
         this.activeWingId = wing.id;
         this.loadRoom(wing.rooms[0].id);
@@ -382,14 +613,18 @@ class FrankMeislerGalleryApp {
     this.roomPills.innerHTML = '';
     const activeWing = WINGS.find((w) => w.id === this.activeWingId) || WINGS[0];
     for (const room of activeWing.rooms) {
-      const count = this.catalog.byRoom.get(room.id)?.length || 0;
+      const total = this.catalog.byRoom.get(room.id)?.length || 0;
+      const vis = this.getRoomFilteredCount(room.id);
       const pill = document.createElement('button');
       pill.type = 'button';
       pill.role = 'tab';
-      pill.className = `room-pill${room.id === this.activeRoomId ? ' active' : ''}`;
+      pill.className = `room-pill${room.id === this.activeRoomId ? ' active' : ''}${isFiltered && vis === 0 ? ' empty-filtered' : ''}`;
       pill.dataset.room = room.id;
-      pill.innerHTML = `${room.label}<span class="pill-count">${count}</span>`;
-      pill.title = `${room.label} — ${room.subtitle} (${count} pieces)`;
+      const countText = isFiltered ? `${vis}/${total}` : `${total}`;
+      pill.innerHTML = `${room.label}<span class="pill-count">${countText}</span>`;
+      pill.title = isFiltered
+        ? `${room.label} — ${vis} of ${total} pieces within price range`
+        : `${room.label} — ${room.subtitle} (${total} pieces)`;
       pill.addEventListener('click', () => {
         this.loadRoom(room.id);
         this.renderNavigation();
@@ -401,6 +636,7 @@ class FrankMeislerGalleryApp {
 
   renderRoomJumpMenu() {
     this.roomJumpMenu.innerHTML = '';
+    const isFiltered = Number.isFinite(this.maxPrice);
     for (const wing of WINGS) {
       const hdr = document.createElement('div');
       hdr.className = 'jump-wing-label';
@@ -408,13 +644,15 @@ class FrankMeislerGalleryApp {
       this.roomJumpMenu.appendChild(hdr);
 
       for (const room of wing.rooms) {
-        const count = this.catalog.byRoom.get(room.id)?.length || 0;
+        const total = this.catalog.byRoom.get(room.id)?.length || 0;
+        const vis = this.getRoomFilteredCount(room.id);
         const item = document.createElement('button');
         item.type = 'button';
         item.role = 'menuitem';
-        item.className = `jump-room-item${room.id === this.activeRoomId ? ' active' : ''}`;
+        item.className = `jump-room-item${room.id === this.activeRoomId ? ' active' : ''}${isFiltered && vis === 0 ? ' empty-filtered' : ''}`;
         item.dataset.room = room.id;
-        item.innerHTML = `<span>${room.label}</span><span class="jump-room-count">${count}</span>`;
+        const countText = isFiltered ? `${vis}/${total}` : `${total}`;
+        item.innerHTML = `<span>${room.label}</span><span class="jump-room-count">${countText}</span>`;
         item.addEventListener('click', () => {
           this.closeRoomJumpMenu();
           this.loadRoom(room.id);
@@ -507,6 +745,11 @@ class FrankMeislerGalleryApp {
       console.error(`Failed loading GLB models for room ${roomId}:`, err);
     });
     this.currentRoom.scaleGroup.visible = this.scaleVisible;
+    // Apply active price filter BEFORE adding room to scene so above-budget models & stands never flash in
+    if (this.priceSlider) {
+      this.priceSlider.value = String(maxPriceToSliderPos(this.maxPrice));
+    }
+    this.applyPriceFilter({ updateNav: false, triggerStream: false });
     this.scene.add(this.currentRoom.root);
 
     this.walkthrough.setRoom(this.currentRoom);
@@ -514,10 +757,9 @@ class FrankMeislerGalleryApp {
 
     this.footerWing.textContent = roomMeta.wingLabel;
     this.footerRoom.textContent = roomMeta.label.toUpperCase();
-    this.roomCounter.textContent = `${products.length} PIECES IN ROOM · ${this.catalog.items.length} TOTAL CATALOG`;
     this.drawerSubtitle.textContent = `${this.catalog.items.length} pieces across ${ORDERED_ROOM_IDS.length} rooms`;
     if (this.wingNav) this.renderNavigation();
-    if (this.roomJumpList) this.renderRoomJumpMenu();
+    if (this.roomJumpMenu) this.renderRoomJumpMenu();
   }
 
   getZoomFovForEntry(entry) {
@@ -530,7 +772,7 @@ class FrankMeislerGalleryApp {
   }
 
   zoomToEntry(entry) {
-    if (!entry) return;
+    if (!entry || entry.priceHidden) return;
     this.closeRoomJumpMenu();
     this.hideTooltip();
     this.selectedEntry = null;
@@ -563,7 +805,7 @@ class FrankMeislerGalleryApp {
   }
 
   handleSculptureTap(entry) {
-    if (!entry) return;
+    if (!entry || entry.priceHidden) return;
     const now = performance.now();
     const isDoubleTap =
       (this.lastTapEntry === entry && (now - this.lastTapTime) < 500) ||
@@ -584,7 +826,7 @@ class FrankMeislerGalleryApp {
   }
 
   selectEntry(entry, { instant = false, direction = 0 } = {}) {
-    if (!entry) return;
+    if (!entry || entry.priceHidden) return;
     if (this.walkthrough.isPointerLocked) {
       this.walkthrough.exitPointerLock();
     }
@@ -596,7 +838,7 @@ class FrankMeislerGalleryApp {
     this.requestRender();
     this.hideTooltip();
 
-    const list = this.currentRoom?.interactables || [];
+    const list = this.getVisibleRoomEntries();
     const idx = Math.max(0, list.indexOf(entry));
     const total = Math.max(1, list.length);
 
@@ -624,7 +866,7 @@ class FrankMeislerGalleryApp {
   }
 
   openLecternFolio() {
-    const list = this.currentRoom?.interactables || [];
+    const list = this.getVisibleRoomEntries();
     if (!list.length) return;
     const first = list[0];
     this.selectedEntry = first;
@@ -634,8 +876,8 @@ class FrankMeislerGalleryApp {
   }
 
   stepFolio(delta) {
-    if (!this.currentRoom || !this.currentRoom.interactables.length) return;
-    const list = this.currentRoom.interactables;
+    const list = this.getVisibleRoomEntries();
+    if (!list.length) return;
     const idx = this.selectedEntry ? list.indexOf(this.selectedEntry) : -1;
     const nextIdx = (idx + delta + list.length) % list.length;
     this.selectEntry(list[nextIdx], { direction: delta });
@@ -662,7 +904,9 @@ class FrankMeislerGalleryApp {
 
   renderCatalogList(query = '') {
     const q = query.trim().toLowerCase();
+    const isFiltered = Number.isFinite(this.maxPrice);
     const matches = this.catalog.items.filter((p) => {
+      if (isFiltered && !isProductWithinMaxPrice(p, this.maxPrice)) return false;
       if (!q) return true;
       const roomLabel = ROOM_META_MAP.get(p._roomId)?.label || '';
       const wingLabel = ROOM_META_MAP.get(p._roomId)?.wingLabel || '';
@@ -675,9 +919,14 @@ class FrankMeislerGalleryApp {
       );
     });
 
-    this.drawerSubtitle.textContent = q
-      ? `${matches.length} matching pieces of ${this.catalog.items.length}`
-      : `${this.catalog.items.length} pieces across ${ORDERED_ROOM_IDS.length} rooms`;
+    if (isFiltered) {
+      const capStr = this.maxPrice === 0 ? '$0' : `$${this.maxPrice.toLocaleString('en-US')}`;
+      this.drawerSubtitle.textContent = `${matches.length} pieces up to ${capStr} (of ${this.catalog.items.length})`;
+    } else {
+      this.drawerSubtitle.textContent = q
+        ? `${matches.length} matching pieces of ${this.catalog.items.length}`
+        : `${this.catalog.items.length} pieces across ${ORDERED_ROOM_IDS.length} rooms`;
+    }
 
     this.catalogList.innerHTML = '';
     for (const p of matches.slice(0, 180)) {
@@ -915,6 +1164,22 @@ class FrankMeislerGalleryApp {
     document.getElementById('drawer-close').addEventListener('click', () => this.closeCatalogDrawer());
     this.catalogSearch.addEventListener('input', () => this.renderCatalogList(this.catalogSearch.value));
 
+    if (this.priceFilterBar) {
+      this.priceFilterBar.addEventListener('pointerdown', (e) => e.stopPropagation());
+    }
+    if (this.priceSlider) {
+      this.priceSlider.addEventListener('input', () => {
+        const cap = sliderPosToMaxPrice(Number(this.priceSlider.value));
+        this.setMaxPrice(cap, { fromSlider: true });
+      });
+    }
+    if (this.priceResetBtn) {
+      this.priceResetBtn.addEventListener('click', () => this.setMaxPrice(Infinity));
+    }
+    if (this.priceEmptyResetBtn) {
+      this.priceEmptyResetBtn.addEventListener('click', () => this.setMaxPrice(Infinity));
+    }
+
     window.addEventListener('keydown', (e) => {
       if (document.activeElement === this.catalogSearch) {
         if (e.key === 'Escape') this.closeCatalogDrawer();
@@ -993,6 +1258,7 @@ class FrankMeislerGalleryApp {
 
     for (let i = 0; i < interactables.length; i++) {
       const entry = interactables[i];
+      if (entry.priceHidden) continue;
       const bounds = this.getEntryBroadphaseBounds(entry);
       if (!bounds || !ray.intersectsBox(bounds)) continue;
 
@@ -1119,6 +1385,7 @@ class FrankMeislerGalleryApp {
     let hasRevolving = false;
     if (this.currentRoom) {
       for (const entry of this.currentRoom.interactables) {
+        if (entry.priceHidden) continue;
         const rev = entry.revolveTarget || entry.sculpture?.userData?.revolveTarget;
         if (rev) {
           const active = entry === this.selectedEntry || entry === this.focusedEntry || entry === this.hoveredEntry;

@@ -72,6 +72,7 @@ export function resolvePlayerCollisions(pos, bounds, colliders, radius = PLAYER_
 
     for (let i = 0; i < colliders.length; i++) {
       const box = colliders[i];
+      if (box.disabled) continue;
       const bMinY = box.minY !== undefined ? box.minY : 0;
       const bMaxY = box.maxY !== undefined ? box.maxY : 2.3;
       if (headY <= bMinY || footY >= bMaxY) continue;
@@ -157,6 +158,12 @@ export class FirstPersonWalkthrough {
     this.yaw = yaw;
     this.pitch = pitch;
     this.syncCamera();
+  }
+
+  resolveCurrentCollisions() {
+    if (resolvePlayerCollisions(this.pos, this.bounds, this.colliders)) {
+      this.syncCamera();
+    }
   }
 
   /**
@@ -373,6 +380,8 @@ export class FirstPersonWalkthrough {
     }, { passive: false });
 
     window.addEventListener('keydown', (e) => {
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       const k = e.key.toLowerCase();
       if (['w', 'a', 's', 'd', 'q', 'e', 'shift', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
         this.keys.add(k);

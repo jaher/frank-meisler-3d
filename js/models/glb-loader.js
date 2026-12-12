@@ -18,7 +18,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261211-54';
+import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261212-01';
 
 const DRACO_DECODER_PATH = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 
@@ -1236,6 +1236,7 @@ export function updateModelStreaming(camera, room, focusedEntry, hoveredEntry, o
 
   for (let i = 0; i < room.interactables.length; i++) {
     const entry = room.interactables[i];
+    if (entry.priceHidden) continue;
     const c = entry.sculpture;
     if (!c || !c.userData?.skuKey || !c.userData.glbLoaded) continue;
     const skuKey = c.userData.skuKey;

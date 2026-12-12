@@ -16,7 +16,7 @@
  */
 
 import * as THREE from 'three';
-import { formatPrice, formatDims } from './catalog.js?v=20261211-54';
+import { formatPrice, formatDims } from './catalog.js?v=20261212-01';
 import {
   getNeroMarbleTextures,
   getMezzanineParquetTextures,
@@ -33,8 +33,8 @@ import {
   getAlabasterTextures,
   createFolioBookSpreadTextures,
   getTextureAnisotropy,
-} from './pbr-textures.js?v=20261211-54';
-import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261211-54';
+} from './pbr-textures.js?v=20261212-01';
+import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261212-01';
 
 export const CEILING_H = 6.40;
 export const MEZZ_Y = 3.12;
@@ -2017,11 +2017,19 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
   if (instCap) {
     instCap.receiveShadow = true;
   }
-  const instancedMeshes = [instKick, instFloorCollar, instShaft, instGoldCollar, instCap].filter(Boolean);
+  const plinthInstBatches = [instKick, instFloorCollar, instShaft, instGoldCollar, instCap];
+  const instancedMeshes = plinthInstBatches.filter(Boolean);
   for (const im of instancedMeshes) {
     im.frustumCulled = false; // Room-wide instanced batch stays visible from any corner
     root.add(im);
   }
+
+  const plinthSavedMatrices = [];
+  const hiddenInstMatrix = new THREE.Matrix4().compose(
+    new THREE.Vector3(0, -200, 0),
+    new THREE.Quaternion(),
+    new THREE.Vector3(0, 0, 0)
+  );
 
   const spotPositions = [];
   const tmpMat = new THREE.Matrix4();
@@ -2036,17 +2044,20 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
 
     // Populate instanced pedestal matrices (exact world transform matching original plinths 1:1)
     tmpQuat.setFromAxisAngle(yAxis, yaw);
+    const savedMats = [];
     const setInst = (im, py, sx, sy, sz) => {
       tmpPos.set(x, py, z);
       tmpScale.set(sx, sy, sz);
       tmpMat.compose(tmpPos, tmpQuat, tmpScale);
       im.setMatrixAt(i, tmpMat);
+      savedMats.push(tmpMat.clone());
     };
     setInst(instKick, 0.03, plinthW - 0.04, 0.06, plinthW - 0.04);
     setInst(instFloorCollar, 0.062, plinthW - 0.032, 0.008, plinthW - 0.032);
     setInst(instShaft, 0.065 + (plinthH - 0.085) * 0.5, plinthW, plinthH - 0.085, plinthW);
     setInst(instGoldCollar, plinthH - 0.026, plinthW + 0.010, 0.016, plinthW + 0.010);
     setInst(instCap, plinthH - 0.009, plinthW + 0.006, 0.018, plinthW + 0.006);
+    plinthSavedMatrices.push(savedMats);
 
     const plinthGroup = new THREE.Group();
     plinthGroup.position.set(x, 0, z);
@@ -2101,7 +2112,7 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
     root.add(plinthGroup);
 
     const halfP = plinthW * 0.5 + 0.03;
-    colliders.push({
+    const plinthCollider = {
       minX: x - halfP,
       maxX: x + halfP,
       minZ: z - halfP,
@@ -2110,7 +2121,9 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
       maxY: 2.3,
       label: product.name,
       productId: product.id,
-    });
+      disabled: false,
+    };
+    colliders.push(plinthCollider);
 
     const viewDist = Math.max(plinthW * 0.5 + 0.56, Math.min(1.58, Math.max(hM, footW) * 2.35 + 0.38));
     const fwd = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
@@ -2125,6 +2138,9 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
       labelMesh,
       plinthPickMeshes: [plinthOccluder, labelMesh],
       isWallMounted: false,
+      plinthIndex: i,
+      collider: plinthCollider,
+      priceHidden: false,
       product,
       sculpture,
       plinthGroup,
@@ -2225,6 +2241,9 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
       labelMesh,
       plinthPickMeshes: [labelMesh, picBar, picArm],
       isWallMounted: true,
+      plinthIndex: -1,
+      collider: null,
+      priceHidden: false,
       product,
       sculpture,
       plinthGroup: mountGroup,
@@ -2385,6 +2404,35 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, products, buildModelF
     scaleGroup,
     keyLight,
     readyPromise,
+    applyPriceVisibility(isVisibleFn) {
+      let visibleCount = 0;
+      let plinthMatrixDirty = false;
+      for (let idx = 0; idx < interactables.length; idx++) {
+        const entry = interactables[idx];
+        const vis = Boolean(isVisibleFn(entry.product, entry));
+        if (vis) visibleCount++;
+        const prevHidden = Boolean(entry.priceHidden);
+        entry.priceHidden = !vis;
+        if (entry.plinthGroup) entry.plinthGroup.visible = vis;
+        if (entry.collider) entry.collider.disabled = !vis;
+        if (!entry.isWallMounted && entry.plinthIndex >= 0 && prevHidden === vis) {
+          const saved = plinthSavedMatrices[entry.plinthIndex];
+          for (let b = 0; b < plinthInstBatches.length; b++) {
+            const im = plinthInstBatches[b];
+            if (im && saved?.[b]) {
+              im.setMatrixAt(entry.plinthIndex, vis ? saved[b] : hiddenInstMatrix);
+            }
+          }
+          plinthMatrixDirty = true;
+        }
+      }
+      if (plinthMatrixDirty) {
+        for (const im of plinthInstBatches) {
+          if (im) im.instanceMatrix.needsUpdate = true;
+        }
+      }
+      return { visibleCount, totalCount: interactables.length };
+    },
     dispose() {
       const disposedGeos = new Set();
       root.traverse((obj) => {

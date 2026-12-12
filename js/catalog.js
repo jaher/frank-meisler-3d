@@ -192,9 +192,23 @@ export function isWallMountedProduct(product) {
   return false;
 }
 
+export function parsePriceUsd(priceUsd) {
+  if (priceUsd === null || priceUsd === undefined || priceUsd === '') return null;
+  const cleaned = typeof priceUsd === 'string' ? priceUsd.replace(/[,$\s]/g, '') : priceUsd;
+  const n = Number(cleaned);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+export function isProductWithinMaxPrice(product, maxPrice) {
+  if (maxPrice === null || maxPrice === undefined || !Number.isFinite(maxPrice)) return true;
+  const p = product && product._priceNum !== undefined ? product._priceNum : parsePriceUsd(product?.price_usd);
+  if (p === null) return false;
+  return p <= maxPrice;
+}
+
 export function formatPrice(priceUsd) {
-  const n = Number(priceUsd);
-  if (!Number.isFinite(n) || n <= 0) return 'Price Upon Request';
+  const n = parsePriceUsd(priceUsd);
+  if (n === null) return 'Price Upon Request';
   return `$${n.toLocaleString('en-US')}`;
 }
 
@@ -300,12 +314,17 @@ export async function loadCatalog(assetVersion) {
     byRoom.set(roomId, []);
   }
 
+  let maxCatalogPrice = 0;
   for (const item of items) {
     const roomId = classifyProductRoom(item);
     item._roomId = roomId;
     item._wingId = ROOM_META_MAP.get(roomId)?.wingId || 'special-projects';
     item._isWall = isWallMountedProduct(item);
     item._isRussian = (item.url || '').includes('/ru/');
+    item._priceNum = parsePriceUsd(item.price_usd);
+    if (item._priceNum !== null && item._priceNum > maxCatalogPrice) {
+      maxCatalogPrice = item._priceNum;
+    }
     byRoom.get(roomId).push(item);
   }
 
@@ -324,5 +343,5 @@ export async function loadCatalog(assetVersion) {
     });
   }
 
-  return { items, byRoom };
+  return { items, byRoom, maxCatalogPrice };
 }

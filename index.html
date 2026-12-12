@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,300;0,400;0,700;1,300&family=Oranienbaum&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261211-54" />
+  <link rel="stylesheet" href="styles.css?v=20261212-01" />
   <script type="importmap">
     {
       "imports": {
@@ -82,6 +82,37 @@
     <div class="room-subbar" id="room-subbar">
       <div class="room-pills" id="room-pills" role="tablist" aria-label="Gallery rooms"></div>
       <div class="room-counter" id="room-counter"></div>
+    </div>
+
+    <!-- Top Price Range Filter Bar (hides above-budget models & stands in real time) -->
+    <div class="price-filter-bar" id="price-filter-bar" role="region" aria-label="Price range filter">
+      <label class="price-filter-label" for="price-range-slider">PRICE RANGE</label>
+      <div class="price-slider-wrap">
+        <span class="price-bound" aria-hidden="true">$0</span>
+        <input
+          id="price-range-slider"
+          class="price-range-slider"
+          type="range"
+          min="0"
+          max="1000"
+          step="1"
+          value="1000"
+          aria-label="Maximum sculpture price"
+          aria-valuetext="All prices (up to $95,000)"
+        />
+        <span class="price-bound" aria-hidden="true">$95K</span>
+      </div>
+      <div class="price-readout-group">
+        <span id="price-range-value" class="price-range-value">ALL · $95,000</span>
+        <span id="price-range-count" class="price-range-count"></span>
+        <button id="price-range-reset" class="price-reset-btn hidden" type="button" title="Show all sculptures and stands">SHOW ALL</button>
+      </div>
+    </div>
+
+    <!-- Subtle Empty-Room Price Notice (shown only when 0 pieces in current room match price range) -->
+    <div id="price-empty-notice" class="price-empty-notice hidden" role="status" aria-live="polite">
+      <span id="price-empty-text">No sculptures in this room within selected price range.</span>
+      <button id="price-empty-reset" class="price-reset-btn" type="button">SHOW ALL PRICES</button>
     </div>
 
     <!-- First-person Pointer-Lock Reticle & Hint (shown only while mouse is locked) -->
@@ -227,6 +258,6 @@
     <div id="catalog-list" class="drawer-list"></div>
   </aside>
 
-  <script type="module" src="js/main.js?v=20261211-54"></script>
+  <script type="module" src="js/main.js?v=20261212-01"></script>
 </body>
 </html>
