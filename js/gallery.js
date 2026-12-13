@@ -16,7 +16,7 @@
  */
 
 import * as THREE from 'three';
-import { formatPrice, formatDims } from './catalog.js?v=20261213-04';
+import { formatPrice, formatDims } from './catalog.js?v=20261213-05';
 import {
   getJaffaTileFloorTextures,
   getJaffaWhitewashPlasterTextures,
@@ -32,8 +32,8 @@ import {
   getBrushedBrassTextures,
   getPatinatedBronzeTextures,
   getTextureAnisotropy,
-} from './pbr-textures.js?v=20261213-04';
-import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261213-04';
+} from './pbr-textures.js?v=20261213-05';
+import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261213-05';
 
 export const CEILING_H = 3.95;
 export const MEZZ_Y = 2.48; // Elevated boutique vault overlook height
@@ -550,6 +550,43 @@ function getWindowDaylightSpillMaterial() {
   return _daylightSpillMat;
 }
 
+/** Build a true radial trapezoidal stone voussoir block with crisp mortar separation & triplanar stone UVs (zero overlap/Z-fighting!). */
+function buildTaperedVoussoirGeometry(rInner, rOuter, ang0, ang1, depth) {
+  const shape = new THREE.Shape();
+  shape.moveTo(Math.cos(ang0) * rInner, Math.sin(ang0) * rInner);
+  shape.lineTo(Math.cos(ang0) * rOuter, Math.sin(ang0) * rOuter);
+  shape.lineTo(Math.cos(ang1) * rOuter, Math.sin(ang1) * rOuter);
+  shape.lineTo(Math.cos(ang1) * rInner, Math.sin(ang1) * rInner);
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: false,
+  });
+  geo.computeVertexNormals();
+  const pos = geo.attributes.position;
+  const norm = geo.attributes.normal;
+  const uv = geo.attributes.uv;
+  if (pos && norm && uv) {
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+      const nx = Math.abs(norm.getX(i));
+      const ny = Math.abs(norm.getY(i));
+      const nz = Math.abs(norm.getZ(i));
+      if (nz >= nx && nz >= ny) {
+        uv.setXY(i, x * 2.1, y * 2.1);
+      } else if (nx >= ny) {
+        uv.setXY(i, z * 2.1, y * 2.1);
+      } else {
+        uv.setXY(i, x * 2.1, z * 2.1);
+      }
+    }
+    uv.needsUpdate = true;
+  }
+  return geo;
+}
+
 /**
  * Build an OPEN Old Jaffa Sandstone-Framed Boutique Archway Portal (door swung ajar against jamb)
  * leading visually into a portal-culled adjoining boutique room!
@@ -563,33 +600,45 @@ function buildBoutiquePortalArchway(mats, roomTitle, roomSubtitle, ownedTextures
   const jambT = 0.14;
   const jambD = 0.22;
 
-  // Exposed Kurkar sandstone jamb blocks flanking the open passage
+  // Exposed Kurkar sandstone jamb blocks flanking the open passage (proud of wall face z = +0.003..+0.101)
   const nCourses = 5;
   const cH = springY / nCourses;
   for (const dir of [-1, 1]) {
     for (let c = 0; c < nCourses; c++) {
       const bw = c % 2 === 0 ? jambT + 0.04 : jambT;
-      const blk = new THREE.Mesh(new THREE.BoxGeometry(bw, cH - 0.012, jambD), mats.kurkarStone);
-      blk.position.set(dir * (r + bw * 0.5), (c + 0.5) * cH, -0.02);
+      const blk = new THREE.Mesh(new THREE.BoxGeometry(bw, cH - 0.012, 0.098), mats.kurkarStone);
+      blk.position.set(dir * (r + 0.003 + bw * 0.5), (c + 0.5) * cH, 0.052);
       blk.receiveShadow = true;
       grp.add(blk);
     }
   }
-  // Curved sandstone arch voussoirs hugging the exact semicircular opening (zero crescent gap!)
+  // True radial tapered sandstone arch voussoirs (crisp mortar gaps, zero stone-to-stone or soffit Z-fighting!)
   const nV = 9;
+  const doorGapAng = 0.012;
   for (let k = 0; k < nV; k++) {
-    const ang = Math.PI * (k + 0.5) / nV;
-    const rad = r + jambT * 0.52;
-    const blockW = ((Math.PI * rad) / nV) * 0.96;
-    const vMesh = new THREE.Mesh(new THREE.BoxGeometry(jambT + 0.02, blockW, jambD), mats.kurkarStone);
-    vMesh.position.set(Math.cos(ang) * rad, springY + Math.sin(ang) * rad, -0.02);
-    vMesh.rotation.z = ang;
+    const ang0 = (Math.PI * k) / nV + doorGapAng;
+    const ang1 = (Math.PI * (k + 1)) / nV - doorGapAng;
+    const isKey = k === Math.floor(nV / 2);
+    const rOut = r + jambT + (isKey ? 0.028 : 0.012);
+    const vDepth = isKey ? 0.106 : (k % 2 === 0 ? 0.096 : 0.088);
+    const vMesh = new THREE.Mesh(
+      buildTaperedVoussoirGeometry(r + 0.004, rOut, ang0, ang1, vDepth),
+      mats.kurkarStone
+    );
+    vMesh.position.set(0, springY, 0.004);
+    vMesh.receiveShadow = true;
     grp.add(vMesh);
   }
-  // Solid sandstone curved inner soffit lining the doorway arch thickness
-  const archSoffit = buildArchSoffitMesh(r + 0.006, springY, jambD, mats.kurkarStone, 18);
-  archSoffit.position.z = jambD * 0.5 - 0.02;
+  // Solid sandstone curved inner soffit lining the doorway arch thickness (strictly behind wall face z = -0.002..-jambD)
+  const archSoffit = buildArchSoffitMesh(r, springY, jambD, mats.kurkarStone, 32);
+  archSoffit.position.z = -0.002;
   grp.add(archSoffit);
+  // Inner sandstone jamb reveal liners matching soffit depth
+  for (const dir of [-1, 1]) {
+    const reveal = new THREE.Mesh(new THREE.BoxGeometry(0.024, springY, jambD), mats.kurkarStone);
+    reveal.position.set(dir * (r + 0.012), springY * 0.5, -0.002 - jambD * 0.5);
+    grp.add(reveal);
+  }
   // Stone threshold sill on floor
   const sill = new THREE.Mesh(new THREE.BoxGeometry(DOOR_W + 0.20, 0.012, 0.26), mats.carraraTop);
   sill.position.set(0, 0.006, -0.04);
@@ -614,7 +663,7 @@ function buildBoutiquePortalArchway(mats, roomTitle, roomSubtitle, ownedTextures
   ajarDoor.add(stL, stR, bRail, tRail, pane);
   grp.add(ajarDoor);
 
-  // Boutique black-and-gold room nameplate mounted cleanly above the sandstone arch crown
+  // Boutique black-and-gold room nameplate mounted cleanly above the sandstone arch crown (clear of track rail at y = 2.63!)
   const signTex = makeWallSignTexture(roomTitle, roomSubtitle);
   const signMat = new THREE.MeshStandardMaterial({
     map: signTex,
@@ -624,8 +673,8 @@ function buildBoutiquePortalArchway(mats, roomTitle, roomSubtitle, ownedTextures
   });
   ownedTextures.push(signTex);
   ownedMaterials.push(signMat);
-  const sign = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.26, 0.032), signMat);
-  sign.position.set(0, DOOR_H + 0.29, 0.075);
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.24, 0.032), signMat);
+  sign.position.set(0, DOOR_H + 0.24, 0.095);
   grp.add(sign);
 
   return grp;
@@ -933,81 +982,92 @@ function buildSandstoneStorefrontArch(mats, archW = 1.54, sillY = 0.86, springY 
   const r = archW * 0.5; // 0.77 m arch radius -> crown at 2.39 m!
   const recessD = 0.42;
 
-  // 1. Dark bronze curved storefront window frame & single off-center vertical mullion (exact ref2.jpg look — leaves alley sign, courtyard & sea unobstructed!)
-  const midMullion = new THREE.Mesh(new THREE.BoxGeometry(0.042, springY + r - sillY, 0.036), mats.windowFrame);
-  midMullion.position.set(-0.24, sillY + (springY + r - sillY) * 0.5, -recessD + 0.06);
-  grp.add(midMullion);
-  const archFrame = new THREE.Mesh(new THREE.TorusGeometry(r - 0.012, 0.024, 8, 28, Math.PI), mats.windowFrame);
-  archFrame.position.set(0, springY, -recessD + 0.06);
+  // 1. Dark bronze curved storefront window frame & single off-center vertical mullion (zero coplanar/protruding Z-fighting!)
+  const frameZ = -recessD + 0.064;
+  const archFrameR = r - 0.020; // outer radius r - 0.002 -> cleanly 2mm inside curved plaster soffit (r)!
+  const archFrame = new THREE.Mesh(new THREE.TorusGeometry(archFrameR, 0.018, 10, 32, Math.PI), mats.windowFrame);
+  archFrame.position.set(0, springY, frameZ);
   grp.add(archFrame);
+
+  // Exact arch chord height at mullionX so mullion terminates cleanly inside archFrame without poking through soffit!
+  const mullionX = -0.24;
+  const mullionTopY = springY + Math.sqrt(Math.max(0.01, archFrameR * archFrameR - mullionX * mullionX));
+  const mullionH = mullionTopY - sillY;
+  const midMullion = new THREE.Mesh(new THREE.BoxGeometry(0.038, mullionH, 0.028), mats.windowFrame);
+  midMullion.position.set(mullionX, sillY + mullionH * 0.5, frameZ);
+  grp.add(midMullion);
+
   for (const dir of [-1, 1]) {
-    const sideFrame = new THREE.Mesh(new THREE.BoxGeometry(0.042, springY - sillY, 0.036), mats.windowFrame);
-    sideFrame.position.set(dir * (r - 0.015), sillY + (springY - sillY) * 0.5, -recessD + 0.06);
+    const sideFrameH = springY - sillY - 0.002;
+    const sideFrame = new THREE.Mesh(new THREE.BoxGeometry(0.036, sideFrameH, 0.030), mats.windowFrame);
+    sideFrame.position.set(dir * archFrameR, sillY + sideFrameH * 0.5, frameZ);
     grp.add(sideFrame);
   }
 
-  // Tempered glass window pane
+  // Tempered glass window pane (strictly 16mm behind bronze frame so zero Z-fighting!)
+  const paneR = r - 0.006;
   const paneShape = new THREE.Shape();
-  paneShape.moveTo(-r, sillY);
-  paneShape.lineTo(r, sillY);
-  paneShape.lineTo(r, springY);
-  paneShape.absarc(0, springY, r, 0, Math.PI, false);
-  paneShape.lineTo(-r, sillY);
-  const pane = new THREE.Mesh(new THREE.ShapeGeometry(paneShape, 24), mats.windowGlass);
-  pane.position.z = -recessD + 0.045;
+  paneShape.moveTo(-paneR, sillY);
+  paneShape.lineTo(paneR, sillY);
+  paneShape.lineTo(paneR, springY);
+  paneShape.absarc(0, springY, paneR, 0, Math.PI, false);
+  paneShape.lineTo(-paneR, sillY);
+  const pane = new THREE.Mesh(new THREE.ShapeGeometry(paneShape, 32), mats.windowGlass);
+  pane.position.z = -recessD + 0.030;
   grp.add(pane);
 
-  // 3. Whitewashed deep window reveal cheek walls & curved soffit liner
+  // 3. Whitewashed deep window reveal cheek walls & curved soffit liner (32 segs matching wall cutout, inset 2mm behind z = 0!)
   const cheekH = springY - sillY;
   for (const dir of [-1, 1]) {
-    const cheek = new THREE.Mesh(new THREE.BoxGeometry(0.06, cheekH, recessD), mats.creamTrim);
-    cheek.position.set(dir * (r + 0.02), sillY + cheekH * 0.5, -recessD * 0.5);
+    const cheek = new THREE.Mesh(new THREE.BoxGeometry(0.06, cheekH, recessD - 0.002), mats.creamTrim);
+    cheek.position.set(dir * (r + 0.03), sillY + cheekH * 0.5, -0.002 - (recessD - 0.002) * 0.5);
     grp.add(cheek);
   }
-  // Curved arched soffit lining the underside of the sandstone arch (exact top semicircle, inward normals!)
-  const soffit = buildArchSoffitMesh(r + 0.008, springY, recessD, mats.creamTrim, 24);
+  const soffit = buildArchSoffitMesh(r, springY, recessD - 0.002, mats.creamTrim, 32);
+  soffit.position.z = -0.002;
   grp.add(soffit);
 
-  // 4. Exposed Honey-Ochre Kurkar Sandstone Voussoir Arch Blocks & Side Quoins (ref1.jpg & ref2.jpg!)
-  const stoneThick = 0.20;
-  const stoneDepth = 0.16;
+  // 4. Exposed Honey-Ochre Kurkar Sandstone Tapered Voussoir Arch Blocks & Side Quoins (zero stone-to-stone or wall Z-fighting!)
+  const stoneThick = 0.17;
   const nVoussoirs = 13;
+  const gapAng = 0.010;
+  let keystoneFrontZ = 0.128;
   for (let k = 0; k < nVoussoirs; k++) {
-    const ang = Math.PI * (k + 0.5) / nVoussoirs; // 0 (+X) -> PI (-X)
+    const ang0 = (Math.PI * k) / nVoussoirs + gapAng;
+    const ang1 = (Math.PI * (k + 1)) / nVoussoirs - gapAng;
     const isKeystone = k === Math.floor(nVoussoirs / 2);
-    const rad = r + stoneThick * 0.5 + (isKeystone ? 0.025 : 0);
-    const vx = Math.cos(ang) * rad;
-    const vy = springY + Math.sin(ang) * rad;
-    const blockW = ((Math.PI * (r + stoneThick * 0.5)) / nVoussoirs) * 0.94;
-    const blockH = isKeystone ? stoneThick + 0.055 : stoneThick;
+    const rOut = r + stoneThick + (isKeystone ? 0.028 : 0);
+    const vDepth = isKeystone ? 0.118 : (k % 2 === 0 ? 0.098 : 0.090);
+    if (isKeystone) keystoneFrontZ = 0.004 + vDepth;
     const vMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(blockH, blockW, isKeystone ? stoneDepth + 0.03 : stoneDepth),
+      buildTaperedVoussoirGeometry(r + 0.002, rOut, ang0, ang1, vDepth),
       mats.kurkarStone
     );
-    vMesh.position.set(vx, vy, 0.03);
-    vMesh.rotation.z = ang;
+    vMesh.position.set(0, springY, 0.004);
     vMesh.castShadow = true;
     vMesh.receiveShadow = true;
     grp.add(vMesh);
   }
 
-  // Carved Old Jaffa Stone Rosette Medallion set into the crown keystone (iconic ref2.jpg detail!)
-  const rosette = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.112, 0.04, 20), mats.creamTrim);
+  // Carved Old Jaffa Stone Rosette Medallion protruding cleanly proud of keystone front face (zero coplanar Z-fighting!)
+  const rosetteY = springY + r + stoneThick * 0.56;
+  const rosette = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.094, 0.026, 24), mats.creamTrim);
   rosette.rotation.x = Math.PI / 2;
-  rosette.position.set(0, springY + r + stoneThick * 0.58, 0.105);
+  rosette.position.set(0, rosetteY, keystoneFrontZ + 0.011);
   grp.add(rosette);
-  const rosetteRing = new THREE.Mesh(new THREE.TorusGeometry(0.088, 0.011, 8, 20), mats.kurkarStone);
-  rosetteRing.position.set(0, springY + r + stoneThick * 0.58, 0.125);
+  const rosetteRing = new THREE.Mesh(new THREE.TorusGeometry(0.072, 0.010, 8, 24), mats.kurkarStone);
+  rosetteRing.position.set(0, rosetteY, keystoneFrontZ + 0.025);
   grp.add(rosetteRing);
 
-  // Alternating rough-hewn sandstone side jamb quoin blocks flanking the window down to floor
+  // Alternating rough-hewn sandstone side jamb quoin blocks flanking the window down to floor (proud of z = +0.003!)
   const jambCourses = 7;
   const jambCourseH = (springY - 0.12) / jambCourses;
   for (const dir of [-1, 1]) {
     for (let c = 0; c < jambCourses; c++) {
-      const bw = c % 2 === 0 ? 0.21 : 0.16;
-      const qBlock = new THREE.Mesh(new THREE.BoxGeometry(bw, jambCourseH - 0.012, stoneDepth), mats.kurkarStone);
-      qBlock.position.set(dir * (r + bw * 0.5), 0.12 + (c + 0.5) * jambCourseH, 0.025);
+      const bw = c % 2 === 0 ? 0.19 : 0.15;
+      const qDepth = c % 2 === 0 ? 0.098 : 0.090;
+      const qBlock = new THREE.Mesh(new THREE.BoxGeometry(bw, jambCourseH - 0.012, qDepth), mats.kurkarStone);
+      qBlock.position.set(dir * (r + 0.003 + bw * 0.5), 0.12 + (c + 0.5) * jambCourseH, 0.004 + qDepth * 0.5);
       qBlock.castShadow = true;
       qBlock.receiveShadow = true;
       grp.add(qBlock);
@@ -1072,15 +1132,16 @@ function buildMirroredArchedAlcove(mats, alcoveW = 1.24, sillY = 1.18, springY =
   const r = alcoveW * 0.5; // 0.62 m radius -> crown at 2.46 m
   const depth = 0.36;
 
-  // 1. Whitewashed plaster recessed side cheeks & curved inner arch soffit (frame the real planar mirror at z = -0.35!)
+  // 1. Whitewashed plaster recessed side cheeks & curved inner arch soffit (32 segs matching wall cutout, inset 2mm behind z = 0!)
   const sideH = springY - sillY;
   for (const dir of [-1, 1]) {
-    const cheek = new THREE.Mesh(new THREE.BoxGeometry(0.045, sideH, depth), mats.creamTrim);
-    cheek.position.set(dir * (r + 0.015), sillY + sideH * 0.5, -depth * 0.5);
+    const cheek = new THREE.Mesh(new THREE.BoxGeometry(0.045, sideH, depth - 0.002), mats.creamTrim);
+    cheek.position.set(dir * (r + 0.0225), sillY + sideH * 0.5, -0.002 - (depth - 0.002) * 0.5);
     cheek.receiveShadow = true;
     grp.add(cheek);
   }
-  const soffit = buildArchSoffitMesh(r - 0.002, springY, depth, mats.creamTrim, 24);
+  const soffit = buildArchSoffitMesh(r, springY, depth - 0.002, mats.creamTrim, 32);
+  soffit.position.z = -0.002;
   grp.add(soffit);
 
   // 2. Lower Carrara marble alcove sill ledge (protrudes slightly for crisp boutique edge)
@@ -1107,18 +1168,18 @@ function buildMirroredArchedAlcove(mats, alcoveW = 1.24, sillY = 1.18, springY =
     glassShelfGroups.push(sg);
   }
 
-  // 4. Crisp slim brushed-silver beveled mirror perimeter frame hugging the arched recess (reads unmistakably as beveled mirror glass!)
-  const trimZ = -depth + 0.015;
-  const jambH = springY - sillY;
+  // 4. Crisp slim brushed-silver beveled mirror perimeter frame hugging the arched recess (strictly inside soffit/cheeks, zero Z-fighting!)
+  const trimZ = -depth + 0.016;
+  const jambH = springY - sillY - 0.002;
   for (const dir of [-1, 1]) {
-    const jambTrim = new THREE.Mesh(new THREE.BoxGeometry(0.010, jambH, 0.008), mats.brushedChrome);
-    jambTrim.position.set(dir * (r - 0.006), sillY + jambH * 0.5, trimZ);
+    const jambTrim = new THREE.Mesh(new THREE.BoxGeometry(0.009, jambH, 0.007), mats.brushedChrome);
+    jambTrim.position.set(dir * (r - 0.008), sillY + jambH * 0.5, trimZ);
     grp.add(jambTrim);
   }
-  const sillTrim = new THREE.Mesh(new THREE.BoxGeometry(alcoveW - 0.006, 0.010, 0.008), mats.brushedChrome);
+  const sillTrim = new THREE.Mesh(new THREE.BoxGeometry(alcoveW - 0.016, 0.009, 0.007), mats.brushedChrome);
   sillTrim.position.set(0, sillY + 0.005, trimZ);
   grp.add(sillTrim);
-  const archTrim = new THREE.Mesh(new THREE.TorusGeometry(r - 0.006, 0.0055, 6, 32, Math.PI), mats.brushedChrome);
+  const archTrim = new THREE.Mesh(new THREE.TorusGeometry(r - 0.008, 0.005, 6, 32, Math.PI), mats.brushedChrome);
   archTrim.position.set(0, springY, trimZ);
   grp.add(archTrim);
 
@@ -2251,7 +2312,7 @@ export function buildGalleryRoom({
       shape.holes.push(hole);
     }
 
-    const geo = new THREE.ShapeGeometry(shape, 20);
+    const geo = new THREE.ShapeGeometry(shape, 32);
     const uvAttr = geo.attributes.uv;
     for (let i = 0; i < uvAttr.count; i++) {
       uvAttr.setXY(i, (uvAttr.getX(i) + wallLen * 0.5) / 2.6, uvAttr.getY(i) / 2.6);
@@ -2279,9 +2340,9 @@ export function buildGalleryRoom({
     }
     addSkirtSeg(curX, wallLen * 0.5);
 
-    // Wall-mounted satin-chrome gallery track-light rail (ref1.jpg upper walls at y = 2.50 m!)
+    // Wall-mounted satin-chrome gallery track-light rail cleanly above every sandstone arch & keystone (ref1.jpg!)
     const rail = new THREE.Mesh(new THREE.BoxGeometry(wallLen - 0.5, 0.026, 0.032), mats.brushedChrome);
-    rail.position.set(0, 2.50, 0.04);
+    rail.position.set(0, 2.63, 0.065);
     wg.add(rail);
 
     root.add(wg);
@@ -2988,14 +3049,14 @@ export function buildGalleryRoom({
     const sz = -depth * 0.5 + 0.8 + (i / Math.max(1, wallSpotsZ - 1)) * (depth - 1.6);
     // Keep West spotlights clear of sandstone storefront arch keystones so carved stone rosettes stay 100% visible!
     if (westWindows.every((w) => Math.abs(sz - w.z) > 0.42)) {
-      spotCoords.push([-width * 0.5 + 0.14, 2.48, sz, 0.55, 0]);
+      spotCoords.push([-width * 0.5 + 0.14, 2.61, sz, 0.55, 0]);
     }
-    spotCoords.push([width * 0.5 - 0.14, 2.48, sz, -0.55, 0]);
+    spotCoords.push([width * 0.5 - 0.14, 2.61, sz, -0.55, 0]);
   }
   const wallSpotsX = Math.max(3, Math.round(width / 1.45));
   for (let i = 0; i < wallSpotsX; i++) {
     const sx = -width * 0.5 + 0.85 + (i / Math.max(1, wallSpotsX - 1)) * (width - 1.7);
-    spotCoords.push([sx, 2.48, -depth * 0.5 + 0.14, 0, -0.50]);
+    spotCoords.push([sx, 2.61, -depth * 0.5 + 0.14, 0, -0.50]);
   }
   if (spotCoords.length > 0) {
     const canGeo = new THREE.CylinderGeometry(0.032, 0.044, 0.11, 12);
