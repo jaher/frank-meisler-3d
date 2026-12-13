@@ -14,7 +14,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
-import { buildGalleryEnvironment } from './shaders.js?v=20261213-01';
+import { buildGalleryEnvironment } from './shaders.js?v=20261213-02';
 import {
   WINGS,
   ROOM_META_MAP,
@@ -23,13 +23,24 @@ import {
   isProductWithinMaxPrice,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261213-01';
-import { setTextureAnisotropy } from './pbr-textures.js?v=20261213-01';
-import { buildGalleryRoom } from './gallery.js?v=20261213-01';
+} from './catalog.js?v=20261213-02';
+import { setTextureAnisotropy } from './pbr-textures.js?v=20261213-02';
+import {
+  buildGalleryRoom,
+  prewarmRoomLabelMaterials,
+  disposeLabelMaterialsExcept,
+} from './gallery.js?v=20261213-02';
 import {
   buildSculptureForProduct,
   beginRoomSession,
   disposeRoomGlbAssets,
+  disposeAllExceptRoom,
+  disposeNonAdjacentRooms,
+  preloadRoomAssets,
+  preloadAdjacentRooms,
+  warmRoomHttpCache,
+  getPreloadedLod1Clone,
+  getPreloadStats,
   ensureFullResForContainer,
   setFocusedContainer,
   flushPendingLodSwaps,
@@ -37,12 +48,12 @@ import {
   getGlbMemoryStats,
   getMemoryProfile,
   setModelAnisotropy,
-} from './models/index.js?v=20261213-01';
-import { FirstPersonWalkthrough } from './walkthrough.js?v=20261213-01';
-import { ProductFolioModal } from './product-folio.js?v=20261213-01';
-import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261213-01';
+} from './models/index.js?v=20261213-02';
+import { FirstPersonWalkthrough } from './walkthrough.js?v=20261213-02';
+import { ProductFolioModal } from './product-folio.js?v=20261213-02';
+import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261213-02';
 
-export const ASSET_VERSION = '20261213-01';
+export const ASSET_VERSION = '20261213-02';
 
 const ORDERED_ROOM_IDS = Array.from(ROOM_META_MAP.keys());
 
@@ -166,6 +177,8 @@ class FrankMeislerGalleryApp {
     this._lastStreamAt = 0;
     this._lastCamSig = '';
     this._roomEnteredAt = 0;
+    this._preloadTimer = null;
+    this.lastRoomSwitchStats = null;
 
     this.raycaster = new THREE.Raycaster();
     this.pointerNdc = new THREE.Vector2(-99, -99);
@@ -304,6 +317,10 @@ class FrankMeislerGalleryApp {
 
   getPortalStats() {
     return this.currentRoom?.getPortalStats ? this.currentRoom.getPortalStats() : null;
+  }
+
+  getPreloadStatus() {
+    return getPreloadStats();
   }
 
   renderFrame() {
@@ -633,6 +650,9 @@ class FrankMeislerGalleryApp {
       pill.title = isFiltered
         ? `${room.label} — ${vis} of ${total} pieces within price range`
         : `${room.label} — ${room.subtitle} (${total} pieces)`;
+      pill.addEventListener('pointerenter', () => {
+        warmRoomHttpCache(room.id, this.catalog.byRoom.get(room.id), ASSET_VERSION);
+      });
       pill.addEventListener('click', () => {
         this.loadRoom(room.id);
         this.renderNavigation();
@@ -661,6 +681,9 @@ class FrankMeislerGalleryApp {
         item.dataset.room = room.id;
         const countText = isFiltered ? `${vis}/${total}` : `${total}`;
         item.innerHTML = `<span>${room.label}</span><span class="jump-room-count">${countText}</span>`;
+        item.addEventListener('pointerenter', () => {
+          warmRoomHttpCache(room.id, this.catalog.byRoom.get(room.id), ASSET_VERSION);
+        });
         item.addEventListener('click', () => {
           this.closeRoomJumpMenu();
           this.loadRoom(room.id);
@@ -696,11 +719,97 @@ class FrankMeislerGalleryApp {
     return ROOM_META_MAP.get(prevId);
   }
 
+  scheduleNextRoomPreload(epoch, nextRoomMeta, prevRoomMeta = null) {
+    if (this._preloadTimer) {
+      clearTimeout(this._preloadTimer);
+      this._preloadTimer = null;
+    }
+    if (!this.catalog) return;
+
+    const buildPortalClones = (preloadedId, prods) => {
+      const seenSku = new Set();
+      const clones = [];
+      for (const p of prods) {
+        if (p._isWall) continue;
+        const sk = String(p.sku || '').toUpperCase();
+        if (seenSku.has(sk)) continue;
+        seenSku.add(sk);
+        const clone = getPreloadedLod1Clone(preloadedId, p, ASSET_VERSION);
+        if (clone) {
+          clones.push(clone);
+          if (clones.length >= 3) break;
+        }
+      }
+      return clones;
+    };
+
+    const targets = [];
+    if (nextRoomMeta && nextRoomMeta.id !== this.activeRoomId) {
+      const nextProducts = this.catalog.byRoom.get(nextRoomMeta.id) || [];
+      if (nextProducts.length) {
+        targets.push({
+          roomId: nextRoomMeta.id,
+          products: nextProducts,
+          onLod1Ready: (preloadedId) => {
+            if (!this.currentRoom || this.currentRoom.roomEpoch !== epoch) return;
+            if (typeof this.currentRoom.populateNextPortalPreview === 'function') {
+              const clones = buildPortalClones(preloadedId, nextProducts);
+              if (clones.length > 0) {
+                this.currentRoom.populateNextPortalPreview(clones);
+                this.requestRender();
+              }
+            }
+          },
+        });
+      }
+    }
+    if (prevRoomMeta && prevRoomMeta.id !== this.activeRoomId && prevRoomMeta.id !== nextRoomMeta?.id) {
+      const prevProducts = this.catalog.byRoom.get(prevRoomMeta.id) || [];
+      if (prevProducts.length) {
+        targets.push({
+          roomId: prevRoomMeta.id,
+          products: prevProducts,
+          onLod1Ready: (preloadedId) => {
+            if (!this.currentRoom || this.currentRoom.roomEpoch !== epoch) return;
+            if (typeof this.currentRoom.populatePrevPortalPreview === 'function') {
+              const clones = buildPortalClones(preloadedId, prevProducts);
+              if (clones.length > 0) {
+                this.currentRoom.populatePrevPortalPreview(clones);
+                this.requestRender();
+              }
+            }
+          },
+        });
+      }
+    }
+    if (!targets.length) return;
+
+    this._preloadTimer = setTimeout(() => {
+      this._preloadTimer = null;
+      if (!this.currentRoom || this.currentRoom.roomEpoch !== epoch) return;
+      // Pre-bake plaque textures during idle time (next room first, then prev room) -> ~0 ms plaque cost on click!
+      const prewarmPlaques = async () => {
+        for (const t of targets) {
+          if (!this.currentRoom || this.currentRoom.roomEpoch !== epoch) return;
+          await prewarmRoomLabelMaterials(t.roomId, t.products);
+        }
+      };
+      prewarmPlaques();
+      preloadAdjacentRooms(targets, ASSET_VERSION);
+    }, 140);
+  }
+
   loadRoom(roomId) {
     const resolvedId = resolveRoomAlias(roomId) || roomId;
     const roomMeta = ROOM_META_MAP.get(resolvedId);
     if (!roomMeta) return;
     roomId = resolvedId;
+
+    const switchT0 = performance.now();
+    if (this._preloadTimer) {
+      clearTimeout(this._preloadTimer);
+      this._preloadTimer = null;
+    }
 
     if (this.folio) this.folio.close(true);
     this.selectedEntry = null;
@@ -711,16 +820,19 @@ class FrankMeislerGalleryApp {
     this.hoveredEntry = null;
     this.hideTooltip();
 
-    const prevRoomId = this.activeRoomId;
     if (this.currentRoom) {
       this.scene.remove(this.currentRoom.root);
       this.currentRoom.dispose();
       this.currentRoom = null;
     }
-    // Free EVERY cached GLB geometry, material, embedded texture & POM heightmap of the prior room!
-    if (prevRoomId) {
-      disposeRoomGlbAssets(prevRoomId);
-    }
+
+    const nextRoomMeta = this.getNextRoomMeta(roomId);
+    const prevRoomMeta = this.getPrevRoomMeta(roomId);
+    const allowedRooms = new Set([roomId, nextRoomMeta?.id, prevRoomMeta?.id].filter(Boolean));
+
+    // Dispose EVERY cached GLB geometry, material, texture, heightmap & plaque for rooms NO LONGER active/adjacent!
+    disposeNonAdjacentRooms(allowedRooms, roomId);
+    disposeLabelMaterialsExcept(allowedRooms);
     if (this.renderer?.renderLists) {
       this.renderer.renderLists.dispose();
     }
@@ -729,14 +841,14 @@ class FrankMeislerGalleryApp {
     this.activeRoomId = roomId;
     this.activeWingId = roomMeta.wingId;
     const products = this.catalog.byRoom.get(roomId) || [];
-    const nextRoomMeta = this.getNextRoomMeta(roomId);
-    const prevRoomMeta = this.getPrevRoomMeta(roomId);
 
     this.currentRoom = buildGalleryRoom({
       roomMeta,
       nextRoomMeta,
       prevRoomMeta,
       products,
+      assetVersion: ASSET_VERSION,
+      onTextureReady: () => this.requestRender(),
       buildModelFn: (p, opts = {}) => buildSculptureForProduct(roomId, p, ASSET_VERSION, {
         ...opts,
         onLoaded: () => this.requestRender({ updateShadows: true }),
@@ -744,10 +856,28 @@ class FrankMeislerGalleryApp {
     });
     this._roomEnteredAt = performance.now();
     this.currentRoom.roomEpoch = epoch;
-    this.currentRoom.modelsLoaded = false;
+
+    const totalItems = this.currentRoom.interactables.length;
+    const syncLoaded = this.currentRoom.interactables.filter((e) => e.sculpture?.userData?.syncLoaded).length;
+    const syncLod0 = this.currentRoom.interactables.filter((e) => e.sculpture?.userData?.syncLoaded && e.sculpture?.userData?.lodLevel === 0).length;
+    const buildMs = +(performance.now() - switchT0).toFixed(1);
+    const allSyncReady = totalItems > 0 && syncLoaded === totalItems;
+    this.currentRoom.modelsLoaded = allSyncReady;
+    this.lastRoomSwitchStats = {
+      roomId,
+      total: totalItems,
+      syncLoaded,
+      syncLod0,
+      buildMs,
+      readyMs: allSyncReady ? buildMs : null,
+    };
+
     this.currentRoom.readyPromise.then(() => {
       if (this.currentRoom && this.currentRoom.roomEpoch === epoch) {
         this.currentRoom.modelsLoaded = true;
+        if (this.lastRoomSwitchStats && this.lastRoomSwitchStats.roomId === roomId && this.lastRoomSwitchStats.readyMs === null) {
+          this.lastRoomSwitchStats.readyMs = +(performance.now() - switchT0).toFixed(1);
+        }
         this.requestRender({ updateShadows: true });
         // Immediately kick off proximity LOD0 streaming for sculptures nearest entrance!
         updateModelStreaming(
@@ -757,6 +887,8 @@ class FrankMeislerGalleryApp {
           this.hoveredEntry,
           () => this.requestRender({ updateShadows: true })
         );
+        // Background idle-time preload BOTH portal-adjacent rooms (nextRoom first, then prevRoom)!
+        this.scheduleNextRoomPreload(epoch, nextRoomMeta, prevRoomMeta);
       }
     }).catch((err) => {
       console.error(`Failed loading GLB models for room ${roomId}:`, err);
@@ -772,6 +904,16 @@ class FrankMeislerGalleryApp {
     this.walkthrough.setRoom(this.currentRoom);
     if (this.currentRoom.updatePortals) {
       this.currentRoom.updatePortals(this.camera);
+    }
+    if (allSyncReady) {
+      // Already 100% loaded synchronously on frame 0 — start LOD0 upgrades for remaining pieces immediately!
+      updateModelStreaming(
+        this.camera,
+        this.currentRoom,
+        this.focusedEntry,
+        this.hoveredEntry,
+        () => this.requestRender({ updateShadows: true })
+      );
     }
     this.requestRender({ updateShadows: true });
 
@@ -1087,8 +1229,12 @@ class FrankMeislerGalleryApp {
       } else if (hit && hit.type === 'door') {
         this.hoveredEntry = null;
         this.canvas.classList.add('pointer');
+        const ps = getPreloadStats();
+        const isReady = Boolean(ps.rooms?.[hit.roomMeta.id]?.ready);
         this.hoverTitle.textContent = `ENTER ${hit.roomMeta.label.toUpperCase()}`;
-        this.hoverMeta.textContent = `${hit.roomMeta.wingLabel} · CLICK DOORWAY TO WALK IN`;
+        this.hoverMeta.textContent = isReady
+          ? `${hit.roomMeta.wingLabel} · PRELOADED & READY — CLICK TO ENTER INSTANTLY`
+          : `${hit.roomMeta.wingLabel} · CLICK DOORWAY TO WALK IN`;
         this.hoverTooltip.style.left = `${Math.min(e.clientX, window.innerWidth - 310)}px`;
         this.hoverTooltip.style.top = `${Math.max(84, e.clientY)}px`;
         this.hoverTooltip.classList.remove('hidden');

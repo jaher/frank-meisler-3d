@@ -16,7 +16,7 @@
  */
 
 import * as THREE from 'three';
-import { formatPrice, formatDims } from './catalog.js?v=20261213-01';
+import { formatPrice, formatDims } from './catalog.js?v=20261213-02';
 import {
   getJaffaTileFloorTextures,
   getJaffaWhitewashPlasterTextures,
@@ -35,8 +35,8 @@ import {
   getMoroccoLeatherTextures,
   createFolioBookSpreadTextures,
   getTextureAnisotropy,
-} from './pbr-textures.js?v=20261213-01';
-import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261213-01';
+} from './pbr-textures.js?v=20261213-02';
+import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261213-02';
 
 export const CEILING_H = 3.95;
 export const MEZZ_Y = 2.48; // Elevated boutique vault overlook height
@@ -237,18 +237,18 @@ function getArchMaterials() {
       reflectivity: 0.94,
       envMapIntensity: 1.42,
     }),
-    // Clear storefront window pane (NO POM!)
+    // Clear storefront window pane (NO POM! Subtle realistic glass sheen over exterior vista)
     windowGlass: new THREE.MeshPhysicalMaterial({
-      color: 0xe6f2f0,
+      color: 0xeaf4f2,
       metalness: 0.04,
       roughness: 0.05,
       transparent: true,
-      opacity: 0.16,
+      opacity: 0.11,
       depthWrite: false,
       ior: 1.50,
       clearcoat: 1.0,
       clearcoatRoughness: 0.03,
-      envMapIntensity: 1.35,
+      envMapIntensity: 1.15,
     }),
     // Warm halogen gallery bulb core
     bulbEmitter: new THREE.MeshStandardMaterial({
@@ -474,6 +474,131 @@ function makePlinthLabelTexture(product) {
   return tex;
 }
 
+// Room-scoped plaque material cache for zero-wait room entry (pre-baked during idle time,
+// and strictly disposed whenever a room is no longer active or portal-adjacent!)
+const _roomLabelCaches = new Map(); // roomId -> Map<key, { mat, tex }>
+let _labelPrewarmEpoch = 0;
+
+function labelCacheKey(product) {
+  return `${product.name || ''}|${product.price_usd || ''}|${formatDims(product.dimensions_cm)}`;
+}
+
+function getOrCreateRoomLabelMaterial(roomId, product) {
+  let roomMap = _roomLabelCaches.get(roomId);
+  if (!roomMap) {
+    roomMap = new Map();
+    _roomLabelCaches.set(roomId, roomMap);
+  }
+  const key = labelCacheKey(product);
+  let rec = roomMap.get(key);
+  if (!rec) {
+    const tex = makePlinthLabelTexture(product);
+    const mat = new THREE.MeshStandardMaterial({
+      map: tex,
+      roughness: 0.32,
+      metalness: 0.22,
+      envMapIntensity: 0.85,
+    });
+    rec = { mat, tex };
+    roomMap.set(key, rec);
+  }
+  return rec.mat;
+}
+
+/**
+ * Pre-bake boutique plaque CanvasTextures for an adjacent room in small idle slices
+ * so entering that room spends ~0 ms rasterizing plaques!
+ */
+export function prewarmRoomLabelMaterials(roomId, products) {
+  if (!roomId || !products?.length) return Promise.resolve(0);
+  const myEpoch = _labelPrewarmEpoch;
+  const unique = [];
+  const seen = new Set();
+  for (const p of products) {
+    const k = labelCacheKey(p);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    unique.push(p);
+  }
+  return new Promise((resolve) => {
+    let idx = 0;
+    const step = () => {
+      if (myEpoch !== _labelPrewarmEpoch) {
+        resolve(idx);
+        return;
+      }
+      const end = Math.min(idx + 5, unique.length);
+      for (; idx < end; idx++) {
+        getOrCreateRoomLabelMaterial(roomId, unique[idx]);
+      }
+      if (idx >= unique.length) {
+        resolve(idx);
+      } else if (typeof requestIdleCallback === 'function') {
+        requestIdleCallback(step, { timeout: 60 });
+      } else {
+        setTimeout(step, 8);
+      }
+    };
+    if (typeof requestIdleCallback === 'function') {
+      requestIdleCallback(step, { timeout: 60 });
+    } else {
+      setTimeout(step, 8);
+    }
+  });
+}
+
+/**
+ * Immediately dispose plaque textures & materials for EVERY room not in `allowedRoomIds`.
+ */
+export function disposeLabelMaterialsExcept(allowedRoomIds) {
+  _labelPrewarmEpoch++;
+  const allowed = allowedRoomIds instanceof Set ? allowedRoomIds : new Set(allowedRoomIds || []);
+  for (const [rid, roomMap] of Array.from(_roomLabelCaches.entries())) {
+    if (allowed.has(rid)) continue;
+    for (const rec of roomMap.values()) {
+      try { rec.tex.dispose(); } catch (_) {}
+      try { rec.mat.dispose(); } catch (_) {}
+    }
+    roomMap.clear();
+    _roomLabelCaches.delete(rid);
+  }
+}
+
+// Cached feathered warm Mediterranean daylight-spill decal material projected onto the floor inside each West arch
+let _daylightSpillMat = null;
+function getWindowDaylightSpillMaterial() {
+  if (_daylightSpillMat) return _daylightSpillMat;
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  // Soft trapezoid/arched warm sunlight wash fading smoothly from window base into the cream floor tiles
+  const g = ctx.createRadialGradient(128, 38, 14, 128, 120, 128);
+  g.addColorStop(0.0, 'rgba(255, 243, 214, 0.72)');
+  g.addColorStop(0.42, 'rgba(255, 232, 186, 0.36)');
+  g.addColorStop(0.78, 'rgba(255, 224, 170, 0.10)');
+  g.addColorStop(1.0, 'rgba(255, 220, 165, 0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 256);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  _daylightSpillMat = new THREE.MeshStandardMaterial({
+    color: 0xfff3d8,
+    map: tex,
+    emissive: new THREE.Color(0xffe4b0),
+    emissiveMap: tex,
+    emissiveIntensity: 0.48,
+    transparent: true,
+    opacity: 0.42,
+    depthWrite: false,
+    roughness: 0.92,
+    metalness: 0.0,
+    envMapIntensity: 0.1,
+  });
+  return _daylightSpillMat;
+}
+
 /** Build refined 1.72 m cast-bronze gallery visitor silhouette for 1:1 true-scale reference. */
 function buildHumanScaleSilhouette(mats) {
   const grp = new THREE.Group();
@@ -662,9 +787,15 @@ function buildAdjoiningRoomPortalPreview(mats, targetRoomMeta, floorMat, plaster
   ceil.position.z = -0.06;
   grp.add(ceil);
 
-  // Adjoining room's boutique columns visible straight through the open archway (pure architecture, zero procedural statues!)
-  for (const [cx, cz, isRound] of [[-0.85, -1.65, true], [0.85, -1.65, false], [0.0, -2.55, false]]) {
-    const h = 0.94;
+  // Adjoining room's boutique columns visible straight through the open archway (hosts real preloaded next-room GLB clones!)
+  const pedestalTops = [
+    [-0.82, 0.94, -1.65],
+    [0.82, 0.94, -1.65],
+    [0.0, 0.94, -2.50],
+  ];
+  for (let pi = 0; pi < pedestalTops.length; pi++) {
+    const [cx, h, cz] = pedestalTops[pi];
+    const isRound = pi === 0;
     const shaft = isRound
       ? new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, h - 0.08, 14), mats.creamLacquer)
       : new THREE.Mesh(new THREE.BoxGeometry(0.32, h - 0.08, 0.32), mats.creamLacquer);
@@ -676,6 +807,11 @@ function buildAdjoiningRoomPortalPreview(mats, targetRoomMeta, floorMat, plaster
     cap.position.set(cx, h - 0.014, cz);
     grp.add(cap);
   }
+  const previewSculptGroup = new THREE.Group();
+  previewSculptGroup.name = `portal-preview-sculpts-${targetRoomMeta.id}`;
+  grp.add(previewSculptGroup);
+  grp.userData.pedestalTops = pedestalTops;
+  grp.userData.previewSculptGroup = previewSculptGroup;
 
   // Adjoining room illuminated wall plaque inside the far wall of the chamber
   const signTex = makeWallSignTexture(targetRoomMeta.label, targetRoomMeta.wingLabel);
@@ -701,113 +837,173 @@ function buildAdjoiningRoomPortalPreview(mats, targetRoomMeta, floorMat, plaster
   return grp;
 }
 
+// Shared module-level PBR materials for the 3 photorealistic Old Jaffa outside window views (zero per-room VRAM leak!)
+const WINDOW_VISTA_URLS = [
+  'assets/textures/jaffa_view_alley.webp',     // 0: Simtat Mazal Arie hanging sign, green gate & bronze climbers
+  'assets/textures/jaffa_view_courtyard.webp', // 1: Sunlit Old Jaffa artists' lane, stone bridge & bougainvillea
+  'assets/textures/jaffa_view_sea.webp',       // 2: Stepped Old Jaffa stone alley opening to Mediterranean Sea
+];
+const SEA_VIEW_ROOMS = new Set(['animals-marine', 'animals-birds', 'gulf', 'modern', 'color', 'special']);
+const _windowVistaMatCache = new Map();
+const _windowVistaLoadListeners = new Set();
+
+function getWindowVistaMaterial(variantIdx, assetVersion, onLoaded = null) {
+  const idx = ((variantIdx % WINDOW_VISTA_URLS.length) + WINDOW_VISTA_URLS.length) % WINDOW_VISTA_URLS.length;
+  const cached = _windowVistaMatCache.get(idx);
+  if (cached) {
+    if (!cached.loaded && onLoaded) _windowVistaLoadListeners.add(onLoaded);
+    return cached.mat;
+  }
+  const url = `${WINDOW_VISTA_URLS[idx]}${assetVersion ? `?v=${assetVersion}` : ''}`;
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0xfffdf8,
+    emissive: new THREE.Color(0xfff9ee),
+    emissiveIntensity: 0.92,
+    roughness: 0.96,
+    metalness: 0.0,
+    envMapIntensity: 0.08,
+  });
+  const entry = { mat, loaded: false };
+  _windowVistaMatCache.set(idx, entry);
+  if (onLoaded) _windowVistaLoadListeners.add(onLoaded);
+
+  const loader = new THREE.TextureLoader();
+  loader.load(url, (tex) => {
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = getTextureAnisotropy();
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.needsUpdate = true;
+    mat.map = tex;
+    mat.emissiveMap = tex;
+    mat.needsUpdate = true;
+    entry.loaded = true;
+    for (const cb of Array.from(_windowVistaLoadListeners)) {
+      try { cb(); } catch (_) {}
+    }
+    _windowVistaLoadListeners.clear();
+  });
+
+  return mat;
+}
+
+function chooseWindowVistaVariant(roomId, winIndex, totalWindows) {
+  if (totalWindows === 1) {
+    if (roomId === 'color') return 1;
+    return SEA_VIEW_ROOMS.has(roomId) ? 2 : 0;
+  }
+  if (SEA_VIEW_ROOMS.has(roomId)) {
+    return winIndex === 0 ? 2 : 0;
+  }
+  if (roomId === 'jewellery') {
+    return winIndex === 0 ? 0 : 2;
+  }
+  return winIndex === 0 ? 0 : 1;
+}
+
 /**
- * Build a Portal-Culled 3D Old Jaffa Stone Alleyway Vignette directly outside a West Storefront Arch
- * (modeled directly on ref2.jpg, ref3-alley.jpg & ref5-climbing.jpg: golden Kurkar sandstone alley walls,
- * cobblestone lane, hanging "Frank Meisler GALLERY" sign, spherical globe lantern, green iron gate &
- * the iconic 3 dark-bronze climbing figures scaling the stone wall!).
+ * Build a Portal-Culled Multi-Layered 3D Parallax Old Jaffa Exterior Vista outside a West Storefront Arch.
+ * Three physical depth planes produce genuine parallax as the visitor walks or turns:
+ *   Layer 1 (z = -0.44..-0.76 m): Thick exterior rough-hewn Kurkar sandstone reveal cheeks, overhanging
+ *                                  weathered stone drip sill & dark wrought-iron Old Jaffa exterior guard bar.
+ *   Layer 2 (z = -0.44..-2.00 m): Sunlit Old Jaffa cobblestone alleyway ground strip outside the wall.
+ *   Layer 3 (z = -2.20 m):         Seamless curved 4:3 photorealistic Old Jaffa alleyway / courtyard / sea vista
+ *                                  (100% PBR MeshStandardMaterial, zero box seams, calibrated outdoor daylight).
  */
-function buildJaffaAlleyExteriorPortal(mats) {
+function buildJaffaAlleyExteriorPortal(mats, vistaMat, variantIdx = 0, archW = 1.54, sillY = 0.86, springY = 1.62) {
   const grp = new THREE.Group();
   grp.name = 'portal-jaffa-alley-exterior';
 
-  // Local frame matches storefront window: +Z = into shop, -Z = out into the narrow Old Jaffa alley!
-  const alleyW = 3.2;
-  const alleyD = 2.4;
+  const r = archW * 0.5;
 
-  // Cobblestone Old Jaffa alleyway pavement
-  const road = new THREE.Mesh(new THREE.PlaneGeometry(alleyW, alleyD), mats.kurkarAlleyWall);
-  road.rotation.x = -Math.PI / 2;
-  road.position.set(0, 0.02, -0.45 - alleyD * 0.5);
-  grp.add(road);
-
-  // Opposite ancient honey-ochre Kurkar sandstone building wall (ref3-alley.jpg & ref5-climbing.jpg!)
-  const oppWall = new THREE.Mesh(new THREE.PlaneGeometry(alleyW + 0.6, 3.6), mats.kurkarAlleyWall);
-  oppWall.position.set(0, 1.80, -0.45 - alleyD);
-  grp.add(oppWall);
-
-  // Perspective alley backdrop flanks & sunlit Mediterranean blue sky overhead
-  const sky = new THREE.Mesh(new THREE.PlaneGeometry(alleyW + 0.8, alleyD + 0.6), mats.medSky);
-  sky.rotation.x = Math.PI / 2;
-  sky.position.set(0, 3.45, -0.45 - alleyD * 0.5);
-  grp.add(sky);
-
-  const sideFadeL = new THREE.Mesh(new THREE.PlaneGeometry(alleyD, 3.6), mats.alleyBackdrop);
-  sideFadeL.rotation.y = Math.PI / 2;
-  sideFadeL.position.set(-alleyW * 0.5, 1.80, -0.45 - alleyD * 0.5);
-  grp.add(sideFadeL);
-  const sideFadeR = new THREE.Mesh(new THREE.PlaneGeometry(alleyD, 3.6), mats.alleyBackdrop);
-  sideFadeR.rotation.y = -Math.PI / 2;
-  sideFadeR.position.set(alleyW * 0.5, 1.80, -0.45 - alleyD * 0.5);
-  grp.add(sideFadeR);
-
-  // Iconic Hanging Wrought-Iron "Frank Meisler GALLERY" Sign framed 100% cleanly inside the left arched pane (ref3-alley.jpg!)
-  const signGrp = new THREE.Group();
-  signGrp.position.set(-0.34, 1.98, -1.96);
-  signGrp.rotation.y = 0.18;
-  const bracketBar = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.022, 0.022), mats.wroughtIron);
-  bracketBar.position.set(0, 0.155, 0);
-  signGrp.add(bracketBar);
-  const signBox = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.26, 0.048), mats.hangingSign);
-  signGrp.add(signBox);
-  grp.add(signGrp);
-
-  // Classic Old Jaffa Spherical Globe Street Lantern on Dark Iron Arm (ref3-alley.jpg!)
-  const lampArm = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.025, 0.42), mats.wroughtIron);
-  lampArm.position.set(-0.48, 1.66, -2.58);
-  grp.add(lampArm);
-  const globe = new THREE.Mesh(new THREE.SphereGeometry(0.095, 14, 10), mats.globeLamp);
-  globe.position.set(-0.48, 1.76, -2.40);
-  grp.add(globe);
-
-  // Turquoise-Green Arched Wrought-Iron Alley Gate beside the climbers (ref5-climbing.jpg!)
-  const gateGrp = new THREE.Group();
-  gateGrp.position.set(-0.82, 0.05, -2.76);
-  for (let i = 0; i < 5; i++) {
-    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 1.75, 6), mats.alleyGateGreen);
-    bar.position.set(-0.24 + i * 0.12, 0.875, 0);
-    gateGrp.add(bar);
+  // Layer 1 (Near-exterior architectural depth, z = -0.42..-0.74 m):
+  // Thick outer Kurkar sandstone jamb cheeks, curved stone exterior arch soffit, overhanging exterior drip sill,
+  // and slim black wrought-iron Old Jaffa exterior window guard rod!
+  const extD = 0.30;
+  const cheekH = springY - sillY;
+  for (const dir of [-1, 1]) {
+    const extCheek = new THREE.Mesh(new THREE.BoxGeometry(0.12, cheekH + 0.06, extD), mats.kurkarStone);
+    extCheek.position.set(dir * (r + 0.055), sillY + cheekH * 0.5, -0.42 - extD * 0.5);
+    grp.add(extCheek);
   }
-  const gateArch = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.014, 6, 16, Math.PI), mats.alleyGateGreen);
-  gateArch.position.set(0, 1.75, 0);
-  gateGrp.add(gateArch);
-  grp.add(gateGrp);
+  const extSoffit = buildArchSoffitMesh(r + 0.012, springY, extD, mats.kurkarStone, 20);
+  extSoffit.position.z = -0.42;
+  grp.add(extSoffit);
+  const extDripSill = new THREE.Mesh(new THREE.BoxGeometry(archW + 0.24, 0.065, extD + 0.12), mats.kurkarStone);
+  extDripSill.position.set(0, sillY - 0.032, -0.42 - extD * 0.5 - 0.04);
+  grp.add(extDripSill);
+  // Slim wrought-iron Old Jaffa exterior sill guard rod (real 3D near-field parallax cue just outside the glass!)
+  const guardBar = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, archW - 0.06, 8), mats.wroughtIron);
+  guardBar.rotation.z = Math.PI / 2;
+  guardBar.position.set(0, sillY + 0.085, -0.50);
+  grp.add(guardBar);
+  for (const gx of [-r + 0.14, r - 0.14]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.10, 6), mats.wroughtIron);
+    post.position.set(gx, sillY + 0.045, -0.50);
+    grp.add(post);
+  }
 
-  // Iconic 3 Dark-Bronze Sculptural Climbing Figures scaling the honey-sandstone alley wall (ref5-climbing.jpg!)
-  const addBronzeClimber = (cx, cy, cz, scale, tiltZ) => {
-    const c = new THREE.Group();
-    c.position.set(cx, cy, cz);
-    c.scale.setScalar(scale);
-    c.rotation.z = tiltZ;
-    // Sculpted bronze torso, head, bent climbing limbs & diagonal climbing pole
-    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.24, 5, 10), mats.climberBronze);
-    torso.rotation.z = 0.28;
-    c.add(torso);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), mats.climberBronze);
-    head.position.set(-0.07, 0.20, 0.01);
-    c.add(head);
-    const arm1 = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.22, 4, 8), mats.climberBronze);
-    arm1.position.set(0.10, 0.14, 0.02);
-    arm1.rotation.z = -0.68;
-    c.add(arm1);
-    const leg1 = new THREE.Mesh(new THREE.CapsuleGeometry(0.028, 0.24, 4, 8), mats.climberBronze);
-    leg1.position.set(0.11, -0.10, 0.02);
-    leg1.rotation.z = 0.92;
-    c.add(leg1);
-    const leg2 = new THREE.Mesh(new THREE.CapsuleGeometry(0.026, 0.24, 4, 8), mats.climberBronze);
-    leg2.position.set(0.04, -0.22, 0.01);
-    leg2.rotation.z = -0.35;
-    c.add(leg2);
-    // Diagonal bronze climbing rod anchored into the stone blocks (ref5-climbing.jpg!)
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.72, 6), mats.climberBronze);
-    pole.position.set(0.18, 0.12, 0.03);
-    pole.rotation.z = -0.68;
-    c.add(pole);
-    grp.add(c);
-  };
-  addBronzeClimber(0.46, 1.48, -2.74, 1.05, 0.05);
-  addBronzeClimber(0.22, 1.92, -2.74, 0.88, 0.14);
-  addBronzeClimber(0.02, 1.28, -2.74, 0.82, -0.06);
+  // Layer 2 (Mid-near exterior ground, z = -0.42..-2.05 m): Sunlit Old Jaffa cobblestone alleyway apron
+  const cobbleApron = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 1.75), mats.kurkarAlleyWall);
+  cobbleApron.rotation.x = -Math.PI / 2;
+  cobbleApron.position.set(0, 0.03, -1.28);
+  grp.add(cobbleApron);
+
+  // Layer 3 (Far exterior vista, z = -2.20 m): Curved 4:3 photorealistic Old Jaffa panorama
+  // For variant 0 (Mazal Aryeh alley), center the curved arc slightly so the hanging "Frank Meisler GALLERY" sign,
+  // globe lantern, green arched iron gate, receding sunlit alley/sky, AND 3 bronze climbers ALL frame cleanly together!
+  const isMainAlley = variantIdx === 0;
+  const radius = 2.65;
+  const centerZ = 0.45;
+  const maxTheta = isMainAlley ? 0.68 : 0.82;
+  const thetaOffset = isMainAlley ? 0.11 : 0.0;
+  const y0 = isMainAlley ? -0.04 : 0.04;
+  const y1 = isMainAlley ? 2.68 : 3.30;
+  const segs = 28;
+
+  const geo = new THREE.BufferGeometry();
+  const pos = [];
+  const uv = [];
+  const idx = [];
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs; // 0 (left -X) -> 1 (right +X)
+    const theta = -maxTheta + t * (maxTheta * 2) + thetaOffset;
+    const x = Math.sin(theta) * radius;
+    const z = centerZ - Math.cos(theta) * radius;
+    pos.push(x, y0, z);
+    uv.push(t, 0);
+    pos.push(x, y1, z);
+    uv.push(t, 1);
+  }
+  for (let i = 0; i < segs; i++) {
+    const b0 = i * 2;
+    const t0 = b0 + 1;
+    const b1 = b0 + 2;
+    const t1 = b0 + 3;
+    // Inward-facing winding toward +Z (into shop): (b1-b0) x (t0-b0) = (+X) x (+Y) = +Z!
+    idx.push(b0, b1, t0, b1, t1, t0);
+  }
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+
+  const vistaMesh = new THREE.Mesh(geo, vistaMat);
+  vistaMesh.name = 'jaffa-exterior-vista';
+  grp.add(vistaMesh);
+
+  // Sunlit Old Jaffa Kurkar sandstone side-wing enclosures just behind the panorama edges so extreme
+  // oblique angles from adjacent windows NEVER glimpse dark background void!
+  for (const dir of [-1, 1]) {
+    const wing = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 3.6), mats.kurkarAlleyWall);
+    wing.rotation.y = dir === -1 ? Math.PI * 0.42 : -Math.PI * 0.42;
+    wing.position.set(dir * 1.92, 1.75, -1.45);
+    grp.add(wing);
+  }
+  const topSky = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 2.6), mats.medSky);
+  topSky.rotation.x = Math.PI / 2;
+  topSky.position.set(0, 3.32, -1.55);
+  grp.add(topSky);
 
   return grp;
 }
@@ -857,9 +1053,9 @@ function buildSandstoneStorefrontArch(mats, archW = 1.54, sillY = 0.86, springY 
   const r = archW * 0.5; // 0.77 m arch radius -> crown at 2.39 m!
   const recessD = 0.42;
 
-  // 1. Dark bronze curved storefront window frame & single vertical mullion (exact ref2.jpg look — no crossbar!)
+  // 1. Dark bronze curved storefront window frame & single off-center vertical mullion (exact ref2.jpg look — leaves alley sign, courtyard & sea unobstructed!)
   const midMullion = new THREE.Mesh(new THREE.BoxGeometry(0.042, springY + r - sillY, 0.036), mats.windowFrame);
-  midMullion.position.set(-0.04, sillY + (springY + r - sillY) * 0.5, -recessD + 0.06);
+  midMullion.position.set(-0.24, sillY + (springY + r - sillY) * 0.5, -recessD + 0.06);
   grp.add(midMullion);
   const archFrame = new THREE.Mesh(new THREE.TorusGeometry(r - 0.012, 0.024, 8, 28, Math.PI), mats.windowFrame);
   archFrame.position.set(0, springY, -recessD + 0.06);
@@ -972,6 +1168,13 @@ function buildSandstoneStorefrontArch(mats, archW = 1.54, sillY = 0.86, springY 
   archBulb.position.set(0, springY + r - 0.122, -0.09);
   archBulb.rotation.x = Math.PI / 2 + 0.22;
   grp.add(archBulb);
+
+  // Warm Mediterranean daylight spill washing softly across the interior cream floor tiles in front of the arch
+  const spill = new THREE.Mesh(new THREE.PlaneGeometry(archW + 0.95, 1.85), getWindowDaylightSpillMaterial());
+  spill.rotation.x = -Math.PI / 2;
+  spill.position.set(0, 0.004, 0.94);
+  spill.name = 'window-daylight-spill';
+  grp.add(spill);
 
   return { group: grp, sillY, upperShelfY, upperShelfGroup };
 }
@@ -1820,7 +2023,15 @@ function computeBoutiqueLayout(roomId, products) {
 /**
  * Build a complete 100% PBR interactive Old Jaffa Frank Meisler Boutique Room.
  */
-export function buildGalleryRoom({ roomMeta, nextRoomMeta, prevRoomMeta = null, products, buildModelFn }) {
+export function buildGalleryRoom({
+  roomMeta,
+  nextRoomMeta,
+  prevRoomMeta = null,
+  products,
+  buildModelFn,
+  assetVersion = '',
+  onTextureReady = null,
+}) {
   const mats = getArchMaterials();
   const layout = computeBoutiqueLayout(roomMeta.id, products);
   const {
@@ -2094,7 +2305,7 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, prevRoomMeta = null, 
   mirrorGrp.add(mirrorRim);
   root.add(mirrorGrp);
 
-  // 4. Mount Iconic Honey-Sandstone Storefront Window Arches + Portal-Culled 3D Old Jaffa Alleyway (ref2/ref3/ref5!)
+  // 4. Mount Iconic Honey-Sandstone Storefront Window Arches + Portal-Culled Photorealistic Old Jaffa Outside Views!
   westWindows.forEach((win, wi) => {
     const built = buildSandstoneStorefrontArch(mats, win.archW, win.sillY, win.springY);
     built.group.position.set(-width * 0.5, 0, win.z);
@@ -2102,9 +2313,10 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, prevRoomMeta = null, 
     root.add(built.group);
     registerFixture(`win-${wi}-upper`, built.upperShelfGroup, null);
 
-    // Real 3D Old Jaffa Mazal Aryeh Alleyway exterior (hanging Frank Meisler GALLERY sign + bronze climbers!)
-    // Strictly portal-culled through this West sandstone storefront window!
-    const alleyGrp = buildJaffaAlleyExteriorPortal(mats);
+    // Photorealistic multi-layered 3D parallax Old Jaffa alleyway / sea-overlook exterior vista (portal-culled!)
+    const vistaVariant = chooseWindowVistaVariant(roomMeta.id, wi, westWindows.length);
+    const vistaMat = getWindowVistaMaterial(vistaVariant, assetVersion, onTextureReady);
+    const alleyGrp = buildJaffaAlleyExteriorPortal(mats, vistaMat, vistaVariant, win.archW, win.sillY, win.springY);
     alleyGrp.position.set(-width * 0.5, 0, win.z);
     alleyGrp.rotation.y = Math.PI / 2;
     root.add(alleyGrp);
@@ -2190,11 +2402,13 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, prevRoomMeta = null, 
   scaleGroup.name = 'scale-reference-group';
 
   let doorPortalMesh = null;
+  let nextPreviewGroupRef = null;
+  let prevPreviewGroupRef = null;
   if (nextRoomMeta) {
     const nextArch = buildBoutiquePortalArchway(
       mats,
       nextRoomMeta.label,
-      'CLICK OR WALK THROUGH · NEXT ROOM',
+      'READY TO ENTER · CLICK OR WALK THROUGH',
       ownedTextures,
       ownedMaterials
     );
@@ -2204,6 +2418,7 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, prevRoomMeta = null, 
     const nextPreview = buildAdjoiningRoomPortalPreview(mats, nextRoomMeta, floorMat, sharedPlasterMat, ownedTextures, ownedMaterials);
     nextPreview.position.set(doorCenterX, 0, -depth * 0.5);
     root.add(nextPreview);
+    nextPreviewGroupRef = nextPreview;
 
     doorPortalMesh = new THREE.Mesh(new THREE.BoxGeometry(DOOR_W + 0.14, DOOR_H + 0.12, 0.24), invisibleHitMat);
     doorPortalMesh.position.set(doorCenterX, DOOR_H * 0.5, -depth * 0.5 + 0.08);
@@ -2247,6 +2462,7 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, prevRoomMeta = null, 
     prevPreview.position.set(prevDoorCenterX, 0, depth * 0.5);
     prevPreview.rotation.y = Math.PI;
     root.add(prevPreview);
+    prevPreviewGroupRef = prevPreview;
 
     const prevHit = new THREE.Mesh(new THREE.BoxGeometry(DOOR_W + 0.14, DOOR_H + 0.12, 0.24), invisibleHitMat);
     prevHit.position.set(prevDoorCenterX, DOOR_H * 0.5, depth * 0.5 - 0.08);
@@ -2307,24 +2523,8 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, prevRoomMeta = null, 
   const unitCylGeo = new THREE.CylinderGeometry(0.5, 0.5, 1, 20);
   const unitPlaneGeo = new THREE.PlaneGeometry(1, 1);
 
-  const labelMatCache = new Map();
-  const getSharedLabelMaterial = (product) => {
-    const key = `${product.name || ''}|${product.price_usd || ''}|${formatDims(product.dimensions_cm)}`;
-    let m = labelMatCache.get(key);
-    if (!m) {
-      const tex = makePlinthLabelTexture(product);
-      m = new THREE.MeshStandardMaterial({
-        map: tex,
-        roughness: 0.32,
-        metalness: 0.22,
-        envMapIntensity: 0.85,
-      });
-      ownedTextures.push(tex);
-      ownedMaterials.push(m);
-      labelMatCache.set(key, m);
-    }
-    return m;
-  };
+  // Use room-scoped cached plaque materials (pre-baked during idle time -> ~0 ms plaque cost on room click!)
+  const getSharedLabelMaterial = (product) => getOrCreateRoomLabelMaterial(roomMeta.id, product);
 
   // Separate freestanding column placements for ultra-fast InstancedMesh batching (identical price-filter hiding!)
   const roundCols = [];
@@ -2827,6 +3027,26 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, prevRoomMeta = null, 
 
   const readyPromise = Promise.all(modelPromises);
 
+  const populatePortalPreviewRef = (previewRef, clones = []) => {
+    const holder = previewRef?.userData?.previewSculptGroup;
+    const tops = previewRef?.userData?.pedestalTops;
+    if (!holder || !tops) return 0;
+    holder.clear();
+    let placed = 0;
+    for (let i = 0; i < Math.min(clones.length, tops.length); i++) {
+      const c = clones[i];
+      if (!c) continue;
+      const [px, py, pz] = tops[i];
+      c.position.set(px, py, pz);
+      c.rotation.y = 0;
+      holder.add(c);
+      placed++;
+    }
+    return placed;
+  };
+  const populateNextPortalPreview = (clones = []) => populatePortalPreviewRef(nextPreviewGroupRef, clones);
+  const populatePrevPortalPreview = (clones = []) => populatePortalPreviewRef(prevPreviewGroupRef, clones);
+
   return {
     root,
     width,
@@ -2844,6 +3064,8 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, prevRoomMeta = null, 
     portals,
     updatePortals,
     getPortalStats,
+    populateNextPortalPreview,
+    populatePrevPortalPreview,
     lecternHitMeshes,
     scaleGroup,
     keyLight,
@@ -2879,6 +3101,13 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, prevRoomMeta = null, 
       return { visibleCount, totalCount: interactables.length };
     },
     dispose() {
+      // Detach shared preloaded portal sculptures FIRST so their cached geometries/textures are preserved!
+      if (nextPreviewGroupRef?.userData?.previewSculptGroup) {
+        nextPreviewGroupRef.userData.previewSculptGroup.clear();
+      }
+      if (prevPreviewGroupRef?.userData?.previewSculptGroup) {
+        prevPreviewGroupRef.userData.previewSculptGroup.clear();
+      }
       const disposedGeos = new Set();
       root.traverse((obj) => {
         if (obj.userData?.sharedAsset) return;
@@ -2896,7 +3125,6 @@ export function buildGalleryRoom({ roomMeta, nextRoomMeta, prevRoomMeta = null, 
       }
       for (const tex of ownedTextures) tex.dispose();
       for (const mat of ownedMaterials) mat.dispose();
-      labelMatCache.clear();
       fixtureMap.clear();
     },
   };

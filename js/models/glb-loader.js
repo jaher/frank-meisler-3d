@@ -18,7 +18,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261213-01';
+import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261213-02';
 
 const DRACO_DECODER_PATH = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 
@@ -34,9 +34,28 @@ export function setModelAnisotropy(maxAniso) {
 }
 
 // Room-scoped asset caches (completely cleared & GPU-disposed on room switch!)
-const _lod1Cache = new Map();       // url -> { roomId, epoch, promise, scene, texCount }
-const _fullResCache = new Map();    // skuKey -> { roomId, epoch, url, promise, scene, heightTex, lastUsed, containers: Set }
-const _heightTexCache = new Map();  // url -> { roomId, epoch, promise, texture }
+const _lod1Cache = new Map();          // url -> { roomId, epoch, promise, scene }
+const _fullResCache = new Map();       // skuKey -> { roomId, epoch, url, hUrl, promise, scene, vramBytes, lastUsed }
+const _heightTexCache = new Map();     // url -> { roomId, epoch, promise, texture }
+
+// Bounded adjacent-room background preload state (AT MOST active + next + prev — strictly zero OOM risk!)
+let _preloadEpoch = 0;
+let _preloadedRoomIds = new Set();
+let _primaryPreloadRoomId = null;
+const _nextRoomFullResCache = new Map(); // skuKey -> { roomId, preloadEpoch, url, hUrl, promise, scene, vramBytes }
+const _httpWarmedUrls = new Set();       // Browser HTTP cache warm set (0 GPU VRAM)
+let _preloadRoomMap = new Map();         // roomId -> { lod1Total, lod1Ready, fullResTotal, fullResReady, ready }
+let _preloadPromise = null;
+
+function scheduleIdleStep() {
+  return new Promise((resolve) => {
+    if (typeof requestIdleCallback === 'function') {
+      requestIdleCallback(() => resolve(), { timeout: 60 });
+    } else {
+      setTimeout(resolve, 12);
+    }
+  });
+}
 
 // Bounded download/parse concurrency scheduler (prevents 150-request memory spikes)
 let _inFlight = 0;
@@ -158,7 +177,7 @@ function pumpQueue() {
       if (_taskQueue[i].priority < _taskQueue[bestIdx].priority) bestIdx = i;
     }
     const task = _taskQueue.splice(bestIdx, 1)[0];
-    if (task.epoch !== _roomEpoch) {
+    if (!task.isValid()) {
       task.resolve(null);
       continue;
     }
@@ -173,9 +192,10 @@ function pumpQueue() {
   }
 }
 
-function enqueueTask(epoch, priority, fn) {
+function enqueueTask(epoch, priority, fn, isValidFn = null) {
+  const isValid = isValidFn || (() => epoch === _roomEpoch);
   return new Promise((resolve, reject) => {
-    _taskQueue.push({ epoch, priority, fn, resolve, reject });
+    _taskQueue.push({ epoch, priority, fn, isValid, resolve, reject });
     pumpQueue();
   });
 }
@@ -232,8 +252,138 @@ export function disposeObject3DGpu(root) {
   }
 }
 
+function resetPreloadStats() {
+  _preloadedRoomIds.clear();
+  _primaryPreloadRoomId = null;
+  _preloadRoomMap.clear();
+  _preloadPromise = null;
+}
+
 /**
- * Start a fresh room asset session, cancelling queued tasks from any prior room.
+ * Dispose any currently preloaded background adjacent-room assets (excluding `_activeRoomId`).
+ */
+export function disposePreloadedRoom() {
+  _preloadEpoch++;
+  const targets = Array.from(_preloadedRoomIds);
+  resetPreloadStats();
+  for (const target of targets) {
+    if (target && target !== _activeRoomId) {
+      disposeRoomGlbAssets(target);
+    }
+  }
+  for (const [skuKey, rec] of Array.from(_nextRoomFullResCache.entries())) {
+    _nextRoomFullResCache.delete(skuKey);
+    if (rec.scene) {
+      disposeObject3DGpu(rec.scene);
+      rec.scene = null;
+    }
+  }
+}
+
+/**
+ * Dispose EVERY cached GLB geometry, material, texture & heightmap for ALL rooms NOT in `allowedRoomIds`.
+ * For non-active adjacent rooms kept in `allowedRoomIds` (e.g., the room we just stepped out of becoming
+ * `prevRoom`), trims heavy full-res LOD0 entries down to the tiny adjacent-room cap so stepping forward
+ * through rooms NEVER accumulates old full-res VRAM!
+ */
+export function disposeNonAdjacentRooms(allowedRoomIds, activeRoomId) {
+  const allowed = allowedRoomIds instanceof Set ? allowedRoomIds : new Set(allowedRoomIds || []);
+  if (activeRoomId) allowed.add(activeRoomId);
+
+  _preloadEpoch++;
+  resetPreloadStats();
+
+  // 1. Dispose LOD1 for any room no longer active/adjacent (or any unfinished in-flight record)
+  for (const [url, rec] of Array.from(_lod1Cache.entries())) {
+    if (!allowed.has(rec.roomId) || !rec.scene) {
+      _lod1Cache.delete(url);
+      if (rec.scene) {
+        disposeObject3DGpu(rec.scene);
+        rec.scene = null;
+      }
+    }
+  }
+
+  // 2. For active full-res cache: dispose anything outside allowed, and demote excess LOD0 of old active room
+  //    (now adjacent prevRoom) down to a tight cap (<= 4 desktop / 0 mobile) inside _nextRoomFullResCache!
+  const profile = getMemoryProfile();
+  const maxKeepPrevLod0 = profile.lowMem ? 0 : 4;
+  const keptPrevByRoom = new Map();
+  const keptHeightUrls = new Set();
+
+  for (const [skuKey, rec] of Array.from(_fullResCache.entries())) {
+    if (rec.roomId === activeRoomId && rec.scene) {
+      if (rec.hUrl) keptHeightUrls.add(rec.hUrl);
+      continue;
+    }
+    _fullResCache.delete(skuKey);
+    const keepCount = keptPrevByRoom.get(rec.roomId) || 0;
+    if (allowed.has(rec.roomId) && rec.scene && keepCount < maxKeepPrevLod0 && !_nextRoomFullResCache.has(skuKey)) {
+      keptPrevByRoom.set(rec.roomId, keepCount + 1);
+      rec.epoch = -1;
+      _nextRoomFullResCache.set(skuKey, rec);
+      if (rec.hUrl) keptHeightUrls.add(rec.hUrl);
+    } else if (rec.scene) {
+      disposeObject3DGpu(rec.scene);
+      rec.scene = null;
+    }
+  }
+
+  // 3. Clean _nextRoomFullResCache: keep activeRoomId (for promotion in beginRoomSession) + capped adjacent
+  for (const [skuKey, rec] of Array.from(_nextRoomFullResCache.entries())) {
+    if (!allowed.has(rec.roomId) || !rec.scene) {
+      _nextRoomFullResCache.delete(skuKey);
+      if (rec.scene) {
+        disposeObject3DGpu(rec.scene);
+        rec.scene = null;
+      }
+      continue;
+    }
+    if (rec.roomId === activeRoomId) {
+      if (rec.hUrl) keptHeightUrls.add(rec.hUrl);
+    } else {
+      const keepCount = keptPrevByRoom.get(rec.roomId) || 0;
+      if (keepCount < maxKeepPrevLod0) {
+        keptPrevByRoom.set(rec.roomId, keepCount + 1);
+        if (rec.hUrl) keptHeightUrls.add(rec.hUrl);
+      } else {
+        _nextRoomFullResCache.delete(skuKey);
+        disposeObject3DGpu(rec.scene);
+        rec.scene = null;
+      }
+    }
+  }
+
+  // 4. Dispose heightmaps for any room outside allowed OR not referenced by a kept full-res model
+  for (const [url, rec] of Array.from(_heightTexCache.entries())) {
+    if (!allowed.has(rec.roomId) || !rec.texture || !keptHeightUrls.has(url)) {
+      _heightTexCache.delete(url);
+      if (rec.texture) {
+        disposeTextureDeep(rec.texture);
+        rec.texture = null;
+      }
+    }
+  }
+
+  // 5. Clear old container sets for any room other than activeRoomId
+  for (const [skuKey, set] of Array.from(_skuContainers.entries())) {
+    if (!activeRoomId || !skuKey.startsWith(`${activeRoomId}:`)) {
+      set.clear();
+      _skuContainers.delete(skuKey);
+    }
+  }
+}
+
+/**
+ * Dispose EVERY cached GLB geometry, material, texture & heightmap for ALL rooms EXCEPT `keepRoomId`.
+ */
+export function disposeAllExceptRoom(keepRoomId) {
+  disposeNonAdjacentRooms(new Set(keepRoomId ? [keepRoomId] : []), keepRoomId);
+}
+
+/**
+ * Start a fresh room asset session, cancelling stale queued tasks and promoting any
+ * preloaded ready assets belonging to `roomId` for 0 ms synchronous attachment!
  */
 export function beginRoomSession(roomId) {
   _roomEpoch++;
@@ -241,9 +391,42 @@ export function beginRoomSession(roomId) {
   _focusedSkuKey = null;
   _desiredSkuKeys.clear();
   _pendingSwaps.length = 0;
+
+  // Promote any already-preloaded LOD1, full-res LOD0 & heightmap assets of `roomId` into the live epoch!
+  const now = performance.now();
+  for (const [url, rec] of Array.from(_lod1Cache.entries())) {
+    if (rec.roomId === roomId && rec.scene) {
+      rec.epoch = _roomEpoch;
+      rec.promise = Promise.resolve(rec.scene);
+    } else if (rec.roomId === roomId) {
+      _lod1Cache.delete(url);
+    }
+  }
+  for (const [skuKey, rec] of Array.from(_nextRoomFullResCache.entries())) {
+    if (rec.roomId !== roomId) continue;
+    _nextRoomFullResCache.delete(skuKey);
+    if (rec.scene && !_fullResCache.has(skuKey)) {
+      rec.epoch = _roomEpoch;
+      rec.lastUsed = now;
+      rec.promise = Promise.resolve(rec.scene);
+      _fullResCache.set(skuKey, rec);
+    } else if (rec.scene) {
+      disposeObject3DGpu(rec.scene);
+      rec.scene = null;
+    }
+  }
+  for (const [url, rec] of Array.from(_heightTexCache.entries())) {
+    if (rec.roomId === roomId && rec.texture) {
+      rec.epoch = _roomEpoch;
+      rec.promise = Promise.resolve(rec.texture);
+    } else if (rec.roomId === roomId) {
+      _heightTexCache.delete(url);
+    }
+  }
+
   // Drain & cancel any stale tasks still waiting in queue
   for (let i = _taskQueue.length - 1; i >= 0; i--) {
-    if (_taskQueue[i].epoch !== _roomEpoch) {
+    if (!_taskQueue[i].isValid()) {
       const stale = _taskQueue.splice(i, 1)[0];
       stale.resolve(null);
     }
@@ -274,6 +457,15 @@ export function disposeRoomGlbAssets(roomId = null) {
       }
     }
   }
+  for (const [skuKey, rec] of Array.from(_nextRoomFullResCache.entries())) {
+    if (!roomId || rec.roomId === roomId) {
+      _nextRoomFullResCache.delete(skuKey);
+      if (rec.scene) {
+        disposeObject3DGpu(rec.scene);
+        rec.scene = null;
+      }
+    }
+  }
   for (const [url, rec] of Array.from(_heightTexCache.entries())) {
     if (!roomId || rec.roomId === roomId) {
       _heightTexCache.delete(url);
@@ -291,12 +483,38 @@ export function disposeRoomGlbAssets(roomId = null) {
   }
 }
 
+export function getPreloadStats() {
+  const primary = _primaryPreloadRoomId ? _preloadRoomMap.get(_primaryPreloadRoomId) : null;
+  const rooms = {};
+  for (const [rid, st] of _preloadRoomMap.entries()) {
+    rooms[rid] = { ...st };
+  }
+  const cachedRoomIds = new Set();
+  for (const rec of _lod1Cache.values()) if (rec.scene) cachedRoomIds.add(rec.roomId);
+  for (const rec of _fullResCache.values()) if (rec.scene) cachedRoomIds.add(rec.roomId);
+  for (const rec of _nextRoomFullResCache.values()) if (rec.scene) cachedRoomIds.add(rec.roomId);
+
+  return {
+    preloadedRoomId: _primaryPreloadRoomId,
+    lod1Total: primary ? primary.lod1Total : 0,
+    lod1Ready: primary ? primary.lod1Ready : 0,
+    fullResTotal: primary ? primary.fullResTotal : 0,
+    fullResReady: primary ? primary.fullResReady : 0,
+    ready: Boolean(primary && primary.ready),
+    rooms,
+    cachedRoomIds: Array.from(cachedRoomIds).sort(),
+  };
+}
+
 export function getGlbMemoryStats() {
   return {
     activeRoomId: _activeRoomId,
+    preloadedRoomId: _primaryPreloadRoomId,
+    preloadedRoomIds: Array.from(_preloadedRoomIds),
     roomEpoch: _roomEpoch,
     lod1Cached: _lod1Cache.size,
     fullResCached: _fullResCache.size,
+    nextRoomFullResCached: _nextRoomFullResCache.size,
     fullResVramMB: +(getFullResVramBytes() / 1048576).toFixed(1),
     heightMapsCached: _heightTexCache.size,
     inFlight: _inFlight,
@@ -682,14 +900,15 @@ function capTextureResolution(tex, maxDim) {
   }
 }
 
-function loadCachedHeightMap(url, roomId, epoch, repeatWrap = false, maxDim = 1024, priority = 10) {
+function loadCachedHeightMap(url, roomId, epoch, repeatWrap = false, maxDim = 1024, priority = 10, isValidFn = null) {
   const existing = _heightTexCache.get(url);
-  if (existing && existing.epoch === epoch) {
+  if (existing && existing.roomId === roomId && (existing.texture || existing.epoch === epoch)) {
     return existing.promise;
   }
+  const checkValid = isValidFn || (() => epoch === _roomEpoch);
   const rec = { roomId, epoch, texture: null, promise: null };
   rec.promise = enqueueTask(epoch, priority, () => new Promise((resolve) => {
-    if (epoch !== _roomEpoch) {
+    if (!checkValid()) {
       resolve(null);
       return;
     }
@@ -697,7 +916,7 @@ function loadCachedHeightMap(url, roomId, epoch, repeatWrap = false, maxDim = 10
     loader.load(
       url,
       (tex) => {
-        if (epoch !== _roomEpoch) {
+        if (!checkValid()) {
           disposeTextureDeep(tex);
           resolve(null);
           return;
@@ -715,7 +934,7 @@ function loadCachedHeightMap(url, roomId, epoch, repeatWrap = false, maxDim = 10
       undefined,
       () => resolve(null)
     );
-  }));
+  }), checkValid);
   _heightTexCache.set(url, rec);
   return rec.promise;
 }
@@ -890,16 +1109,17 @@ function calibratePbrMaterial(m, hasVertexColor, sku = '', pomHeightInfo = null,
   return mat;
 }
 
-function loadRawGltfQueued(url, epoch, priority) {
+function loadRawGltfQueued(url, epoch, priority, isValidFn = null) {
+  const checkValid = isValidFn || (() => epoch === _roomEpoch);
   return enqueueTask(epoch, priority, () => new Promise((resolve, reject) => {
-    if (epoch !== _roomEpoch) {
+    if (!checkValid()) {
       resolve(null);
       return;
     }
     getLoader().load(
       url,
       (gltf) => {
-        if (epoch !== _roomEpoch) {
+        if (!checkValid()) {
           disposeObject3DGpu(gltf.scene);
           resolve(null);
           return;
@@ -909,7 +1129,254 @@ function loadRawGltfQueued(url, epoch, priority) {
       undefined,
       (err) => reject(err)
     );
-  }));
+  }), checkValid);
+}
+
+/**
+ * Priority-ordered idle-time background preloader for portal-adjacent rooms (`nextRoom` first, then `prevRoom`).
+ * - Preloads ALL LOD1 GLBs + budgeted full-res LOD0 GLBs + POM heightmaps into isolated preload caches
+ *   so clicking into either portal doorway renders 100% of items synchronously on frame 0 with zero pop-in!
+ * - Strictly caps combined preload VRAM (`<= 380 MB` desktop / `<= 85 MB` mobile) to prevent browser OOMs.
+ */
+export function preloadAdjacentRooms(targets, assetVersion) {
+  const validTargets = (targets || []).filter((t) => t && t.roomId && t.roomId !== _activeRoomId && t.products?.length);
+  if (!validTargets.length) return Promise.resolve(null);
+
+  const myPreloadEpoch = ++_preloadEpoch;
+  _preloadedRoomIds = new Set(validTargets.map((t) => t.roomId));
+  _primaryPreloadRoomId = validTargets[0].roomId;
+  _preloadRoomMap.clear();
+
+  const isStillValid = () => myPreloadEpoch === _preloadEpoch;
+  const profile = getMemoryProfile();
+  const totalVramCapBytes = (profile.lowMem ? 85 : 380) * 1024 * 1024;
+
+  // Prepare deduplicated hero-ordered SKU lists for every adjacent room upfront
+  const plans = validTargets.map((t, orderIdx) => {
+    const sorted = [...t.products].sort((a, b) => {
+      const ha = (a.dimensions_cm?.height || 15);
+      const hb = (b.dimensions_cm?.height || 15);
+      if (Math.abs(hb - ha) > 1.5) return hb - ha;
+      return (b.dimensions_cm?.width || 12) - (a.dimensions_cm?.width || 12);
+    });
+    const uniqueProds = [];
+    const seenSku = new Set();
+    for (const p of sorted) {
+      const fn = skuToFilename(p.sku);
+      if (seenSku.has(fn)) continue;
+      seenSku.add(fn);
+      uniqueProds.push(p);
+    }
+    const defaultMaxFull = orderIdx === 0
+      ? (profile.lowMem ? 4 : 14)
+      : (profile.lowMem ? 0 : 4);
+    const maxFullRes = Math.min(t.maxFullRes ?? defaultMaxFull, uniqueProds.length);
+    const roomVramCap = t.maxVramBytes ?? ((orderIdx === 0 ? (profile.lowMem ? 85 : 310) : (profile.lowMem ? 0 : 85)) * 1024 * 1024);
+    const heroProds = uniqueProds.slice(0, maxFullRes);
+    const stat = {
+      lod1Total: uniqueProds.length,
+      lod1Ready: 0,
+      fullResTotal: heroProds.length,
+      fullResReady: 0,
+      vramMB: 0,
+      ready: false,
+      done: false,
+    };
+    _preloadRoomMap.set(t.roomId, stat);
+    return { ...t, orderIdx, uniqueProds, heroProds, roomVramCap, stat };
+  });
+
+  // Track already-resident preload VRAM so we strictly obey totalVramCapBytes
+  let totalPreloadVramUsed = 0;
+  for (const rec of _nextRoomFullResCache.values()) {
+    totalPreloadVramUsed += rec.vramBytes || rec.estBytes || 0;
+  }
+
+  _preloadPromise = (async () => {
+    for (const plan of plans) {
+      if (!isStillValid()) return null;
+      const { roomId, uniqueProds, heroProds, roomVramCap, stat, onLod1Ready, orderIdx } = plan;
+      const basePrio = 80 + orderIdx * 60;
+
+      // Stage 1: Idle-paced preload of ALL LOD1 GLBs of this adjacent room (fast, ~1-3 MB total)
+      const lod1Promises = uniqueProds.map((prod, idx) => {
+        const url = getLod1GlbUrl(roomId, prod, assetVersion);
+        const existing = _lod1Cache.get(url);
+        if (existing && existing.roomId === roomId && existing.scene) {
+          stat.lod1Ready++;
+          return Promise.resolve(existing.scene);
+        }
+        const rec = { roomId, epoch: -1, preloadEpoch: myPreloadEpoch, scene: null, promise: null };
+        rec.promise = loadRawGltfQueued(url, -1, basePrio + idx, isStillValid)
+          .then((scene) => {
+            if (!scene || !isStillValid()) {
+              if (scene) disposeObject3DGpu(scene);
+              if (_lod1Cache.get(url) === rec) _lod1Cache.delete(url);
+              return null;
+            }
+            scene.traverse((obj) => {
+              if (!obj.isMesh) return;
+              obj.userData.sharedAsset = true;
+              obj.frustumCulled = true;
+              const hasVC = Boolean(obj.geometry?.attributes?.color);
+              if (Array.isArray(obj.material)) {
+                obj.material = obj.material.map((m) => calibratePbrMaterial(m, hasVC, prod.sku, null, { isLod1: true }));
+              } else {
+                obj.material = calibratePbrMaterial(obj.material, hasVC, prod.sku, null, { isLod1: true });
+              }
+            });
+            rec.scene = scene;
+            stat.lod1Ready++;
+            return scene;
+          })
+          .catch(() => {
+            if (_lod1Cache.get(url) === rec) _lod1Cache.delete(url);
+            return null;
+          });
+        _lod1Cache.set(url, rec);
+        return rec.promise;
+      });
+
+      await Promise.all(lod1Promises);
+      if (!isStillValid()) return null;
+      stat.ready = stat.lod1Ready >= stat.lod1Total;
+      if (onLod1Ready) {
+        try { onLod1Ready(roomId); } catch (_) {}
+      }
+
+      // Stage 2: Idle-time full-res LOD0 + POM heightmap preload (strictly VRAM-capped!)
+      let roomVramUsed = 0;
+      for (const rec of _nextRoomFullResCache.values()) {
+        if (rec.roomId === roomId) roomVramUsed += rec.vramBytes || rec.estBytes || 0;
+      }
+
+      for (let i = 0; i < heroProds.length; i++) {
+        if (!isStillValid()) return null;
+        const prod = heroProds[i];
+        const fn = skuToFilename(prod.sku);
+        const skuKey = `${roomId}:${fn}`;
+        const already = _nextRoomFullResCache.get(skuKey);
+        if (already && already.scene) {
+          stat.fullResReady++;
+          continue;
+        }
+        if (roomVramUsed >= roomVramCap || totalPreloadVramUsed >= totalVramCapBytes) break;
+
+        await scheduleIdleStep();
+        if (!isStillValid()) return null;
+
+        const url = getGlbUrl(roomId, prod, assetVersion);
+        const skuUpper = String(prod.sku || '').toUpperCase();
+        const reg = POM_HEIGHT_REGISTRY[fn] || POM_HEIGHT_REGISTRY[skuUpper] || null;
+        const hUrl = reg ? `models/${reg.room}/${fn}-height.webp${assetVersion ? `?v=${assetVersion}` : ''}` : null;
+
+        try {
+          const [scene, heightTex] = await Promise.all([
+            loadRawGltfQueued(url, -1, basePrio + 35 + i, isStillValid),
+            reg && hUrl ? loadCachedHeightMap(hUrl, roomId, -1, reg.clampUv === false, 1024, basePrio + 36 + i, isStillValid) : Promise.resolve(null),
+          ]);
+          if (!scene || !isStillValid()) {
+            if (scene) disposeObject3DGpu(scene);
+            return null;
+          }
+          const pomHeightInfo = heightTex ? { ...reg, texture: heightTex } : null;
+          scene.traverse((obj) => {
+            if (!obj.isMesh) return;
+            obj.userData.sharedAsset = true;
+            obj.frustumCulled = true;
+            const hasVC = Boolean(obj.geometry?.attributes?.color);
+            if (Array.isArray(obj.material)) {
+              obj.material = obj.material.map((m) => calibratePbrMaterial(m, hasVC, prod.sku, pomHeightInfo, { isLod1: false, isFocused: false }));
+            } else {
+              obj.material = calibratePbrMaterial(obj.material, hasVC, prod.sku, pomHeightInfo, { isLod1: false, isFocused: false });
+            }
+          });
+          const vramBytes = estimateSceneVramBytes(scene) + (heightTex ? estimateTextureVramBytes(heightTex) : 0);
+          roomVramUsed += vramBytes;
+          totalPreloadVramUsed += vramBytes;
+          _nextRoomFullResCache.set(skuKey, {
+            roomId,
+            skuKey,
+            epoch: -1,
+            preloadEpoch: myPreloadEpoch,
+            url,
+            hUrl,
+            scene,
+            estBytes: vramBytes,
+            vramBytes,
+            lastUsed: performance.now(),
+            promise: Promise.resolve(scene),
+          });
+          stat.fullResReady++;
+          stat.vramMB = +(roomVramUsed / 1048576).toFixed(1);
+        } catch (_) {
+          // Non-fatal background preload error; active room loader recovers cleanly
+        }
+      }
+      stat.vramMB = +(roomVramUsed / 1048576).toFixed(1);
+      stat.done = true;
+
+      // Warm remaining LOD0 URLs into browser HTTP cache (0 GPU VRAM)
+      if (isStillValid() && orderIdx === 0 && typeof fetch === 'function' && !profile.lowMem) {
+        const rest = uniqueProds.slice(heroProds.length, heroProds.length + 14);
+        for (const prod of rest) {
+          if (!isStillValid()) break;
+          const url = getGlbUrl(roomId, prod, assetVersion);
+          if (_httpWarmedUrls.has(url)) continue;
+          _httpWarmedUrls.add(url);
+          if (_httpWarmedUrls.size > 160) _httpWarmedUrls.clear();
+          try { fetch(url, { priority: 'low' }).catch(() => {}); } catch (_) {}
+        }
+      }
+    }
+    return getPreloadStats();
+  })();
+
+  return _preloadPromise;
+}
+
+/** Back-compat single-room wrapper delegating to preloadAdjacentRooms. */
+export function preloadRoomAssets(targetRoomId, products, assetVersion, { onLod1Ready = null } = {}) {
+  return preloadAdjacentRooms([{ roomId: targetRoomId, products, onLod1Ready }], assetVersion);
+}
+
+/**
+ * Lightweight zero-VRAM HTTP cache warm for any hovered room button (keeps browser disk/HTTP cache hot).
+ */
+export function warmRoomHttpCache(roomId, products, assetVersion) {
+  if (!roomId || roomId === _activeRoomId || !products?.length || typeof fetch !== 'function') return;
+  const seen = new Set();
+  let count = 0;
+  for (const p of products) {
+    const fn = skuToFilename(p.sku);
+    if (seen.has(fn)) continue;
+    seen.add(fn);
+    const url = getLod1GlbUrl(roomId, p, assetVersion);
+    if (!_httpWarmedUrls.has(url)) {
+      _httpWarmedUrls.add(url);
+      if (_httpWarmedUrls.size > 160) _httpWarmedUrls.clear();
+      try {
+        fetch(url, { priority: 'low' }).catch(() => {});
+      } catch (_) {}
+    }
+    if (++count >= 24) break;
+  }
+}
+
+/**
+ * Create a lightweight `sharedAsset` clone of an already-preloaded LOD1 sculpture for open doorway previews.
+ * Returns null if not yet preloaded (zero extra downloads, zero extra GPU VRAM!).
+ */
+export function getPreloadedLod1Clone(roomId, product, assetVersion) {
+  if (!roomId || !product) return null;
+  const url = getLod1GlbUrl(roomId, product, assetVersion);
+  const rec = _lod1Cache.get(url);
+  if (!rec || rec.roomId !== roomId || !rec.scene) return null;
+  const holder = new THREE.Group();
+  holder.name = `portal-preview-sculpt-${skuToFilename(product.sku)}`;
+  holder.userData.castShadow = false;
+  fitCloneIntoContainer(holder, rec.scene, product, 1);
+  return holder;
 }
 
 function loadCachedLod1Gltf(roomId, product, assetVersion, epoch, priority = 50) {
@@ -1339,6 +1806,24 @@ export function buildGlbSculpture(roomId, product, assetVersion, { priority = 50
   _skuContainers.get(skuKey).add(container);
 
   const profile = getMemoryProfile();
+  // Synchronous 0 ms fast path when next room was already preloaded in the background!
+  const cachedFull = _fullResCache.get(skuKey);
+  if (cachedFull && cachedFull.epoch === epoch && cachedFull.scene) {
+    fitCloneIntoContainer(container, cachedFull.scene, product, 0);
+    container.userData.syncLoaded = true;
+    container.userData.readyPromise = Promise.resolve(container);
+    return container;
+  }
+  const lod1Url = getLod1GlbUrl(roomId, product, assetVersion);
+  const cachedLod1 = !profile.forceFull ? _lod1Cache.get(lod1Url) : null;
+  if (cachedLod1 && cachedLod1.epoch === epoch && cachedLod1.scene) {
+    fitCloneIntoContainer(container, cachedLod1.scene, product, 1);
+    container.userData.syncLoaded = true;
+    container.userData.readyPromise = Promise.resolve(container);
+    return container;
+  }
+
+  container.userData.syncLoaded = false;
   if (profile.forceFull) {
     container.userData.readyPromise = loadCachedFullResGltf(roomId, product, assetVersion, epoch, priority).then((masterScene) => {
       if (masterScene && epoch === _roomEpoch) {
