@@ -1,7 +1,9 @@
 /**
  * Catalog Loader & frank-meisler.com Wing / Room Taxonomy (18 Curated Rooms across 5 Wings)
  *
- * Maps every one of the 599 products in data/catalog.json into balanced, museum-grade rooms:
+ * Deduplicates the 599 raw bilingual (English + Russian) entries in data/catalog.json
+ * down to strictly 1 canonical display per unique SKU (310 unique Frank Meisler sculptures,
+ * 1-to-1 with the 310 Blender .glb models — zero duplicate models anywhere in the store):
  *   JUDAICA (6): Jerusalem, Mezuzahs, Jewish Figures, Jewish Artifact, Candlesticks, Klezmers
  *   ANIMALS (5): Big Cats & Safari, Horses/Bulls & Desert, Dogs/Cats & Primates, Birds & Winged, Marine/Frogs & Mythic
  *   UNIVERSAL (3): Professions & Hobbies, Universal Sculptures, Jewellery
@@ -121,7 +123,7 @@ for (const wing of WINGS) {
 }
 
 /**
- * Deterministic room assignment covering all 599 products with zero drops.
+ * Deterministic room assignment covering all unique catalog products with zero drops.
  */
 export function classifyProductRoom(product) {
   const cats = (product.categories || []).map((c) => c.toLowerCase());
@@ -307,41 +309,71 @@ function normalizeCatalogToEnglish(items) {
 export async function loadCatalog(assetVersion) {
   const resp = await fetch(`data/catalog.json?v=${assetVersion}`);
   if (!resp.ok) throw new Error(`Failed to load data/catalog.json (${resp.status})`);
-  const items = await resp.json();
+  const rawItems = await resp.json();
 
-  const byRoom = new Map();
-  for (const roomId of ROOM_META_MAP.keys()) {
-    byRoom.set(roomId, []);
-  }
-
-  let maxCatalogPrice = 0;
-  for (const item of items) {
+  // Classify every raw entry first, then normalize Russian-only titles/descriptions to English
+  // so no unique SKU loses its metadata when deduplicating bilingual EN+RU entries.
+  for (const item of rawItems) {
     const roomId = classifyProductRoom(item);
     item._roomId = roomId;
     item._wingId = ROOM_META_MAP.get(roomId)?.wingId || 'special-projects';
     item._isWall = isWallMountedProduct(item);
     item._isRussian = (item.url || '').includes('/ru/');
     item._priceNum = parsePriceUsd(item.price_usd);
-    if (item._priceNum !== null && item._priceNum > maxCatalogPrice) {
-      maxCatalogPrice = item._priceNum;
-    }
-    byRoom.get(roomId).push(item);
+    item._canonicalSku = sanitizeLookalikeCyrillic(item.sku || '').trim().toUpperCase() || `ID:${item.id}`;
   }
 
-  // Convert all Russian-edition plinth plaques, titles, descriptions, and display SKUs to English
-  // after room classification so all 599 products and 14 room placements remain invariant.
-  normalizeCatalogToEnglish(items);
+  normalizeCatalogToEnglish(rawItems);
 
-  // Curated ordering inside each room: English primary pieces first, then Russian editions,
-  // sorted by sculptural presence (height * width descending so centerpieces shine!)
-  for (const [roomId, list] of byRoom.entries()) {
-    list.sort((a, b) => {
+  // Strictly deduplicate: 1 model of each unique SKU across the entire store!
+  // Prefer the canonical English listing (falling back to normalized Russian only for RU-only unique SKUs).
+  const bySku = new Map();
+  for (const item of rawItems) {
+    const key = item._canonicalSku;
+    if (!bySku.has(key)) bySku.set(key, []);
+    bySku.get(key).push(item);
+  }
+
+  const items = [];
+  const byRoom = new Map();
+  for (const roomId of ROOM_META_MAP.keys()) {
+    byRoom.set(roomId, []);
+  }
+
+  let maxCatalogPrice = 0;
+  for (const group of bySku.values()) {
+    group.sort((a, b) => {
       if (a._isRussian !== b._isRussian) return a._isRussian ? 1 : -1;
+      const aPriced = a._priceNum !== null && a._priceNum > 0 ? 0 : 1;
+      const bPriced = b._priceNum !== null && b._priceNum > 0 ? 0 : 1;
+      if (aPriced !== bPriced) return aPriced - bPriced;
+      const aImgs = Array.isArray(a.images) ? a.images.length : 0;
+      const bImgs = Array.isArray(b.images) ? b.images.length : 0;
+      if (aImgs !== bImgs) return bImgs - aImgs;
+      return (a.id || 0) - (b.id || 0);
+    });
+    const best = group[0];
+    if (best._priceNum !== null && best._priceNum > maxCatalogPrice) {
+      maxCatalogPrice = best._priceNum;
+    }
+    items.push(best);
+    byRoom.get(best._roomId).push(best);
+  }
+
+  // Curated ordering inside each room: sorted by sculptural presence (height * width descending)
+  for (const list of byRoom.values()) {
+    list.sort((a, b) => {
       const areaA = (a.dimensions_cm?.height || 10) * (a.dimensions_cm?.width || 10);
       const areaB = (b.dimensions_cm?.height || 10) * (b.dimensions_cm?.width || 10);
       return areaB - areaA;
     });
   }
 
-  return { items, byRoom, maxCatalogPrice };
+  return {
+    items,
+    byRoom,
+    maxCatalogPrice,
+    rawCatalogCount: rawItems.length,
+    duplicatesRemoved: rawItems.length - items.length,
+  };
 }

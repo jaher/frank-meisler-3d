@@ -16,7 +16,7 @@
  */
 
 import * as THREE from 'three';
-import { formatPrice, formatDims } from './catalog.js?v=20261213-02';
+import { formatPrice, formatDims } from './catalog.js?v=20261213-03';
 import {
   getJaffaTileFloorTextures,
   getJaffaWhitewashPlasterTextures,
@@ -35,8 +35,8 @@ import {
   getMoroccoLeatherTextures,
   createFolioBookSpreadTextures,
   getTextureAnisotropy,
-} from './pbr-textures.js?v=20261213-02';
-import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261213-02';
+} from './pbr-textures.js?v=20261213-03';
+import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261213-03';
 
 export const CEILING_H = 3.95;
 export const MEZZ_Y = 2.48; // Elevated boutique vault overlook height
@@ -1447,34 +1447,34 @@ function computeBoutiqueLayout(roomId, products) {
   let nEastAlcoves;
 
   if (isJewellery) {
-    width = 6.8;
-    depth = 8.8;
+    width = 6.4;
+    depth = 7.6;
     nWestWindows = 2;
-    nEastAlcoves = 4;
-  } else if (nDisp <= 10) {
+    nEastAlcoves = 3;
+  } else if (nDisp <= 8) {
     width = 5.4;
     depth = 5.8;
     nWestWindows = 1;
     nEastAlcoves = 2;
-  } else if (nDisp <= 24) {
-    width = 6.2;
-    depth = 7.0;
+  } else if (nDisp <= 16) {
+    width = 5.8;
+    depth = 6.8;
     nWestWindows = 2;
     nEastAlcoves = 3;
-  } else if (nDisp <= 38) {
-    width = 6.6;
-    depth = 8.2;
+  } else if (nDisp <= 28) {
+    width = 6.2;
+    depth = 7.4;
     nWestWindows = 2;
     nEastAlcoves = 3;
   } else {
-    width = 7.2;
-    depth = 9.8;
+    width = 6.8;
+    depth = 8.6;
     nWestWindows = 2;
     nEastAlcoves = 4;
   }
   if (wallProducts.length >= 4) {
-    width = Math.max(width, 6.8);
-    depth = Math.max(depth, 7.6);
+    width = Math.max(width, 6.2);
+    depth = Math.max(depth, 6.6);
   }
 
   // Architectural window & alcove coordinates
@@ -1489,14 +1489,15 @@ function computeBoutiqueLayout(roomId, products) {
   }
 
   const eastAlcoves = [];
-  const alcZ0 = -depth * 0.5 + 1.25;
-  const alcZ1 = depth * 0.5 - 1.35;
+  const alcZ0 = -depth * 0.5 + 1.15;
+  const alcZ1 = depth * 0.5 - 1.25;
+  const alcW = depth <= 7.0 ? 1.14 : 1.24;
   const alcShelfYs = isJewellery ? [1.54, 1.88] : [1.62];
   for (let i = 0; i < nEastAlcoves; i++) {
     const z = nEastAlcoves === 1
       ? 0
-      : alcZ0 + 0.55 + (i / (nEastAlcoves - 1)) * (alcZ1 - alcZ0 - 1.1);
-    eastAlcoves.push({ z, alcoveW: 1.24, sillY: 1.18, springY: 1.84, shelfYs: alcShelfYs });
+      : alcZ0 + 0.52 + (i / (nEastAlcoves - 1)) * (alcZ1 - alcZ0 - 1.04);
+    eastAlcoves.push({ z, alcoveW: alcW, sillY: 1.18, springY: 1.84, shelfYs: alcShelfYs });
   }
 
   // Build candidate boutique slots categorized by headroom & prominence
@@ -1724,20 +1725,20 @@ function computeBoutiqueLayout(roomId, products) {
   const centerLen = Math.max(1.2, centerZMax - centerZMin);
 
   if (isJewellery) {
-    // 3 sleek cream-and-glass boutique jewelry showcase counters along center spine (each holds 10 miniatures!)
-    const nIslands = 3;
+    // 2 sleek cream-and-glass boutique jewelry showcase counters along center spine (holds 20 miniatures + alcoves/windows hold the rest!)
+    const nIslands = 2;
     for (let i = 0; i < nIslands; i++) {
-      const iz = centerZMin + 0.35 + (i / (nIslands - 1)) * (centerLen - 0.70);
+      const iz = centerZMin + 0.45 + (i / Math.max(1, nIslands - 1)) * Math.max(0.6, centerLen - 0.90);
       const key = `island-${i}`;
       const isGlass = i === 1;
-      const iw = 1.48;
-      const id = 0.72;
+      const iw = 1.44;
+      const id = 0.70;
       const ih = 0.94;
-      islands.push({ key, type: isGlass ? 'glass' : 'drawer', x: -0.05, z: iz, w: iw, h: ih, d: id, useCarrara: i === 0, yaw: 0 });
+      islands.push({ key, type: isGlass ? 'glass' : 'drawer', x: -0.18, z: iz, w: iw, h: ih, d: id, useCarrara: i === 0, yaw: 0 });
       for (let row = 0; row < 2; row++) {
         for (let col = 0; col < 5; col++) {
-          const sx = -0.05 - iw * 0.38 + (col / 4) * (iw * 0.76);
-          const sz = iz + (row === 0 ? -0.18 : 0.18);
+          const sx = -0.18 - iw * 0.38 + (col / 4) * (iw * 0.76);
+          const sz = iz + (row === 0 ? -0.17 : 0.17);
           heroFloorSlots.push({
             kind: 'island-item',
             x: sx,
@@ -1747,15 +1748,14 @@ function computeBoutiqueLayout(roomId, products) {
             maxH: 0.32,
             maxW: 0.24,
             fixtureKey: key,
-            isHeroSlot: i === 2,
+            isHeroSlot: i === 1,
           });
         }
       }
     }
   } else {
-    // Sculptural boutique center islands sized to the collection!
-    const needCenter = Math.max(1, nDisp - (windowSlots.length + alcoveSlots.length + perimeterColSlots.length + corbelShelfSlots.length) + 4);
-    const nIslands = nDisp <= 10 ? 1 : nDisp <= 24 ? 2 : nDisp <= 38 ? 3 : 4;
+    // Sculptural boutique center islands sized organically to the deduplicated unique collection!
+    const nIslands = nDisp <= 8 ? 1 : nDisp <= 21 ? 2 : 3;
     const dualLane = nDisp >= 40;
 
     if (!dualLane) {

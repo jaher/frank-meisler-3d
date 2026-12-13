@@ -6,7 +6,7 @@
  *   lighting fixture, 3D Folio Lectern, and Blender-built sculpture
  * - Room-jump quick-travel menu + Mezzanine overlook shortcut (M) + clickable doorways & lecterns
  * - Clicking any product glides the camera to frame the sculpture, then opens the Illuminated Folio
- * - All 599 products from data/catalog.json across all 18 rooms & 5 wings
+ * - All 310 unique models (1 per SKU) from data/catalog.json across all 18 rooms & 5 wings
  */
 
 import * as THREE from 'three';
@@ -14,7 +14,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
-import { buildGalleryEnvironment } from './shaders.js?v=20261213-02';
+import { buildGalleryEnvironment } from './shaders.js?v=20261213-03';
 import {
   WINGS,
   ROOM_META_MAP,
@@ -23,13 +23,13 @@ import {
   isProductWithinMaxPrice,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261213-02';
-import { setTextureAnisotropy } from './pbr-textures.js?v=20261213-02';
+} from './catalog.js?v=20261213-03';
+import { setTextureAnisotropy } from './pbr-textures.js?v=20261213-03';
 import {
   buildGalleryRoom,
   prewarmRoomLabelMaterials,
   disposeLabelMaterialsExcept,
-} from './gallery.js?v=20261213-02';
+} from './gallery.js?v=20261213-03';
 import {
   buildSculptureForProduct,
   beginRoomSession,
@@ -48,12 +48,12 @@ import {
   getGlbMemoryStats,
   getMemoryProfile,
   setModelAnisotropy,
-} from './models/index.js?v=20261213-02';
-import { FirstPersonWalkthrough } from './walkthrough.js?v=20261213-02';
-import { ProductFolioModal } from './product-folio.js?v=20261213-02';
-import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261213-02';
+} from './models/index.js?v=20261213-03';
+import { FirstPersonWalkthrough } from './walkthrough.js?v=20261213-03';
+import { ProductFolioModal } from './product-folio.js?v=20261213-03';
+import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261213-03';
 
-export const ASSET_VERSION = '20261213-02';
+export const ASSET_VERSION = '20261213-03';
 
 const ORDERED_ROOM_IDS = Array.from(ROOM_META_MAP.keys());
 
@@ -199,7 +199,7 @@ class FrankMeislerGalleryApp {
 
   async init() {
     try {
-      this.setProgress(15, 'Loading Frank Meisler catalog…', '599 fine art sculptures');
+      this.setProgress(15, 'Loading Frank Meisler catalog…', '310 unique fine art sculptures');
       this.catalog = await loadCatalog(ASSET_VERSION);
 
       const params = new URLSearchParams(window.location.search);
