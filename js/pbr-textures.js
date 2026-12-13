@@ -1111,3 +1111,589 @@ export function createFolioBookSpreadTextures(roomTitle, roomSubtitle, pieceCoun
     roughnessMap: paperBase.roughnessMap,
   };
 }
+
+/**
+ * 15. Old Jaffa Warm Cream-Sandstone Ceramic Floor Tiles (ref1.jpg — 45x45 cm warm sand tiles & clean recessed grout)
+ */
+export function getJaffaTileFloorTextures(repX = 1, repY = 1) {
+  const base = getOrBuild('jaffaTileFloor', () => {
+    const size = ARCH_TEX_SIZE;
+    const rgba = new Uint8Array(size * size * 4);
+    const height = new Float32Array(size * size);
+    const rough = new Float32Array(size * size);
+    const ao = new Float32Array(size * size);
+
+    const tiles = 4;
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const tu = (u * tiles) % 1;
+        const tv = (v * tiles) % 1;
+        const tidX = Math.floor(u * tiles);
+        const tidY = Math.floor(v * tiles);
+        const th = hash2(tidX, tidY, 16, 1709);
+        const th2 = hash2(tidX + 7, tidY + 13, 16, 1723);
+
+        const edge = Math.min(Math.min(tu, 1 - tu), Math.min(tv, 1 - tv));
+        const grout = smoothstep(0.008, 0.020, edge);
+        const bevel = smoothstep(0.018, 0.036, edge);
+
+        const mu = (u + th * 0.43) % 1;
+        const mv = (v + th2 * 0.59) % 1;
+        const cloud = fbmPeriodic(mu, mv, 4, 4, 1741);
+        const fine = fbmPeriodic(mu, mv, 12, 3, 1759);
+        const micro = periodicNoise(u, v, 64, 1777);
+
+        // Warm sunlit Mediterranean sand-cream ceramic / honed Jerusalem limestone tile
+        const warmth = 0.93 + 0.12 * th;
+        let r = (192 + 16 * cloud + 8 * (fine - 0.5) + 4 * (micro - 0.5)) * warmth;
+        let g = (172 + 14 * cloud + 7 * (fine - 0.5) + 4 * (micro - 0.5)) * warmth;
+        let b = (142 + 12 * cloud + 6 * (fine - 0.5) + 3 * (micro - 0.5)) * warmth;
+
+        // Subtle warm taupe grout seams
+        r = lerp(108, r, grout);
+        g = lerp(95, g, grout);
+        b = lerp(78, b, grout);
+
+        const idx = y * size + x;
+        const o = idx * 4;
+        rgba[o] = Math.min(255, Math.max(0, Math.round(r)));
+        rgba[o + 1] = Math.min(255, Math.max(0, Math.round(g)));
+        rgba[o + 2] = Math.min(255, Math.max(0, Math.round(b)));
+        rgba[o + 3] = 255;
+
+        height[idx] = lerp(0.16, 0.84 + 0.06 * fine + 0.03 * micro, bevel) * lerp(0.48, 1.0, grout);
+        rough[idx] = lerp(0.88, clamp01(0.34 + 0.16 * (1 - cloud) + 0.06 * micro), grout);
+        ao[idx] = lerp(0.56, 0.94 + 0.06 * cloud, grout);
+      }
+    }
+    return {
+      map: buildSRGBDataTexture(rgba, size),
+      normalMap: buildNormalDataTexture(height, size, 2.0),
+      roughnessMap: buildGrayDataTexture(rough, size),
+      aoMap: buildGrayDataTexture(ao, size),
+      heightMap: buildGrayDataTexture(height, size),
+    };
+  });
+  return repX === 1 && repY === 1 ? base : makeRepeatClone(base, repX, repY);
+}
+
+/**
+ * 16. Old Jaffa Hand-Troweled Whitewashed Lime Plaster (ref1.jpg & ref2.jpg — organic Mediterranean plaster over masonry, NO boxy grid!)
+ */
+export function getJaffaWhitewashPlasterTextures(repX = 1, repY = 1) {
+  const base = getOrBuild('jaffaWhitewashPlaster', () => {
+    const size = ARCH_TEX_SIZE;
+    const rgba = new Uint8Array(size * size * 4);
+    const height = new Float32Array(size * size);
+    const rough = new Float32Array(size * size);
+    const ao = new Float32Array(size * size);
+
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        // Organic gentle masonry undulation beneath hand-troweled lime wash
+        const swell = fbmPeriodic(u, v, 3, 4, 1801);
+        const trowel = fbmPeriodic((u + swell * 0.16) % 1, (v * 0.8 + swell * 0.11) % 1, 8, 4, 1823);
+        const sandGrit = periodicNoise(u, v, 48, 1847);
+        const pore = periodicNoise(u, v, 112, 1867);
+
+        const tone = 0.90 + 0.09 * swell + 0.06 * (trowel - 0.5) - (pore > 0.87 ? 0.055 : 0);
+        const r = Math.min(255, Math.round(228 * tone));
+        const g = Math.min(218, Math.round(216 * tone));
+        const b = Math.min(202, Math.round(196 * tone));
+
+        const idx = y * size + x;
+        const o = idx * 4;
+        rgba[o] = r;
+        rgba[o + 1] = g;
+        rgba[o + 2] = b;
+        rgba[o + 3] = 255;
+
+        height[idx] = clamp01(0.48 + 0.24 * swell + 0.20 * trowel + 0.06 * sandGrit - (pore > 0.88 ? 0.14 : 0));
+        rough[idx] = clamp01(0.74 + 0.18 * (1 - trowel) + 0.06 * sandGrit);
+        ao[idx] = clamp01(0.88 + 0.12 * swell - (pore > 0.88 ? 0.12 : 0));
+      }
+    }
+    return {
+      map: buildSRGBDataTexture(rgba, size),
+      normalMap: buildNormalDataTexture(height, size, 2.8),
+      roughnessMap: buildGrayDataTexture(rough, size),
+      aoMap: buildGrayDataTexture(ao, size),
+      heightMap: buildGrayDataTexture(height, size),
+    };
+  });
+  return repX === 1 && repY === 1 ? base : makeRepeatClone(base, repX, repY);
+}
+
+/**
+ * 17. Old Jaffa Exposed Honey-Ochre Kurkar Sandstone Blocks (ref1.jpg left arch & ref2.jpg iconic stone voussoirs!)
+ */
+export function getKurkarSandstoneTextures(repX = 1, repY = 1) {
+  const base = getOrBuild('kurkarSandstone', () => {
+    const size = ARCH_TEX_SIZE;
+    const rgba = new Uint8Array(size * size * 4);
+    const height = new Float32Array(size * size);
+    const rough = new Float32Array(size * size);
+    const ao = new Float32Array(size * size);
+
+    const rows = 4;
+    const cols = 2;
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const ry = v * rows;
+        const rowId = Math.floor(ry);
+        const fv = ry - rowId;
+        const shift = (rowId % 2) * 0.5;
+        const rx = ((u + shift) % 1) * cols;
+        const colId = Math.floor(rx);
+        const fu = rx - colId;
+
+        const bh = hash2(colId, rowId, 16, 1901);
+        const bh2 = hash2(colId + 5, rowId + 11, 16, 1931);
+
+        // Weathered organic stone block joints
+        const jitter = (fbmPeriodic(u, v, 12, 3, 1949) - 0.5) * 0.03;
+        const edgeV = Math.min(fv, 1 - fv) + jitter * 0.6;
+        const edgeU = Math.min(fu, 1 - fu) + jitter * 0.5;
+        const mortar = smoothstep(0.020, 0.055, Math.min(edgeU * 1.4, edgeV));
+        const chisel = smoothstep(0.050, 0.140, Math.min(edgeU * 1.4, edgeV));
+
+        // Porous coastal Kurkar sandstone fossils, honey ochre pockets & sandy grain
+        const grain = fbmPeriodic(u, v, 8, 4, 1973);
+        const pits = fbmPeriodic(u, v, 24, 3, 1993);
+        const grit = periodicNoise(u, v, 96, 2003);
+        const pitMask = smoothstep(0.68, 0.88, pits);
+
+        const tone = 0.80 + 0.30 * bh;
+        const ochre = 0.92 + 0.16 * bh2;
+        let r = (182 * ochre + 20 * grain - 38 * pitMask + 10 * (grit - 0.5)) * tone;
+        let g = (162 * ochre + 18 * grain - 34 * pitMask + 9 * (grit - 0.5)) * tone;
+        let b = (126 * ochre + 14 * grain - 26 * pitMask + 7 * (grit - 0.5)) * tone;
+
+        // Warm weathered sandy-ash lime mortar in recessed joints (authentic Old Jaffa limestone from ref1/ref2!)
+        r = lerp(200, r, mortar);
+        g = lerp(190, g, mortar);
+        b = lerp(170, b, mortar);
+
+        const idx = y * size + x;
+        const o = idx * 4;
+        rgba[o] = Math.min(255, Math.max(0, Math.round(r)));
+        rgba[o + 1] = Math.min(255, Math.max(0, Math.round(g)));
+        rgba[o + 2] = Math.min(255, Math.max(0, Math.round(b)));
+        rgba[o + 3] = 255;
+
+        const blockH = 0.72 + 0.16 * grain - 0.24 * pitMask + 0.08 * grit;
+        height[idx] = lerp(0.14, lerp(0.55, blockH, chisel), mortar);
+        rough[idx] = clamp01(0.84 + 0.14 * pitMask + 0.06 * (1 - mortar));
+        ao[idx] = lerp(0.45, clamp01(0.88 - 0.28 * pitMask + 0.10 * grain), mortar);
+      }
+    }
+    return {
+      map: buildSRGBDataTexture(rgba, size),
+      normalMap: buildNormalDataTexture(height, size, 3.6),
+      roughnessMap: buildGrayDataTexture(rough, size),
+      aoMap: buildGrayDataTexture(ao, size),
+      heightMap: buildGrayDataTexture(height, size),
+    };
+  });
+  return repX === 1 && repY === 1 ? base : makeRepeatClone(base, repX, repY);
+}
+
+/**
+ * 18. Warm Cream-Ivory Satin Lacquered Boutique Columns & Cabinets (ref1.jpg & ref2.jpg)
+ */
+export function getCreamLacquerTextures(repX = 1, repY = 1) {
+  const base = getOrBuild('creamLacquer', () => {
+    const size = ARCH_TEX_SIZE;
+    const rgba = new Uint8Array(size * size * 4);
+    const height = new Float32Array(size * size);
+    const rough = new Float32Array(size * size);
+    const ao = new Float32Array(size * size);
+
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const brush = fbmPeriodic(u, v * 0.25, 16, 3, 2111);
+        const micro = periodicNoise(u, v, 64, 2131);
+        const subtle = fbmPeriodic(u, v, 4, 3, 2143);
+
+        const tone = 0.945 + 0.055 * subtle + 0.025 * (brush - 0.5);
+        const r = Math.min(255, Math.round(228 * tone));
+        const g = Math.min(255, Math.round(219 * tone));
+        const b = Math.min(255, Math.round(200 * tone));
+
+        const idx = y * size + x;
+        const o = idx * 4;
+        rgba[o] = r;
+        rgba[o + 1] = g;
+        rgba[o + 2] = b;
+        rgba[o + 3] = 255;
+
+        height[idx] = 0.5 + 0.08 * brush + 0.04 * micro;
+        rough[idx] = clamp01(0.28 + 0.10 * (1 - brush) + 0.04 * micro);
+        ao[idx] = clamp01(0.95 + 0.05 * subtle);
+      }
+    }
+    return {
+      map: buildSRGBDataTexture(rgba, size),
+      normalMap: buildNormalDataTexture(height, size, 0.8),
+      roughnessMap: buildGrayDataTexture(rough, size),
+      aoMap: buildGrayDataTexture(ao, size),
+      heightMap: buildGrayDataTexture(height, size),
+    };
+  });
+  return repX === 1 && repY === 1 ? base : makeRepeatClone(base, repX, repY);
+}
+
+/**
+ * 19. Polished White Carrara Veined Marble Slabs (ref2.jpg round column & center plinth top)
+ */
+export function getCarraraMarbleSlabTextures(repX = 1, repY = 1) {
+  const base = getOrBuild('carraraMarbleSlab', () => {
+    const size = ARCH_TEX_SIZE;
+    const rgba = new Uint8Array(size * size * 4);
+    const height = new Float32Array(size * size);
+    const rough = new Float32Array(size * size);
+    const ao = new Float32Array(size * size);
+
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const n1 = fbmPeriodic(u, v, 4, 4, 2203);
+        const n2 = fbmPeriodic(u, v, 9, 4, 2221);
+        const warp = n1 * 2.2 + n2 * 0.9;
+        const vein1 = Math.exp(-Math.abs(Math.sin((u * 1.5 + v * 1.0) * Math.PI * 2 + warp * 3.1)) * 18.0);
+        const vein2 = Math.exp(-Math.abs(Math.sin((u * 2.0 - v * 1.5) * Math.PI * 2 + n2 * 4.5)) * 28.0) * 0.55;
+        const vMix = clamp01(vein1 * 0.65 + vein2 * 0.45);
+
+        let r = lerp(236 - 10 * n1, 152, vMix);
+        let g = lerp(235 - 10 * n1, 156, vMix);
+        let b = lerp(230 - 9 * n1, 162, vMix);
+
+        const idx = y * size + x;
+        const o = idx * 4;
+        rgba[o] = Math.min(255, Math.max(0, Math.round(r)));
+        rgba[o + 1] = Math.min(255, Math.max(0, Math.round(g)));
+        rgba[o + 2] = Math.min(255, Math.max(0, Math.round(b)));
+        rgba[o + 3] = 255;
+
+        height[idx] = 0.78 - 0.08 * vMix + 0.04 * n2;
+        rough[idx] = clamp01(0.14 + 0.12 * vMix + 0.06 * n2);
+        ao[idx] = clamp01(0.94 - 0.06 * vMix);
+      }
+    }
+    return {
+      map: buildSRGBDataTexture(rgba, size),
+      normalMap: buildNormalDataTexture(height, size, 1.0),
+      roughnessMap: buildGrayDataTexture(rough, size),
+      aoMap: buildGrayDataTexture(ao, size),
+      heightMap: buildGrayDataTexture(height, size),
+    };
+  });
+  return repX === 1 && repY === 1 ? base : makeRepeatClone(base, repX, repY);
+}
+
+/**
+ * 20. Mirror-Polished Nero Assoluto Black Granite Counter Slabs (ref1.jpg right columns & ref2.jpg right column)
+ */
+export function getPolishedBlackGraniteTextures(repX = 1, repY = 1) {
+  const base = getOrBuild('polishedBlackGranite', () => {
+    const size = ARCH_TEX_SIZE;
+    const rgba = new Uint8Array(size * size * 4);
+    const height = new Float32Array(size * size);
+    const rough = new Float32Array(size * size);
+    const ao = new Float32Array(size * size);
+
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const cloud = fbmPeriodic(u, v, 6, 3, 2309);
+        const fleck = periodicNoise(u, v, 64, 2333);
+        const mica = periodicNoise(u, v, 128, 2351);
+        const glint = mica > 0.89 ? 28 : 0;
+
+        const r = 14 + 10 * cloud + 8 * fleck + glint;
+        const g = 15 + 10 * cloud + 8 * fleck + glint;
+        const b = 18 + 11 * cloud + 9 * fleck + glint;
+
+        const idx = y * size + x;
+        const o = idx * 4;
+        rgba[o] = Math.min(255, Math.round(r));
+        rgba[o + 1] = Math.min(255, Math.round(g));
+        rgba[o + 2] = Math.min(255, Math.round(b));
+        rgba[o + 3] = 255;
+
+        height[idx] = 0.72 + 0.06 * fleck + (glint ? 0.04 : 0);
+        rough[idx] = clamp01(0.08 + 0.08 * (1 - cloud) + (glint ? -0.04 : 0.03 * fleck));
+        ao[idx] = 0.96 + 0.04 * cloud;
+      }
+    }
+    return {
+      map: buildSRGBDataTexture(rgba, size),
+      normalMap: buildNormalDataTexture(height, size, 0.8),
+      roughnessMap: buildGrayDataTexture(rough, size),
+      aoMap: buildGrayDataTexture(ao, size),
+      heightMap: buildGrayDataTexture(height, size),
+    };
+  });
+  return repX === 1 && repY === 1 ? base : makeRepeatClone(base, repX, repY);
+}
+
+/**
+ * 21. Satin Brushed Chrome / Anodized Aluminum (ref1.jpg spotlight rails, drawer knobs & glass table frames)
+ */
+export function getBrushedChromeTextures(repX = 1, repY = 1) {
+  const base = getOrBuild('brushedChrome', () => {
+    const size = ARCH_TEX_SIZE;
+    const rgba = new Uint8Array(size * size * 4);
+    const height = new Float32Array(size * size);
+    const rough = new Float32Array(size * size);
+    const ao = new Float32Array(size * size);
+
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const streak = fbmPeriodic(u * 0.25, v, 32, 3, 2411);
+        const micro = periodicNoise(u, v, 96, 2437);
+
+        const c = Math.min(255, Math.round(202 + 22 * streak + 8 * (micro - 0.5)));
+        const idx = y * size + x;
+        const o = idx * 4;
+        rgba[o] = c;
+        rgba[o + 1] = Math.min(255, c + 2);
+        rgba[o + 2] = Math.min(255, c + 5);
+        rgba[o + 3] = 255;
+
+        height[idx] = 0.5 + 0.14 * streak + 0.04 * micro;
+        rough[idx] = clamp01(0.22 + 0.12 * (1 - streak) + 0.04 * micro);
+        ao[idx] = 0.94 + 0.06 * streak;
+      }
+    }
+    return {
+      map: buildSRGBDataTexture(rgba, size),
+      normalMap: buildNormalDataTexture(height, size, 1.1),
+      roughnessMap: buildGrayDataTexture(rough, size),
+      aoMap: buildGrayDataTexture(ao, size),
+      heightMap: buildGrayDataTexture(height, size),
+    };
+  });
+  return repX === 1 && repY === 1 ? base : makeRepeatClone(base, repX, repY);
+}
+
+/**
+ * 22. Sun-Dappled Old Jaffa Sandstone Alleyway Exterior Backdrop (seen through the arched storefront windows — ref2.jpg!)
+ */
+export function getJaffaAlleyBackdropTexture() {
+  return getOrBuild('jaffaAlleyBackdrop', () => {
+    const w = 512;
+    const h = 512;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d');
+
+    // Warm Mediterranean sky slice at very top
+    const sky = ctx.createLinearGradient(0, 0, 0, 120);
+    sky.addColorStop(0, '#96c4df');
+    sky.addColorStop(1, '#d8e6ec');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, 120);
+
+    // Opposite Old Jaffa sandstone building facade in warm sunlit ochre
+    const wallG = ctx.createLinearGradient(0, 55, w, 390);
+    wallG.addColorStop(0, '#c8b08a');
+    wallG.addColorStop(0.5, '#b69c74');
+    wallG.addColorStop(1, '#9d825c');
+    ctx.fillStyle = wallG;
+    ctx.fillRect(0, 55, w, 335);
+
+    // Chiseled ashlar sandstone courses across the alley facade
+    for (let row = 0; row < 12; row++) {
+      const y = 62 + row * 28;
+      const shift = (row % 2) * 34;
+      for (let col = -1; col < 8; col++) {
+        const x = col * 72 + shift;
+        const shade = ((row * 17 + col * 31) % 24) - 12;
+        ctx.fillStyle = `rgb(${182 + shade}, ${156 + shade}, ${118 + shade})`;
+        ctx.fillRect(x + 2, y + 2, 68, 24);
+        ctx.strokeStyle = 'rgba(92, 74, 48, 0.38)';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(x + 2, y + 2, 68, 24);
+      }
+    }
+
+    // Neighboring arched alley doorway & dark iron grille in perspective
+    ctx.fillStyle = '#4c4134';
+    ctx.beginPath();
+    ctx.arc(104, 245, 42, Math.PI, 0);
+    ctx.lineTo(146, 390);
+    ctx.lineTo(62, 390);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#d9c6a3';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+
+    // Neighboring sunlit gallery display box on opposite stone wall (like ref2.jpg!)
+    ctx.fillStyle = '#e8e2d8';
+    ctx.fillRect(298, 178, 76, 108);
+    ctx.fillStyle = '#1f2329';
+    ctx.fillRect(306, 186, 60, 92);
+    ctx.strokeStyle = '#c5a664';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(312, 192, 48, 80);
+
+    // Sunlit cobblestone Mazal Aryeh alleyway pavement
+    const roadG = ctx.createLinearGradient(0, 388, 0, h);
+    roadG.addColorStop(0, '#a8967c');
+    roadG.addColorStop(1, '#7d6e5a');
+    ctx.fillStyle = roadG;
+    ctx.fillRect(0, 388, w, h - 388);
+    for (let r = 0; r < 8; r++) {
+      const ry = 394 + r * 15;
+      for (let k = 0; k < 14; k++) {
+        const rx = k * 40 + (r % 2) * 18;
+        ctx.fillStyle = `rgba(225, 212, 190, ${0.14 + ((r + k) % 3) * 0.06})`;
+        ctx.fillRect(rx, ry, 32, 10);
+      }
+    }
+
+    // Soft Mediterranean sunlight haze across the alley
+    const haze = ctx.createRadialGradient(256, 160, 30, 256, 220, 320);
+    haze.addColorStop(0, 'rgba(255, 246, 224, 0.22)');
+    haze.addColorStop(1, 'rgba(38, 30, 20, 0.22)');
+    ctx.fillStyle = haze;
+    ctx.fillRect(0, 0, w, h);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = _maxAniso;
+    return tex;
+  });
+}
+
+/**
+ * 23. Curated Monochrome Atelier Wall Frame Texture (ref1.jpg framed B&W heritage plates between arches)
+ */
+export function createAtelierFrameTexture(variant = 0) {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 340;
+  const ctx = c.getContext('2d');
+
+  // Crisp gallery mat board
+  ctx.fillStyle = '#f2efe8';
+  ctx.fillRect(0, 0, 256, 340);
+
+  // Inner archival monochrome photograph plate
+  const g = ctx.createLinearGradient(28, 30, 228, 286);
+  g.addColorStop(0, '#2a2927');
+  g.addColorStop(0.5, '#1b1a18');
+  g.addColorStop(1, '#32302d');
+  ctx.fillStyle = g;
+  ctx.fillRect(28, 30, 200, 246);
+
+  ctx.strokeStyle = 'rgba(220, 214, 202, 0.72)';
+  ctx.lineWidth = 2;
+  if (variant % 3 === 0) {
+    // Old Jaffa sandstone arch silhouette study
+    ctx.beginPath();
+    ctx.arc(128, 152, 62, Math.PI, 0);
+    ctx.lineTo(190, 244);
+    ctx.lineTo(66, 244);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(128, 152, 46, Math.PI, 0);
+    ctx.lineTo(174, 244);
+    ctx.lineTo(82, 244);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(232, 226, 214, 0.22)';
+    ctx.beginPath();
+    ctx.arc(128, 168, 28, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (variant % 3 === 1) {
+    // Kinetic sphere blueprint drafting elevation
+    ctx.beginPath();
+    ctx.arc(128, 140, 56, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(128, 140, 56, 20, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(128, 140, 24, 56, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeRect(94, 204, 68, 28);
+  } else {
+    // Old Jaffa compass / zodiac rosette stone relief study (ref2.jpg keystone motif)
+    ctx.beginPath();
+    ctx.arc(128, 152, 58, 0, Math.PI * 2);
+    ctx.stroke();
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(128 + Math.cos(a) * 18, 152 + Math.sin(a) * 18);
+      ctx.lineTo(128 + Math.cos(a) * 56, 152 + Math.sin(a) * 56);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(128, 152, 18, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = '#4e4940';
+  ctx.font = '400 11px Lato, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('OLD JAFFA ATELIER · EST. 1966', 128, 308);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = _maxAniso;
+  return tex;
+}
+
+/**
+ * 24. Iconic Hanging "Frank Meisler GALLERY" Alley Sign Texture (ref3-alley.jpg & ref5-climbing.jpg)
+ */
+export function getHangingGallerySignTexture() {
+  return getOrBuild('hangingGallerySign', () => {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 256;
+    const ctx = c.getContext('2d');
+
+    // Warm cream backlit lightbox face with slim dark border (exact ref3-alley.jpg look!)
+    const bg = ctx.createLinearGradient(0, 0, 0, 256);
+    bg.addColorStop(0, '#f3efe5');
+    bg.addColorStop(1, '#e4dccb');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 512, 256);
+
+    ctx.strokeStyle = '#24211d';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(5, 5, 502, 246);
+
+    ctx.fillStyle = '#151412';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '700 66px Lato, Arial, sans-serif';
+    ctx.fillText('Frank Meisler', 256, 98, 460);
+    ctx.font = '700 58px Lato, Arial, sans-serif';
+    ctx.fillText('GALLERY', 256, 174, 420);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = _maxAniso;
+    return tex;
+  });
+}

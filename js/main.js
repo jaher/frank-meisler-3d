@@ -14,7 +14,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
-import { buildGalleryEnvironment } from './shaders.js?v=20261212-01';
+import { buildGalleryEnvironment } from './shaders.js?v=20261213-01';
 import {
   WINGS,
   ROOM_META_MAP,
@@ -23,9 +23,9 @@ import {
   isProductWithinMaxPrice,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261212-01';
-import { setTextureAnisotropy } from './pbr-textures.js?v=20261212-01';
-import { buildGalleryRoom } from './gallery.js?v=20261212-01';
+} from './catalog.js?v=20261213-01';
+import { setTextureAnisotropy } from './pbr-textures.js?v=20261213-01';
+import { buildGalleryRoom } from './gallery.js?v=20261213-01';
 import {
   buildSculptureForProduct,
   beginRoomSession,
@@ -37,12 +37,12 @@ import {
   getGlbMemoryStats,
   getMemoryProfile,
   setModelAnisotropy,
-} from './models/index.js?v=20261212-01';
-import { FirstPersonWalkthrough } from './walkthrough.js?v=20261212-01';
-import { ProductFolioModal } from './product-folio.js?v=20261212-01';
-import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261212-01';
+} from './models/index.js?v=20261213-01';
+import { FirstPersonWalkthrough } from './walkthrough.js?v=20261213-01';
+import { ProductFolioModal } from './product-folio.js?v=20261213-01';
+import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261213-01';
 
-export const ASSET_VERSION = '20261212-01';
+export const ASSET_VERSION = '20261213-01';
 
 const ORDERED_ROOM_IDS = Array.from(ROOM_META_MAP.keys());
 
@@ -165,6 +165,7 @@ class FrankMeislerGalleryApp {
     this._lastActivityAt = performance.now();
     this._lastStreamAt = 0;
     this._lastCamSig = '';
+    this._roomEnteredAt = 0;
 
     this.raycaster = new THREE.Raycaster();
     this.pointerNdc = new THREE.Vector2(-99, -99);
@@ -228,7 +229,7 @@ class FrankMeislerGalleryApp {
       this.bindMobileJoystick();
       this.setProgress(100, 'Welcome to the Frank Meisler Gallery', 'Ready');
 
-      this.renderer.render(this.scene, this.camera);
+      this.renderFrame();
       this.isLoaded = true;
       this.canvas.classList.add('ready');
       this.hud.classList.remove('hidden');
@@ -301,8 +302,15 @@ class FrankMeislerGalleryApp {
     };
   }
 
+  getPortalStats() {
+    return this.currentRoom?.getPortalStats ? this.currentRoom.getPortalStats() : null;
+  }
+
   renderFrame() {
     if (!this.renderer || !this.scene || !this.camera) return;
+    if (this.currentRoom?.updatePortals) {
+      this.currentRoom.updatePortals(this.camera);
+    }
     if (this.composer) {
       this.composer.render();
     } else {
@@ -322,7 +330,7 @@ class FrankMeislerGalleryApp {
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 1.02;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
@@ -343,10 +351,10 @@ class FrankMeislerGalleryApp {
     };
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x0b0b0d);
-    this.scene.fog = new THREE.FogExp2(0x111012, 0.011);
+    this.scene.background = new THREE.Color(0x1b1814);
+    this.scene.fog = new THREE.FogExp2(0xefe6d6, 0.0045);
     this.scene.environment = buildGalleryEnvironment(this.renderer);
-    this.scene.environmentIntensity = 1.15;
+    this.scene.environmentIntensity = 1.02;
 
     this.camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.04, 80);
 
@@ -682,6 +690,12 @@ class FrankMeislerGalleryApp {
     return ROOM_META_MAP.get(nextId);
   }
 
+  getPrevRoomMeta(roomId) {
+    const idx = ORDERED_ROOM_IDS.indexOf(roomId);
+    const prevId = ORDERED_ROOM_IDS[(idx - 1 + ORDERED_ROOM_IDS.length) % ORDERED_ROOM_IDS.length];
+    return ROOM_META_MAP.get(prevId);
+  }
+
   loadRoom(roomId) {
     const resolvedId = resolveRoomAlias(roomId) || roomId;
     const roomMeta = ROOM_META_MAP.get(resolvedId);
@@ -716,16 +730,19 @@ class FrankMeislerGalleryApp {
     this.activeWingId = roomMeta.wingId;
     const products = this.catalog.byRoom.get(roomId) || [];
     const nextRoomMeta = this.getNextRoomMeta(roomId);
+    const prevRoomMeta = this.getPrevRoomMeta(roomId);
 
     this.currentRoom = buildGalleryRoom({
       roomMeta,
       nextRoomMeta,
+      prevRoomMeta,
       products,
       buildModelFn: (p, opts = {}) => buildSculptureForProduct(roomId, p, ASSET_VERSION, {
         ...opts,
         onLoaded: () => this.requestRender({ updateShadows: true }),
       }),
     });
+    this._roomEnteredAt = performance.now();
     this.currentRoom.roomEpoch = epoch;
     this.currentRoom.modelsLoaded = false;
     this.currentRoom.readyPromise.then(() => {
@@ -753,6 +770,9 @@ class FrankMeislerGalleryApp {
     this.scene.add(this.currentRoom.root);
 
     this.walkthrough.setRoom(this.currentRoom);
+    if (this.currentRoom.updatePortals) {
+      this.currentRoom.updatePortals(this.camera);
+    }
     this.requestRender({ updateShadows: true });
 
     this.footerWing.textContent = roomMeta.wingLabel;
@@ -1304,9 +1324,13 @@ class FrankMeislerGalleryApp {
       }
     }
 
-    // Also test doorway portal and 3D folio lecterns against exact depth
+    // Also test open doorway portals (next & prev rooms) and 3D folio lecterns against exact depth
     const staticTargets = [];
-    if (this.currentRoom.doorPortalMesh) staticTargets.push(this.currentRoom.doorPortalMesh);
+    if (this.currentRoom.doorPortalMeshes?.length) {
+      staticTargets.push(...this.currentRoom.doorPortalMeshes);
+    } else if (this.currentRoom.doorPortalMesh) {
+      staticTargets.push(this.currentRoom.doorPortalMesh);
+    }
     if (this.currentRoom.lecternHitMeshes) staticTargets.push(...this.currentRoom.lecternHitMeshes);
     if (staticTargets.length) {
       const staticHits = this.raycaster.intersectObjects(staticTargets, false);
@@ -1415,7 +1439,37 @@ class FrankMeislerGalleryApp {
     // Detect camera motion/rotation or active interaction so static rooms pause GPU rendering when idle!
     const camSig = `${this.camera.position.x.toFixed(4)},${this.camera.position.y.toFixed(4)},${this.camera.position.z.toFixed(4)},${this.camera.rotation.y.toFixed(4)},${this.camera.rotation.x.toFixed(4)},${this.camera.fov.toFixed(2)}`;
     const camChanged = camSig !== this._lastCamSig;
-    if (camChanged) this._lastCamSig = camSig;
+    if (camChanged) {
+      this._lastCamSig = camSig;
+      if (this.currentRoom?.updatePortals) {
+        this.currentRoom.updatePortals(this.camera);
+      }
+    }
+
+    // Walk-through doorway portal transition when actively walking into an open stone archway
+    if (
+      this.currentRoom?.portals?.length &&
+      this.walkthrough.enabled &&
+      !this.walkthrough.glide &&
+      !this.folio?.isOpen &&
+      (now - this._roomEnteredAt) > 1400
+    ) {
+      const walking =
+        this.walkthrough.keys.size > 0 ||
+        Math.hypot(this.walkthrough.joyVec.x, this.walkthrough.joyVec.y) > 0.15;
+      if (walking) {
+        const pos = this.walkthrough.pos;
+        for (let i = 0; i < this.currentRoom.portals.length; i++) {
+          const portal = this.currentRoom.portals[i];
+          const tb = portal.triggerBox;
+          if (!portal.targetRoomMeta || !tb) continue;
+          if (pos.x >= tb.minX && pos.x <= tb.maxX && pos.z >= tb.minZ && pos.z <= tb.maxZ) {
+            this.loadRoom(portal.targetRoomMeta.id);
+            return;
+          }
+        }
+      }
+    }
 
     const isActive =
       this._needsRender ||
