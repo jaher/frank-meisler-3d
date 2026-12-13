@@ -14,7 +14,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
-import { buildGalleryEnvironment } from './shaders.js?v=20261213-03';
+import { buildGalleryEnvironment } from './shaders.js?v=20261213-04';
 import {
   WINGS,
   ROOM_META_MAP,
@@ -23,13 +23,13 @@ import {
   isProductWithinMaxPrice,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261213-03';
-import { setTextureAnisotropy } from './pbr-textures.js?v=20261213-03';
+} from './catalog.js?v=20261213-04';
+import { setTextureAnisotropy } from './pbr-textures.js?v=20261213-04';
 import {
   buildGalleryRoom,
   prewarmRoomLabelMaterials,
   disposeLabelMaterialsExcept,
-} from './gallery.js?v=20261213-03';
+} from './gallery.js?v=20261213-04';
 import {
   buildSculptureForProduct,
   beginRoomSession,
@@ -48,12 +48,12 @@ import {
   getGlbMemoryStats,
   getMemoryProfile,
   setModelAnisotropy,
-} from './models/index.js?v=20261213-03';
-import { FirstPersonWalkthrough } from './walkthrough.js?v=20261213-03';
-import { ProductFolioModal } from './product-folio.js?v=20261213-03';
-import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261213-03';
+} from './models/index.js?v=20261213-04';
+import { FirstPersonWalkthrough } from './walkthrough.js?v=20261213-04';
+import { ProductFolioModal } from './product-folio.js?v=20261213-04';
+import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261213-04';
 
-export const ASSET_VERSION = '20261213-03';
+export const ASSET_VERSION = '20261213-04';
 
 const ORDERED_ROOM_IDS = Array.from(ROOM_META_MAP.keys());
 
@@ -170,7 +170,6 @@ class FrankMeislerGalleryApp {
     this.targetFov = 54;
     this.lastTapEntry = null;
     this.lastTapTime = 0;
-    this.scaleVisible = true;
     this.isLoaded = false;
     this._needsRender = true;
     this._lastActivityAt = performance.now();
@@ -319,12 +318,19 @@ class FrankMeislerGalleryApp {
     return this.currentRoom?.getPortalStats ? this.currentRoom.getPortalStats() : null;
   }
 
+  getMirrorStats() {
+    return this.currentRoom?.getMirrorStats ? this.currentRoom.getMirrorStats() : null;
+  }
+
   getPreloadStatus() {
     return getPreloadStats();
   }
 
   renderFrame() {
     if (!this.renderer || !this.scene || !this.camera) return;
+    if (this.currentRoom?.renderMirrors) {
+      this.currentRoom.renderMirrors(this.renderer, this.scene, this.camera);
+    }
     if (this.currentRoom?.updatePortals) {
       this.currentRoom.updatePortals(this.camera);
     }
@@ -842,12 +848,17 @@ class FrankMeislerGalleryApp {
     this.activeWingId = roomMeta.wingId;
     const products = this.catalog.byRoom.get(roomId) || [];
 
+    const memProfile = getMemoryProfile();
+    const isWebGL2 = Boolean(this.renderer?.capabilities?.isWebGL2);
     this.currentRoom = buildGalleryRoom({
       roomMeta,
       nextRoomMeta,
       prevRoomMeta,
       products,
       assetVersion: ASSET_VERSION,
+      isMobile: Boolean(memProfile?.isMobile),
+      isWebGL2,
+      msaaSamples: this._msaaSamples || 4,
       onTextureReady: () => this.requestRender(),
       buildModelFn: (p, opts = {}) => buildSculptureForProduct(roomId, p, ASSET_VERSION, {
         ...opts,
@@ -893,7 +904,6 @@ class FrankMeislerGalleryApp {
     }).catch((err) => {
       console.error(`Failed loading GLB models for room ${roomId}:`, err);
     });
-    this.currentRoom.scaleGroup.visible = this.scaleVisible;
     // Apply active price filter BEFORE adding room to scene so above-budget models & stands never flash in
     if (this.priceSlider) {
       this.priceSlider.value = String(maxPriceToSliderPos(this.maxPrice));
@@ -1025,16 +1035,6 @@ class FrankMeislerGalleryApp {
         this.folio.open(entry.product, { index: idx, total });
       }
     });
-  }
-
-  openLecternFolio() {
-    const list = this.getVisibleRoomEntries();
-    if (!list.length) return;
-    const first = list[0];
-    this.selectedEntry = first;
-    this.walkthrough.exitPointerLock();
-    this.walkthrough.enabled = false;
-    this.folio.open(first.product, { index: 0, total: list.length });
   }
 
   stepFolio(delta) {
@@ -1238,14 +1238,6 @@ class FrankMeislerGalleryApp {
         this.hoverTooltip.style.left = `${Math.min(e.clientX, window.innerWidth - 310)}px`;
         this.hoverTooltip.style.top = `${Math.max(84, e.clientY)}px`;
         this.hoverTooltip.classList.remove('hidden');
-      } else if (hit && hit.type === 'lectern') {
-        this.hoveredEntry = null;
-        this.canvas.classList.add('pointer');
-        this.hoverTitle.textContent = 'ILLUMINATED MONOGRAPH FOLIO';
-        this.hoverMeta.textContent = 'CLICK TO OPEN CURATORIAL CATALOG';
-        this.hoverTooltip.style.left = `${Math.min(e.clientX, window.innerWidth - 310)}px`;
-        this.hoverTooltip.style.top = `${Math.max(84, e.clientY)}px`;
-        this.hoverTooltip.classList.remove('hidden');
       } else {
         this.hoveredEntry = null;
         this.canvas.classList.remove('pointer');
@@ -1263,8 +1255,6 @@ class FrankMeislerGalleryApp {
           this.loadRoom(hit.roomMeta.id);
           this.renderNavigation();
           this.renderRoomJumpMenu();
-        } else if (hit && hit.type === 'lectern') {
-          this.openLecternFolio();
         }
         return;
       }
@@ -1284,8 +1274,6 @@ class FrankMeislerGalleryApp {
         this.loadRoom(hit.roomMeta.id);
         this.renderNavigation();
         this.renderRoomJumpMenu();
-      } else if (hit && hit.type === 'lectern') {
-        this.openLecternFolio();
       } else if (this.focusedEntry) {
         this.clearZoom();
       }
@@ -1312,17 +1300,6 @@ class FrankMeislerGalleryApp {
       this.clearZoom();
       if (this.currentRoom) {
         this.walkthrough.walkTo(this.currentRoom.entranceSpawn.pos, this.currentRoom.entranceSpawn.target, 0.8);
-      }
-    });
-
-    const btnScale = document.getElementById('btn-scale-guide');
-    btnScale.addEventListener('click', () => {
-      this.scaleVisible = !this.scaleVisible;
-      btnScale.classList.toggle('active', this.scaleVisible);
-      btnScale.setAttribute('aria-pressed', String(this.scaleVisible));
-      if (this.currentRoom) {
-        this.currentRoom.scaleGroup.visible = this.scaleVisible;
-        this.requestRender({ updateShadows: true });
       }
     });
 
@@ -1470,14 +1447,13 @@ class FrankMeislerGalleryApp {
       }
     }
 
-    // Also test open doorway portals (next & prev rooms) and 3D folio lecterns against exact depth
+    // Also test open doorway portals (next & prev rooms) against exact depth
     const staticTargets = [];
     if (this.currentRoom.doorPortalMeshes?.length) {
       staticTargets.push(...this.currentRoom.doorPortalMeshes);
     } else if (this.currentRoom.doorPortalMesh) {
       staticTargets.push(this.currentRoom.doorPortalMesh);
     }
-    if (this.currentRoom.lecternHitMeshes) staticTargets.push(...this.currentRoom.lecternHitMeshes);
     if (staticTargets.length) {
       const staticHits = this.raycaster.intersectObjects(staticTargets, false);
       for (let j = 0; j < staticHits.length; j++) {
@@ -1487,8 +1463,6 @@ class FrankMeislerGalleryApp {
           const obj = h.object;
           if (obj.userData.doorTargetRoom) {
             bestExact = { distance: h.distance, type: 'door', roomMeta: obj.userData.doorTargetRoom };
-          } else if (obj.userData.isFolioLectern) {
-            bestExact = { distance: h.distance, type: 'lectern' };
           }
         }
         break;
@@ -1498,7 +1472,6 @@ class FrankMeislerGalleryApp {
     if (bestExact) {
       if (bestExact.type === 'sculpture') return { type: 'sculpture', entry: bestExact.entry };
       if (bestExact.type === 'door') return { type: 'door', roomMeta: bestExact.roomMeta };
-      if (bestExact.type === 'lectern') return { type: 'lectern' };
       return null; // Occluded by focused pedestal shaft
     }
 
@@ -1541,10 +1514,6 @@ class FrankMeislerGalleryApp {
       } else if (hit && hit.type === 'door') {
         this.hoveredEntry = null;
         this.reticleLabel.textContent = `ENTER ${hit.roomMeta.label.toUpperCase()} · CLICK`;
-        this.reticleLabel.classList.remove('hidden');
-      } else if (hit && hit.type === 'lectern') {
-        this.hoveredEntry = null;
-        this.reticleLabel.textContent = 'ILLUMINATED MONOGRAPH FOLIO · CLICK TO OPEN';
         this.reticleLabel.classList.remove('hidden');
       } else {
         this.hoveredEntry = null;

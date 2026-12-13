@@ -16,7 +16,7 @@
  */
 
 import * as THREE from 'three';
-import { formatPrice, formatDims } from './catalog.js?v=20261213-03';
+import { formatPrice, formatDims } from './catalog.js?v=20261213-04';
 import {
   getJaffaTileFloorTextures,
   getJaffaWhitewashPlasterTextures,
@@ -31,12 +31,9 @@ import {
   getHonedBasaltTextures,
   getBrushedBrassTextures,
   getPatinatedBronzeTextures,
-  getEbonizedWalnutTextures,
-  getMoroccoLeatherTextures,
-  createFolioBookSpreadTextures,
   getTextureAnisotropy,
-} from './pbr-textures.js?v=20261213-03';
-import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261213-03';
+} from './pbr-textures.js?v=20261213-04';
+import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261213-04';
 
 export const CEILING_H = 3.95;
 export const MEZZ_Y = 2.48; // Elevated boutique vault overlook height
@@ -44,7 +41,6 @@ const WALL_SPRING_H = 2.62;
 const DOOR_W = 1.24;
 const DOOR_H = 2.20;
 const DOOR_SPRING_Y = DOOR_H - DOOR_W * 0.5;
-const VISITOR_H = 1.72;
 
 // Shared PBR boutique materials (created once, reused cleanly across all 18 rooms)
 let ARCH_MATS = null;
@@ -60,8 +56,6 @@ function getArchMaterials() {
   const brass = getBrushedBrassTextures(2.0, 2.0);
   const bronze = getPatinatedBronzeTextures(1.8, 1.8);
   const basalt = getHonedBasaltTextures(1.2, 1.2);
-  const walnut = getEbonizedWalnutTextures(1.5, 2.0);
-  const leather = getMoroccoLeatherTextures(3.0, 3.0);
 
   ARCH_MATS = {
     creamLacquer: new THREE.MeshPhysicalMaterial({
@@ -189,39 +183,15 @@ function getArchMaterials() {
       roughness: 1.0,
       envMapIntensity: 0.88,
     }),
-    ebonizedWalnut: new THREE.MeshPhysicalMaterial({
-      map: walnut.map,
-      normalMap: walnut.normalMap,
-      normalScale: new THREE.Vector2(0.65, 0.65),
-      roughnessMap: walnut.roughnessMap,
-      aoMap: walnut.aoMap,
-      aoMapIntensity: 0.7,
-      metalness: 0.02,
-      roughness: 0.92,
-      clearcoat: 0.28,
-      clearcoatRoughness: 0.24,
-      envMapIntensity: 0.9,
-    }),
-    moroccoLeather: new THREE.MeshStandardMaterial({
-      map: leather.map,
-      normalMap: leather.normalMap,
-      normalScale: new THREE.Vector2(0.9, 0.9),
-      roughnessMap: leather.roughnessMap,
-      aoMap: leather.aoMap,
-      aoMapIntensity: 0.82,
-      metalness: 0.03,
-      roughness: 0.98,
-      envMapIntensity: 0.85,
-    }),
-    // Smooth architectural mirror for arched alcove backs (NO POM!)
+    // High-reflectance curved chrome glass for the corner convex boutique mirror (NO POM!)
     alcoveMirror: new THREE.MeshPhysicalMaterial({
-      color: 0xbcc4be,
-      metalness: 0.88,
-      roughness: 0.085,
-      clearcoat: 0.85,
-      clearcoatRoughness: 0.04,
-      reflectivity: 0.95,
-      envMapIntensity: 0.82,
+      color: 0xd8e0dc,
+      metalness: 0.96,
+      roughness: 0.04,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.02,
+      reflectivity: 1.0,
+      envMapIntensity: 1.25,
     }),
     // Clear tempered glass display shelves & console tabletops (NO POM!)
     shelfGlass: new THREE.MeshPhysicalMaterial({
@@ -270,19 +240,6 @@ function getArchMaterials() {
       roughness: 0.52,
       envMapIntensity: 0.9,
     }),
-    // Cast bronze gallery visitor scale figure
-    visitor: new THREE.MeshStandardMaterial({
-      map: bronze.map,
-      normalMap: bronze.normalMap,
-      normalScale: new THREE.Vector2(0.7, 0.7),
-      roughnessMap: bronze.roughnessMap,
-      aoMap: bronze.aoMap,
-      aoMapIntensity: 0.7,
-      color: 0x8f7e6c,
-      metalness: 0.80,
-      roughness: 0.92,
-      envMapIntensity: 1.12,
-    }),
     // Alley exterior sunlit diorama (PBR Matte stone facade outside storefront windows)
     alleyBackdrop: new THREE.MeshStandardMaterial({
       map: getJaffaAlleyBackdropTexture(),
@@ -292,12 +249,6 @@ function getArchMaterials() {
       emissiveMap: getJaffaAlleyBackdropTexture(),
       emissiveIntensity: 0.55,
       envMapIntensity: 0.35,
-    }),
-    bookPagesEdge: new THREE.MeshStandardMaterial({
-      color: 0xe6dac4,
-      metalness: 0.12,
-      roughness: 0.65,
-      envMapIntensity: 0.7,
     }),
     drawerSeam: new THREE.MeshStandardMaterial({
       color: 0x9b9284,
@@ -597,77 +548,6 @@ function getWindowDaylightSpillMaterial() {
     envMapIntensity: 0.1,
   });
   return _daylightSpillMat;
-}
-
-/** Build refined 1.72 m cast-bronze gallery visitor silhouette for 1:1 true-scale reference. */
-function buildHumanScaleSilhouette(mats) {
-  const grp = new THREE.Group();
-  grp.name = 'scale-human-silhouette';
-  const mat = mats.visitor;
-
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.305, 36), mats.brushedBrass);
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.003;
-  grp.add(ring);
-
-  for (const [lx, lz, rx] of [[-0.082, 0.02, -0.04], [0.082, -0.02, 0.04]]) {
-    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.054, 0.72, 6, 12), mat);
-    leg.position.set(lx, 0.42, lz);
-    leg.rotation.x = rx;
-    leg.castShadow = true;
-    grp.add(leg);
-
-    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.05, 0.21), mat);
-    shoe.position.set(lx, 0.025, lz + 0.04);
-    grp.add(shoe);
-  }
-
-  const coat = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.19, 0.56, 16), mat);
-  coat.scale.set(1.15, 1, 0.68);
-  coat.position.set(0, 1.04, 0);
-  coat.castShadow = true;
-  grp.add(coat);
-
-  const shoulders = new THREE.Mesh(new THREE.CapsuleGeometry(0.092, 0.24, 6, 12), mat);
-  shoulders.rotation.z = Math.PI / 2;
-  shoulders.scale.set(1, 1, 0.66);
-  shoulders.position.set(0, 1.35, 0);
-  shoulders.castShadow = true;
-  grp.add(shoulders);
-
-  const leftArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.038, 0.48, 6, 10), mat);
-  leftArm.position.set(-0.20, 1.10, 0.02);
-  leftArm.rotation.z = 0.08;
-  leftArm.castShadow = true;
-  grp.add(leftArm);
-
-  const rightArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.038, 0.48, 6, 10), mat);
-  rightArm.position.set(0.20, 1.10, -0.03);
-  rightArm.rotation.z = -0.10;
-  rightArm.rotation.x = 0.15;
-  rightArm.castShadow = true;
-  grp.add(rightArm);
-
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.052, 0.09, 12), mat);
-  neck.position.set(0, 1.46, 0);
-  grp.add(neck);
-
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.10, 16, 14), mat);
-  head.scale.set(0.88, 1.12, 0.96);
-  head.position.set(0, 1.605, 0.008);
-  head.castShadow = true;
-  grp.add(head);
-
-  const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.0025, 0.0025, VISITOR_H, 6), mats.brushedBrass);
-  rod.position.set(0.34, VISITOR_H * 0.5, 0);
-  grp.add(rod);
-  for (const ty of [0.005, 1.0, VISITOR_H]) {
-    const tick = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.004, 0.004), mats.brushedBrass);
-    tick.position.set(0.34, ty, 0);
-    grp.add(tick);
-  }
-
-  return grp;
 }
 
 /**
@@ -992,17 +872,17 @@ function buildJaffaAlleyExteriorPortal(mats, vistaMat, variantIdx = 0, archW = 1
   vistaMesh.name = 'jaffa-exterior-vista';
   grp.add(vistaMesh);
 
-  // Sunlit Old Jaffa Kurkar sandstone side-wing enclosures just behind the panorama edges so extreme
-  // oblique angles from adjacent windows NEVER glimpse dark background void!
+  // Sunlit Old Jaffa Kurkar sandstone side-wing enclosures tucked strictly within each window's own bay
+  // (|localX| <= 1.14 m) so oblique angles never glimpse dark void AND neighboring windows never overlap!
   for (const dir of [-1, 1]) {
-    const wing = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 3.6), mats.kurkarAlleyWall);
-    wing.rotation.y = dir === -1 ? Math.PI * 0.42 : -Math.PI * 0.42;
-    wing.position.set(dir * 1.92, 1.75, -1.45);
+    const wing = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 3.6), mats.kurkarAlleyWall);
+    wing.rotation.y = dir === -1 ? Math.PI * 0.48 : -Math.PI * 0.48;
+    wing.position.set(dir * 1.12, 1.75, -1.28);
     grp.add(wing);
   }
-  const topSky = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 2.6), mats.medSky);
+  const topSky = new THREE.Mesh(new THREE.PlaneGeometry(2.24, 2.4), mats.medSky);
   topSky.rotation.x = Math.PI / 2;
-  topSky.position.set(0, 3.32, -1.55);
+  topSky.position.set(0, 3.32, -1.45);
   grp.add(topSky);
 
   return grp;
@@ -1182,6 +1062,8 @@ function buildSandstoneStorefrontArch(mats, archW = 1.54, sillY = 0.86, springY 
 /**
  * Build a Deep Recessed Mirror-Backed Arched Wall Alcove with Floating Glass Shelves (ref1.jpg right wall!).
  * Local coordinates: x=0 center, y=0 floor, z=0 wall face (facing +Z into shop).
+ * Note: the reflective glass back plane at z = -depth + 0.01 is rendered by the room's single coplanar
+ * real-time planar mirror mesh (createCoplanarAlcoveMirror) so all right-wall alcoves share 1 reflection pass.
  */
 function buildMirroredArchedAlcove(mats, alcoveW = 1.24, sillY = 1.18, springY = 1.84, shelfYs = [1.62]) {
   const grp = new THREE.Group();
@@ -1190,18 +1072,7 @@ function buildMirroredArchedAlcove(mats, alcoveW = 1.24, sillY = 1.18, springY =
   const r = alcoveW * 0.5; // 0.62 m radius -> crown at 2.46 m
   const depth = 0.36;
 
-  // 1. Arched mirror back panel inside the recessed niche (reflects gleaming metal backs like ref1.jpg!)
-  const mirrorShape = new THREE.Shape();
-  mirrorShape.moveTo(-r + 0.01, sillY);
-  mirrorShape.lineTo(r - 0.01, sillY);
-  mirrorShape.lineTo(r - 0.01, springY);
-  mirrorShape.absarc(0, springY, r - 0.01, 0, Math.PI, false);
-  mirrorShape.lineTo(-r + 0.01, sillY);
-  const mirror = new THREE.Mesh(new THREE.ShapeGeometry(mirrorShape, 24), mats.alcoveMirror);
-  mirror.position.z = -depth + 0.01;
-  grp.add(mirror);
-
-  // 2. Whitewashed plaster recessed side cheeks & curved inner arch soffit
+  // 1. Whitewashed plaster recessed side cheeks & curved inner arch soffit (frame the real planar mirror at z = -0.35!)
   const sideH = springY - sillY;
   for (const dir of [-1, 1]) {
     const cheek = new THREE.Mesh(new THREE.BoxGeometry(0.045, sideH, depth), mats.creamTrim);
@@ -1212,13 +1083,13 @@ function buildMirroredArchedAlcove(mats, alcoveW = 1.24, sillY = 1.18, springY =
   const soffit = buildArchSoffitMesh(r - 0.002, springY, depth, mats.creamTrim, 24);
   grp.add(soffit);
 
-  // 3. Lower Carrara marble alcove sill ledge (protrudes slightly for crisp boutique edge)
+  // 2. Lower Carrara marble alcove sill ledge (protrudes slightly for crisp boutique edge)
   const sill = new THREE.Mesh(new THREE.BoxGeometry(alcoveW + 0.10, 0.032, depth + 0.08), mats.carraraTop);
   sill.position.set(0, sillY - 0.016, -depth * 0.5 + 0.04);
   sill.receiveShadow = true;
   grp.add(sill);
 
-  // 4. Floating Tempered-Glass Shelf Tier(s) inside the arched alcove (auto-hides if empty under price filter!)
+  // 3. Floating Tempered-Glass Shelf Tier(s) inside the arched alcove (auto-hides if empty under price filter!)
   const glassShelfGroups = [];
   for (const sy of shelfYs) {
     const sg = new THREE.Group();
@@ -1236,13 +1107,316 @@ function buildMirroredArchedAlcove(mats, alcoveW = 1.24, sillY = 1.18, springY =
     glassShelfGroups.push(sg);
   }
 
-  // Warm recessed alcove crown downlight dot
+  // 4. Crisp slim brushed-silver beveled mirror perimeter frame hugging the arched recess (reads unmistakably as beveled mirror glass!)
+  const trimZ = -depth + 0.015;
+  const jambH = springY - sillY;
+  for (const dir of [-1, 1]) {
+    const jambTrim = new THREE.Mesh(new THREE.BoxGeometry(0.010, jambH, 0.008), mats.brushedChrome);
+    jambTrim.position.set(dir * (r - 0.006), sillY + jambH * 0.5, trimZ);
+    grp.add(jambTrim);
+  }
+  const sillTrim = new THREE.Mesh(new THREE.BoxGeometry(alcoveW - 0.006, 0.010, 0.008), mats.brushedChrome);
+  sillTrim.position.set(0, sillY + 0.005, trimZ);
+  grp.add(sillTrim);
+  const archTrim = new THREE.Mesh(new THREE.TorusGeometry(r - 0.006, 0.0055, 6, 32, Math.PI), mats.brushedChrome);
+  archTrim.position.set(0, springY, trimZ);
+  grp.add(archTrim);
+
+  // 5. Warm recessed alcove crown downlight dot
   const downLight = new THREE.Mesh(new THREE.CircleGeometry(0.026, 12), mats.bulbEmitter);
   downLight.rotation.x = Math.PI / 2;
   downLight.position.set(0, springY + r - 0.015, -depth * 0.5);
   grp.add(downLight);
 
   return { group: grp, glassShelfGroups };
+}
+
+/**
+ * Merge all coplanar East arched alcove mirror outlines into ONE indexed BufferGeometry.
+ * Local coordinates (for mirror mesh placed at (planeX, 0, 0) with rotation.y = -PI/2):
+ *   local +X = +worldZ, local +Y = +worldY, local +Z = -worldX (normal facing into shop).
+ */
+function buildCoplanarAlcoveMirrorGeometry(eastAlcoves) {
+  const positions = [];
+  const normals = [];
+  const indices = [];
+  let vertexOffset = 0;
+
+  for (const alc of eastAlcoves) {
+    const r = alc.alcoveW * 0.5;
+    const y0 = alc.sillY - 0.004; // tuck 4mm into Carrara marble sill for zero bottom light gap
+    const shape = new THREE.Shape();
+    shape.moveTo(alc.z - r, y0);
+    shape.lineTo(alc.z + r, y0);
+    shape.lineTo(alc.z + r, alc.springY);
+    shape.absarc(alc.z, alc.springY, r, 0, Math.PI, false);
+    shape.lineTo(alc.z - r, y0);
+
+    const g = new THREE.ShapeGeometry(shape, 32);
+    const posAttr = g.attributes.position;
+    for (let i = 0; i < posAttr.count; i++) {
+      positions.push(posAttr.getX(i), posAttr.getY(i), posAttr.getZ(i));
+      normals.push(0, 0, 1);
+    }
+    const idxAttr = g.getIndex();
+    if (idxAttr) {
+      for (let i = 0; i < idxAttr.count; i++) {
+        indices.push(idxAttr.getX(i) + vertexOffset);
+      }
+    } else {
+      for (let i = 0; i < posAttr.count; i++) {
+        indices.push(i + vertexOffset);
+      }
+    }
+    vertexOffset += posAttr.count;
+    g.dispose();
+  }
+
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  merged.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  merged.setIndex(indices);
+  merged.computeBoundingBox();
+  merged.computeBoundingSphere();
+  return merged;
+}
+
+/**
+ * Create a single real-time, optically accurate coplanar planar mirror covering ALL East arched alcoves.
+ * - Uses Lengyel oblique near-plane clipping (exact planar reflection, zero Z-clipping on alcove statues)
+ * - Runs ONLY 1 reflection render pass per frame when East mirrors are inside the camera frustum (0 passes facing West!)
+ * - Renders directly into a linear HDR HalfFloatType 4x MSAA WebGLRenderTarget matching EffectComposer
+ * - Updates room portals for the reflected virtualCamera BEFORE rendering so opposite West sunlit windows
+ *   (Old Jaffa alley/courtyard/sea) and open archway portals reflect accurately inside the right-side mirrors!
+ */
+function createCoplanarAlcoveMirror({
+  eastAlcoves,
+  planeX,
+  isMobile = false,
+  isWebGL2 = true,
+  msaaSamples = 4,
+  getUpdatePortals = null,
+}) {
+  const geo = buildCoplanarAlcoveMirrorGeometry(eastAlcoves);
+  const texSize = isMobile ? 512 : 1024;
+  const rtSamples = isWebGL2 ? Math.min(Math.max(0, msaaSamples), 4) : 0;
+
+  const renderTarget = new THREE.WebGLRenderTarget(texSize, texSize, {
+    type: isWebGL2 ? THREE.HalfFloatType : THREE.UnsignedByteType,
+    samples: rtSamples,
+    minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter,
+    depthBuffer: true,
+    stencilBuffer: false,
+  });
+  renderTarget.texture.generateMipmaps = false;
+
+  const textureMatrix = new THREE.Matrix4();
+  const mirrorMat = new THREE.ShaderMaterial({
+    name: 'EastAlcovePlanarMirrorShader',
+    uniforms: {
+      mirrorTint: { value: new THREE.Color(0.87, 0.915, 0.91) },
+      tDiffuse: { value: renderTarget.texture },
+      textureMatrix: { value: textureMatrix },
+    },
+    vertexShader: /* glsl */`
+      uniform mat4 textureMatrix;
+      varying vec4 vUv;
+      varying vec3 vWorldPos;
+      varying vec3 vWorldNormal;
+
+      void main() {
+        vUv = textureMatrix * vec4( position, 1.0 );
+        vec4 worldPosition = modelMatrix * vec4( position, 1.0 );
+        vWorldPos = worldPosition.xyz;
+        vWorldNormal = normalize( mat3( modelMatrix ) * normal );
+        gl_Position = projectionMatrix * viewMatrix * worldPosition;
+      }
+    `,
+    fragmentShader: /* glsl */`
+      uniform vec3 mirrorTint;
+      uniform sampler2D tDiffuse;
+      varying vec4 vUv;
+      varying vec3 vWorldPos;
+      varying vec3 vWorldNormal;
+
+      void main() {
+        vec4 base = texture2DProj( tDiffuse, vUv );
+        vec3 viewDir = normalize( cameraPosition - vWorldPos );
+        float ndv = clamp( dot( normalize( vWorldNormal ), viewDir ), 0.0, 1.0 );
+        float fresnel = pow( 1.0 - ndv, 4.0 );
+        vec3 tint = mix( mirrorTint, vec3( 0.97, 0.985, 0.98 ), fresnel * 0.50 );
+        gl_FragColor = vec4( base.rgb * tint, 1.0 );
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+  });
+  mirrorMat.userData.isPlanarMirror = true;
+
+  const mesh = new THREE.Mesh(geo, mirrorMat);
+  mesh.name = 'east-alcove-planar-mirrors';
+  mesh.position.set(planeX, 0, 0);
+  mesh.rotation.y = -Math.PI / 2;
+  mesh.frustumCulled = true;
+
+  const clipBias = 0.002;
+  const reflectorPlane = new THREE.Plane();
+  const normal = new THREE.Vector3();
+  const reflectorWorldPosition = new THREE.Vector3();
+  const cameraWorldPosition = new THREE.Vector3();
+  const rotationMatrix = new THREE.Matrix4();
+  const lookAtPosition = new THREE.Vector3(0, 0, -1);
+  const clipPlane = new THREE.Vector4();
+  const view = new THREE.Vector3();
+  const target = new THREE.Vector3();
+  const q = new THREE.Vector4();
+  const virtualCamera = new THREE.PerspectiveCamera();
+  const _cullFrustum = new THREE.Frustum();
+  const _cullProj = new THREE.Matrix4();
+  const _worldBox = new THREE.Box3();
+
+  let isRenderingMirror = false;
+  let disposed = false;
+  let renderCount = 0;
+  let skippedCullCount = 0;
+
+  // Pre-pass planar reflection rendered BEFORE EffectComposer binds its main MSAA buffer
+  // (avoids mid-pass FBO switches & redundant full-screen MSAA resolves on desktop & mobile tile GPUs!)
+  const render = (renderer, scene, camera) => {
+    if (isRenderingMirror || disposed || !renderer || !scene || !camera) return false;
+
+    mesh.updateMatrixWorld();
+    camera.updateMatrixWorld();
+
+    // Tight world-space AABB frustum cull: skip completely when East mirrors are outside view (e.g. facing West!)
+    _cullProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    _cullFrustum.setFromProjectionMatrix(_cullProj);
+    _worldBox.copy(geo.boundingBox).applyMatrix4(mesh.matrixWorld);
+    if (!_cullFrustum.intersectsBox(_worldBox)) {
+      skippedCullCount++;
+      return false;
+    }
+
+    reflectorWorldPosition.setFromMatrixPosition(mesh.matrixWorld);
+    cameraWorldPosition.setFromMatrixPosition(camera.matrixWorld);
+    rotationMatrix.extractRotation(mesh.matrixWorld);
+    normal.set(0, 0, 1).applyMatrix4(rotationMatrix);
+
+    view.subVectors(reflectorWorldPosition, cameraWorldPosition);
+    if (view.dot(normal) > 0) {
+      skippedCullCount++;
+      return false;
+    }
+
+    view.reflect(normal).negate();
+    view.add(reflectorWorldPosition);
+
+    rotationMatrix.extractRotation(camera.matrixWorld);
+    lookAtPosition.set(0, 0, -1).applyMatrix4(rotationMatrix);
+    lookAtPosition.add(cameraWorldPosition);
+
+    target.subVectors(reflectorWorldPosition, lookAtPosition);
+    target.reflect(normal).negate();
+    target.add(reflectorWorldPosition);
+
+    virtualCamera.position.copy(view);
+    virtualCamera.up.set(0, 1, 0).applyMatrix4(rotationMatrix).reflect(normal);
+    virtualCamera.lookAt(target);
+    virtualCamera.far = camera.far;
+    virtualCamera.near = camera.near;
+    virtualCamera.updateMatrixWorld();
+    virtualCamera.projectionMatrix.copy(camera.projectionMatrix);
+
+    // Projective texture matrix mapping mirror surface points into virtualCamera UV space
+    textureMatrix.set(
+      0.5, 0.0, 0.0, 0.5,
+      0.0, 0.5, 0.0, 0.5,
+      0.0, 0.0, 0.5, 0.5,
+      0.0, 0.0, 0.0, 1.0
+    );
+    textureMatrix.multiply(virtualCamera.projectionMatrix);
+    textureMatrix.multiply(virtualCamera.matrixWorldInverse);
+    textureMatrix.multiply(mesh.matrixWorld);
+
+    // Lengyel oblique near-plane clipping aligned with the mirror plane (exact, zero behind-mirror artifacts)
+    reflectorPlane.setFromNormalAndCoplanarPoint(normal, reflectorWorldPosition);
+    reflectorPlane.applyMatrix4(virtualCamera.matrixWorldInverse);
+    clipPlane.set(
+      reflectorPlane.normal.x,
+      reflectorPlane.normal.y,
+      reflectorPlane.normal.z,
+      reflectorPlane.constant
+    );
+
+    const projectionMatrix = virtualCamera.projectionMatrix;
+    q.x = (Math.sign(clipPlane.x) + projectionMatrix.elements[8]) / projectionMatrix.elements[0];
+    q.y = (Math.sign(clipPlane.y) + projectionMatrix.elements[9]) / projectionMatrix.elements[5];
+    q.z = -1.0;
+    q.w = (1.0 + projectionMatrix.elements[10]) / projectionMatrix.elements[14];
+
+    const denom = clipPlane.dot(q);
+    if (Math.abs(denom) > 1e-6) {
+      clipPlane.multiplyScalar(2.0 / denom);
+      projectionMatrix.elements[2] = clipPlane.x;
+      projectionMatrix.elements[6] = clipPlane.y;
+      projectionMatrix.elements[10] = clipPlane.z + 1.0 - clipBias;
+      projectionMatrix.elements[14] = clipPlane.w;
+    }
+
+    isRenderingMirror = true;
+    mesh.visible = false;
+
+    const currentRenderTarget = renderer.getRenderTarget();
+    const currentXrEnabled = renderer.xr.enabled;
+    const currentShadowAutoUpdate = renderer.shadowMap.autoUpdate;
+    const currentShadowNeedsUpdate = renderer.shadowMap.needsUpdate;
+
+    // Enable opposite West windows & portals visible inside the reflected frustum!
+    const updPortals = typeof getUpdatePortals === 'function' ? getUpdatePortals() : null;
+    if (updPortals) updPortals(virtualCamera);
+
+    renderer.xr.enabled = false;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = false;
+    renderer.setRenderTarget(renderTarget);
+    renderer.state.buffers.depth.setMask(true);
+    if (renderer.autoClear === false) renderer.clear();
+    renderer.render(scene, virtualCamera);
+    renderCount++;
+
+    renderer.xr.enabled = currentXrEnabled;
+    renderer.shadowMap.autoUpdate = currentShadowAutoUpdate;
+    renderer.shadowMap.needsUpdate = currentShadowNeedsUpdate;
+    renderer.setRenderTarget(currentRenderTarget);
+
+    // Restore main-camera portal culling state immediately after reflection capture
+    if (updPortals) updPortals(camera);
+
+    mesh.visible = true;
+    isRenderingMirror = false;
+    return true;
+  };
+
+  return {
+    mesh,
+    render,
+    getStats: () => ({
+      hasPlanarMirror: true,
+      alcoveCount: eastAlcoves.length,
+      resolution: texSize,
+      msaaSamples: rtSamples,
+      renderCount,
+      skippedCullCount,
+    }),
+    dispose: () => {
+      if (disposed) return;
+      disposed = true;
+      renderTarget.dispose();
+      mirrorMat.dispose();
+      geo.dispose();
+    },
+  };
 }
 
 /** Build a Wall-Mounted Cream Floating Boutique Shelf with Carved Corbel Brackets (ref1.jpg & ref2.jpg!). */
@@ -1356,72 +1530,6 @@ function buildGlassConsoleTable(mats, w, h, d) {
   grp.add(lowRing);
 
   return grp;
-}
-
-/** Build a Cream & Carrara Boutique Folio Catalog Lectern (near entrance — click to open Monograph Folio!). */
-function buildBoutiqueFolioLectern(mats, roomMeta, pieceCount, invisibleHitMat, ownedTextures, ownedMaterials) {
-  const grp = new THREE.Group();
-  grp.name = 'boutique-folio-lectern';
-
-  const base = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.04, 0.40), mats.creamTrim);
-  base.position.y = 0.02;
-  grp.add(base);
-
-  const ped = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.90, 0.24), mats.creamLacquer);
-  ped.position.y = 0.49;
-  ped.castShadow = true;
-  ped.receiveShadow = true;
-  grp.add(ped);
-
-  const collar = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.022, 0.28), mats.blackGraniteTop);
-  collar.position.y = 0.95;
-  grp.add(collar);
-
-  const cradle = new THREE.Group();
-  cradle.position.set(0, 1.00, 0.02);
-  cradle.rotation.x = 0.34;
-  grp.add(cradle);
-
-  const desk = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.022, 0.40), mats.ebonizedWalnut);
-  desk.castShadow = true;
-  cradle.add(desk);
-
-  const lip = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.030, 0.018), mats.brushedBrass);
-  lip.position.set(0, 0.014, 0.192);
-  cradle.add(lip);
-
-  const cover = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.012, 0.34), mats.moroccoLeather);
-  cover.position.set(0, 0.018, 0);
-  cradle.add(cover);
-
-  const spreadTex = createFolioBookSpreadTextures(roomMeta.label, roomMeta.subtitle, pieceCount);
-  ownedTextures.push(spreadTex.map);
-  const spreadMat = new THREE.MeshStandardMaterial({
-    map: spreadTex.map,
-    normalMap: spreadTex.normalMap,
-    normalScale: new THREE.Vector2(0.5, 0.5),
-    roughnessMap: spreadTex.roughnessMap,
-    metalness: 0.02,
-    roughness: 0.96,
-    envMapIntensity: 0.35,
-  });
-  ownedMaterials.push(spreadMat);
-
-  const pageStack = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.022, 0.31), mats.bookPagesEdge);
-  pageStack.position.set(0, 0.034, 0);
-  cradle.add(pageStack);
-
-  const pageSheet = new THREE.Mesh(new THREE.PlaneGeometry(0.475, 0.305), spreadMat);
-  pageSheet.rotation.x = -Math.PI / 2;
-  pageSheet.position.set(0, 0.046, 0);
-  cradle.add(pageSheet);
-
-  const hitMesh = new THREE.Mesh(new THREE.BoxGeometry(0.64, 1.28, 0.52), invisibleHitMat);
-  hitMesh.position.set(0, 0.66, 0);
-  hitMesh.userData.isFolioLectern = true;
-  grp.add(hitMesh);
-
-  return { group: grp, hitMesh };
 }
 
 /**
@@ -2031,6 +2139,9 @@ export function buildGalleryRoom({
   buildModelFn,
   assetVersion = '',
   onTextureReady = null,
+  isMobile = false,
+  isWebGL2 = true,
+  msaaSamples = 4,
 }) {
   const mats = getArchMaterials();
   const layout = computeBoutiqueLayout(roomMeta.id, products);
@@ -2056,7 +2167,6 @@ export function buildGalleryRoom({
 
   const interactables = [];
   const colliders = [];
-  const lecternHitMeshes = [];
   const doorPortalMeshes = [];
   const portals = []; // Portal-culling registry: { id, targetRoomMeta, centerWorld, normalWorld, portalBox, previewGroup, triggerBox, visible }
   const ownedTextures = [];
@@ -2098,6 +2208,8 @@ export function buildGalleryRoom({
   root.add(floor);
 
   // 2. Shared Hand-Troweled Whitewashed Old Jaffa Lime-Plaster Material (ONE fast PBR shader shared by walls & vault!)
+  // FrontSide faces inward on all 4 perforated walls, vault, and adjoining portals so the recessed East planar
+  // mirror's virtualCamera cleanly sees through the back of eastWall without plaster backface artifacts!
   const sharedPlasterMat = makeTiledPBRMat(
     getJaffaWhitewashPlasterTextures(2.8, 1.4),
     {
@@ -2107,7 +2219,7 @@ export function buildGalleryRoom({
       metalness: 0.01,
       roughness: 0.96,
       envMapIntensity: 0.26,
-      side: THREE.DoubleSide,
+      side: THREE.FrontSide,
     },
     ownedTextures,
     ownedMaterials
@@ -2337,6 +2449,7 @@ export function buildGalleryRoom({
   });
 
   // 5. Mount Deep Mirror-Backed Arched Wall Alcoves on East Wall (ref1.jpg right wall!)
+  let portalUpdateFnRef = null;
   eastAlcoves.forEach((alc, ai) => {
     const built = buildMirroredArchedAlcove(mats, alc.alcoveW, alc.sillY, alc.springY, alc.shelfYs);
     built.group.position.set(width * 0.5, 0, alc.z);
@@ -2346,6 +2459,21 @@ export function buildGalleryRoom({
       registerFixture(`alc-${ai}-glass-${si}`, sg, null);
     });
   });
+
+  // Single coplanar real-time planar mirror covering ALL East arched alcoves (1 render pass + 1 MSAA target per room!)
+  const eastAlcoveMirror = eastAlcoves.length > 0
+    ? createCoplanarAlcoveMirror({
+        eastAlcoves,
+        planeX: width * 0.5 + 0.35,
+        isMobile,
+        isWebGL2,
+        msaaSamples,
+        getUpdatePortals: () => portalUpdateFnRef,
+      })
+    : null;
+  if (eastAlcoveMirror) {
+    root.add(eastAlcoveMirror.mesh);
+  }
 
   // Curated monochrome framed atelier photographs tucked on the East plaster wall between alcoves (ref1.jpg!)
   for (let i = 0; i < eastAlcoves.length - 1; i++) {
@@ -2398,9 +2526,6 @@ export function buildGalleryRoom({
   }
 
   // 8. Open Old Jaffa Stone Archway Portals (North-Right -> nextRoom, South-Left -> prevRoom) with Portal Culling!
-  const scaleGroup = new THREE.Group();
-  scaleGroup.name = 'scale-reference-group';
-
   let doorPortalMesh = null;
   let nextPreviewGroupRef = null;
   let prevPreviewGroupRef = null;
@@ -2489,34 +2614,6 @@ export function buildGalleryRoom({
       visible: true,
     });
   }
-
-  // Cast-bronze 1.72 m visitor silhouette tucked gracefully by the South-West corner for 1:1 true-scale reading (unobstructed North-East arch!)
-  const visitor = buildHumanScaleSilhouette(mats);
-  const visX = -width * 0.5 + 0.44;
-  const visZ = depth * 0.5 - 0.56;
-  visitor.position.set(visX, 0, visZ);
-  visitor.rotation.y = Math.PI * 0.72;
-  scaleGroup.add(visitor);
-  root.add(scaleGroup);
-
-  // Boutique Monograph Folio Lectern tucked cleanly beside the South-East entrance
-  const lectern = buildBoutiqueFolioLectern(mats, roomMeta, products.length, invisibleHitMat, ownedTextures, ownedMaterials);
-  const lx = width * 0.5 - 0.92;
-  const lz = depth * 0.5 - 0.62;
-  lectern.group.position.set(lx, 0, lz);
-  lectern.group.rotation.y = -Math.PI * 0.72;
-  root.add(lectern.group);
-  lecternHitMeshes.push(lectern.hitMesh);
-  colliders.push({
-    minX: lx - 0.30,
-    maxX: lx + 0.30,
-    minZ: lz - 0.28,
-    maxZ: lz + 0.28,
-    minY: 0,
-    maxY: 2.2,
-    label: 'boutique-folio-lectern',
-    disabled: false,
-  });
 
   // 9. Place Every Sculpture on Its Curated Boutique Fixture (Batched Instanced Columns/Pedestals/Risers!)
   const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -2997,6 +3094,7 @@ export function buildGalleryRoom({
     }
     return changed;
   };
+  portalUpdateFnRef = updatePortals;
 
   const getPortalStats = () => {
     let visiblePortals = 0;
@@ -3064,10 +3162,10 @@ export function buildGalleryRoom({
     portals,
     updatePortals,
     getPortalStats,
+    renderMirrors: (renderer, scene, camera) => (eastAlcoveMirror ? eastAlcoveMirror.render(renderer, scene, camera) : false),
+    getMirrorStats: () => (eastAlcoveMirror ? eastAlcoveMirror.getStats() : null),
     populateNextPortalPreview,
     populatePrevPortalPreview,
-    lecternHitMeshes,
-    scaleGroup,
     keyLight,
     readyPromise,
     applyPriceVisibility(isVisibleFn) {
@@ -3107,6 +3205,9 @@ export function buildGalleryRoom({
       }
       if (prevPreviewGroupRef?.userData?.previewSculptGroup) {
         prevPreviewGroupRef.userData.previewSculptGroup.clear();
+      }
+      if (eastAlcoveMirror) {
+        eastAlcoveMirror.dispose();
       }
       const disposedGeos = new Set();
       root.traverse((obj) => {
