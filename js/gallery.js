@@ -16,7 +16,7 @@
  */
 
 import * as THREE from 'three';
-import { formatPrice, formatDims } from './catalog.js?v=20261214-03';
+import { formatPrice, formatDims } from './catalog.js?v=20261214-04';
 import {
   getPhotoPBRTextures,
   areArchPbrTexturesLoaded,
@@ -29,8 +29,8 @@ import {
   getBrushedBrassTextures,
   getPatinatedBronzeTextures,
   getTextureAnisotropy,
-} from './pbr-textures.js?v=20261214-03';
-import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261214-03';
+} from './pbr-textures.js?v=20261214-04';
+import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261214-04';
 
 export { areArchPbrTexturesLoaded };
 
@@ -1561,16 +1561,30 @@ function buildCorbelWallShelf(mats, shelfW, shelfD) {
   board.receiveShadow = true;
   grp.add(board);
 
-  // Twin curved decorative cream brackets underneath
+  // Twin triangular corbel brackets underneath. The profile is drawn in
+  // the (depth, height) plane and extruded thin across the shelf width, so
+  // every point stays in front of the wall (z >= 0.012) and below the board
+  // underside (y <= -0.036): the old rotated brace box poked its corners
+  // through both the wall and the board.
   const corbelOff = Math.max(0.10, shelfW * 0.34);
+  const corbelShape = new THREE.Shape();
+  corbelShape.moveTo(0.012, -0.036);
+  corbelShape.lineTo(shelfD * 0.74, -0.036);
+  corbelShape.quadraticCurveTo(shelfD * 0.30, -0.085, 0.012, -0.20);
+  corbelShape.closePath();
+  const corbelGeo = new THREE.ExtrudeGeometry(corbelShape, {
+    depth: 0.028, bevelEnabled: false,
+  });
+  // Shape X (depth) -> +Z out from the wall; extrusion -> -X across width.
+  corbelGeo.rotateY(-Math.PI / 2);
   for (const cx of [-corbelOff, corbelOff]) {
     const backBar = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.14, 0.026), mats.creamLacquer);
     backBar.position.set(cx, -0.105, 0.013);
     grp.add(backBar);
-    const brace = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.14, shelfD * 0.62), mats.creamLacquer);
-    brace.position.set(cx, -0.075, shelfD * 0.34);
-    brace.rotation.x = 0.52;
-    grp.add(brace);
+    const corbel = new THREE.Mesh(corbelGeo, mats.creamLacquer);
+    corbel.position.set(cx + 0.014, 0, 0);
+    corbel.castShadow = true;
+    grp.add(corbel);
   }
   return grp;
 }
