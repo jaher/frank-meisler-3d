@@ -7,7 +7,7 @@ to the product page.
 
 Live site: https://jaher.github.io/frank-meisler-3d/
 
-![Jerusalem room, looking through the stone archway into the Mezuzahs room](docs/screenshots/jerusalem-room.jpg)
+![Royal Lion sculpture on its pedestal](docs/screenshots/royal-lion.jpg)
 
 ## Screenshots
 
@@ -18,19 +18,27 @@ topic rooms, connected by real adjoining archways you walk through — the next
 room is preloaded, so there is no loading wait at the threshold. Windows on
 the left look out on Old Jaffa; the panels on the right are accurate mirrors.
 
-![Through the archway into the next room](docs/screenshots/archway-next-room.jpg)
+![Jerusalem spheres](docs/screenshots/jerusalem-spheres.jpg)
 
-*Walking through the doorless stone archway into the next room.*
-
-![Sculptures on pedestals at true scale](docs/screenshots/pedestal-closeup.jpg)
-
-*Models at true scale on pedestals, with plaques. Single tap zooms,
-double tap opens the specs; a max-price slider at the top hides models
+*Jerusalem spheres in the Jerusalem room. Single tap zooms to a piece,
+double tap opens its specs; a max-price slider at the top hides models
 above the chosen price.*
 
-<img src="docs/screenshots/mobile.jpg" alt="Mobile view" width="360">
+![Standing Camel sculpture](docs/screenshots/standing-camel.jpg)
 
-*Mobile view, with touch controls.*
+*Standing Camel, in the Horses, Bulls & Desert room.*
+
+![Motherhood sculpture](docs/screenshots/motherhood.jpg)
+
+*Motherhood, in the Dogs, Cats & Primates room.*
+
+![Lions of Judah candlesticks by the window](docs/screenshots/lions-of-judah.jpg)
+
+*Lions of Judah candlesticks, with Old Jaffa outside the window.*
+
+<img src="docs/screenshots/mobile.jpg" alt="Large Jerusalem Sphere on mobile" width="360">
+
+*Mobile view: the Large Jerusalem Sphere, zoomed in.*
 
 ## Data
 
