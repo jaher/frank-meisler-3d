@@ -16,7 +16,7 @@
  */
 
 import * as THREE from 'three';
-import { formatPrice, formatDims } from './catalog.js?v=20261214-01';
+import { formatPrice, formatDims } from './catalog.js?v=20261214-02';
 import {
   getPhotoPBRTextures,
   areArchPbrTexturesLoaded,
@@ -29,8 +29,8 @@ import {
   getBrushedBrassTextures,
   getPatinatedBronzeTextures,
   getTextureAnisotropy,
-} from './pbr-textures.js?v=20261214-01';
-import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261214-01';
+} from './pbr-textures.js?v=20261214-02';
+import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261214-02';
 
 export { areArchPbrTexturesLoaded };
 
@@ -146,7 +146,7 @@ function getArchMaterials(assetVersion = '', onTextureReady = null) {
       clearcoatRoughness: 0.16,
       envMapIntensity: 0.52,
     }),
-    // Slightly warmer satin-lacquered moldings, column bases, cabinet kicks, baseboards & painted door leaf
+    // Slightly warmer satin-lacquered moldings, column bases, cabinet kicks & baseboards
     creamMolding: new THREE.MeshPhysicalMaterial({
       map: cream.map,
       normalMap: cream.normalMap,
@@ -705,7 +705,7 @@ function buildTaperedVoussoirGeometry(rInner, rOuter, ang0, ang1, depth, uvSeed 
 }
 
 /**
- * Build an OPEN Old Jaffa Sandstone-Framed Boutique Archway Portal (door swung ajar against jamb)
+ * Build an unobstructed OPEN Old Jaffa Sandstone-Framed Boutique Archway Portal
  * leading visually into a portal-culled adjoining boutique room!
  */
 function buildBoutiquePortalArchway(mats, roomTitle, roomSubtitle, ownedTextures, ownedMaterials) {
@@ -760,25 +760,6 @@ function buildBoutiquePortalArchway(mats, roomTitle, roomSubtitle, ownedTextures
   const sill = new THREE.Mesh(new THREE.BoxGeometry(DOOR_W + 0.20, 0.012, 0.26), mats.carraraTop);
   sill.position.set(0, 0.006, -0.04);
   grp.add(sill);
-
-  // Cream-painted boutique glass door leaf swung open against the left inner jamb (ref1.jpg door feel, fully open!)
-  const ajarDoor = new THREE.Group();
-  ajarDoor.position.set(-r + 0.02, 0, -0.11);
-  ajarDoor.rotation.y = -Math.PI * 0.44;
-  const leafW = DOOR_W * 0.48;
-  const leafH = DOOR_H - 0.28;
-  const stL = new THREE.Mesh(new THREE.BoxGeometry(0.08, leafH, 0.04), mats.creamMolding);
-  stL.position.set(0.04, leafH * 0.5, 0);
-  const stR = new THREE.Mesh(new THREE.BoxGeometry(0.08, leafH, 0.04), mats.creamMolding);
-  stR.position.set(leafW - 0.04, leafH * 0.5, 0);
-  const bRail = new THREE.Mesh(new THREE.BoxGeometry(leafW, 0.22, 0.04), mats.creamMolding);
-  bRail.position.set(leafW * 0.5, 0.11, 0);
-  const tRail = new THREE.Mesh(new THREE.BoxGeometry(leafW, 0.12, 0.04), mats.creamMolding);
-  tRail.position.set(leafW * 0.5, leafH - 0.06, 0);
-  const pane = new THREE.Mesh(new THREE.PlaneGeometry(leafW - 0.14, leafH - 0.34), mats.windowGlass);
-  pane.position.set(leafW * 0.5, leafH * 0.5 + 0.04, 0);
-  ajarDoor.add(stL, stR, bRail, tRail, pane);
-  grp.add(ajarDoor);
 
   // Boutique PBR black-and-gold room nameplate with real 3D brushed-brass metallic bezel (clear of track rail at y = 2.63!)
   const signTex = makeWallSignTexture(roomTitle, roomSubtitle);
