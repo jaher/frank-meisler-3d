@@ -16,14 +16,11 @@
  */
 
 import * as THREE from 'three';
-import { formatPrice, formatDims } from './catalog.js?v=20261213-05';
+import { formatPrice, formatDims } from './catalog.js?v=20261214-01';
 import {
-  getJaffaTileFloorTextures,
-  getJaffaWhitewashPlasterTextures,
-  getKurkarSandstoneTextures,
+  getPhotoPBRTextures,
+  areArchPbrTexturesLoaded,
   getCreamLacquerTextures,
-  getCarraraMarbleSlabTextures,
-  getPolishedBlackGraniteTextures,
   getBrushedChromeTextures,
   getJaffaAlleyBackdropTexture,
   getHangingGallerySignTexture,
@@ -32,8 +29,10 @@ import {
   getBrushedBrassTextures,
   getPatinatedBronzeTextures,
   getTextureAnisotropy,
-} from './pbr-textures.js?v=20261213-05';
-import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261213-05';
+} from './pbr-textures.js?v=20261214-01';
+import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261214-01';
+
+export { areArchPbrTexturesLoaded };
 
 export const CEILING_H = 3.95;
 export const MEZZ_Y = 2.48; // Elevated boutique vault overlook height
@@ -42,113 +41,212 @@ const DOOR_W = 1.24;
 const DOOR_H = 2.20;
 const DOOR_SPRING_Y = DOOR_H - DOOR_W * 0.5;
 
-// Shared PBR boutique materials (created once, reused cleanly across all 18 rooms)
+// Shared photorealistic 1024px/512px WebP + calibrated PBR boutique materials (compiled ONCE, shared cleanly across all 18 rooms!)
 let ARCH_MATS = null;
-function getArchMaterials() {
-  if (ARCH_MATS) return ARCH_MATS;
+function getArchMaterials(assetVersion = '', onTextureReady = null) {
+  if (ARCH_MATS) {
+    if (onTextureReady && !areArchPbrTexturesLoaded()) {
+      getPhotoPBRTextures('jaffa_plaster', assetVersion, { onLoaded: onTextureReady });
+    }
+    return ARCH_MATS;
+  }
+
+  const plaster = getPhotoPBRTextures('jaffa_plaster', assetVersion, { onLoaded: onTextureReady });
+  const floorTile = getPhotoPBRTextures('jaffa_floor_tile', assetVersion, { onLoaded: onTextureReady });
+  const kurkar = getPhotoPBRTextures('jaffa_kurkar', assetVersion, { onLoaded: onTextureReady });
+  const carrara = getPhotoPBRTextures('carrara_marble', assetVersion, { onLoaded: onTextureReady });
+  const granite = getPhotoPBRTextures('nero_granite', assetVersion, { onLoaded: onTextureReady });
+  const rosette = getPhotoPBRTextures('jaffa_rosette', assetVersion, { clamp: true, onLoaded: onTextureReady });
 
   const cream = getCreamLacquerTextures(1.2, 1.4);
-  const carrara = getCarraraMarbleSlabTextures(1.4, 1.4);
-  const blackGranite = getPolishedBlackGraniteTextures(1.4, 1.4);
-  const kurkarBlock = getKurkarSandstoneTextures(0.42, 0.42);
-  const kurkarAlley = getKurkarSandstoneTextures(3.2, 2.4);
   const chrome = getBrushedChromeTextures(2.0, 2.0);
   const brass = getBrushedBrassTextures(2.0, 2.0);
   const bronze = getPatinatedBronzeTextures(1.8, 1.8);
   const basalt = getHonedBasaltTextures(1.2, 1.2);
 
   ARCH_MATS = {
+    // 1. Hand-Troweled Old Jaffa Whitewashed Lime Plaster (1024px photographic PBR + velvety lime sheen!)
+    jaffaPlaster: new THREE.MeshPhysicalMaterial({
+      map: plaster.map,
+      normalMap: plaster.normalMap,
+      normalScale: new THREE.Vector2(0.92, 0.92),
+      roughnessMap: plaster.ormMap,
+      aoMap: plaster.ormMap,
+      aoMapIntensity: 0.78,
+      color: 0xfaf7f2,
+      metalness: 0.0,
+      roughness: 1.0,
+      sheen: 0.22,
+      sheenRoughness: 0.86,
+      sheenColor: new THREE.Color(0xfff8ec),
+      envMapIntensity: 0.44,
+      side: THREE.FrontSide,
+    }),
+    // Same photographic lime plaster with vertex-color corner/cove ambient occlusion for the groin-vaulted ceiling!
+    jaffaPlasterVault: new THREE.MeshPhysicalMaterial({
+      map: plaster.map,
+      normalMap: plaster.normalMap,
+      normalScale: new THREE.Vector2(0.92, 0.92),
+      roughnessMap: plaster.ormMap,
+      aoMap: plaster.ormMap,
+      aoMapIntensity: 0.80,
+      color: 0xfaf7f2,
+      metalness: 0.0,
+      roughness: 1.0,
+      sheen: 0.22,
+      sheenRoughness: 0.86,
+      sheenColor: new THREE.Color(0xfff8ec),
+      envMapIntensity: 0.44,
+      vertexColors: true,
+      side: THREE.FrontSide,
+    }),
+    // Monolithic recessed arch soffits, cheeks & vault ribs matching the photographic whitewashed lime plaster
+    creamTrim: new THREE.MeshStandardMaterial({
+      map: plaster.map,
+      normalMap: plaster.normalMap,
+      normalScale: new THREE.Vector2(0.82, 0.82),
+      roughnessMap: plaster.ormMap,
+      aoMap: plaster.ormMap,
+      aoMapIntensity: 0.76,
+      color: 0xf5f1e8,
+      metalness: 0.0,
+      roughness: 1.0,
+      envMapIntensity: 0.40,
+    }),
+    // 2. Honed/Satin-Glazed Cream Travertine-Ceramic Floor Tiles (1024px 2x2 photographic PBR + glossy tile / dead-matte grout!)
+    floorTile: new THREE.MeshPhysicalMaterial({
+      map: floorTile.map,
+      normalMap: floorTile.normalMap,
+      normalScale: new THREE.Vector2(1.22, 1.22),
+      roughnessMap: floorTile.ormMap,
+      aoMap: floorTile.ormMap,
+      aoMapIntensity: 0.96,
+      color: 0xf7eee0,
+      metalness: 0.0,
+      roughness: 1.0,
+      ior: 1.54,
+      clearcoat: 0.58,
+      clearcoatRoughness: 0.95,
+      clearcoatRoughnessMap: floorTile.ormMap, // G=0.21 on glazed tile face (satin sheen), G=0.93 in cement grout (dead matte!)
+      envMapIntensity: 0.54,
+    }),
+    // 3. Satin-Lacquered Warm-White Classical Boutique Columns & Drawer Counters (ref1.jpg & ref2.jpg!)
     creamLacquer: new THREE.MeshPhysicalMaterial({
       map: cream.map,
       normalMap: cream.normalMap,
-      normalScale: new THREE.Vector2(0.28, 0.28),
+      normalScale: new THREE.Vector2(0.26, 0.26),
       roughnessMap: cream.roughnessMap,
       aoMap: cream.aoMap,
-      aoMapIntensity: 0.55,
-      color: 0xeee5d5,
-      metalness: 0.01,
-      roughness: 0.86,
-      clearcoat: 0.24,
-      clearcoatRoughness: 0.26,
-      envMapIntensity: 0.34,
+      aoMapIntensity: 0.62,
+      color: 0xf5f1e9,
+      metalness: 0.0,
+      roughness: 0.92, // cream.roughnessMap sits in 0.28..0.40 -> authentic satin gallery lacquer!
+      ior: 1.48,
+      clearcoat: 0.52,
+      clearcoatRoughness: 0.16,
+      envMapIntensity: 0.52,
     }),
-    creamTrim: new THREE.MeshStandardMaterial({
+    // Slightly warmer satin-lacquered moldings, column bases, cabinet kicks, baseboards & painted door leaf
+    creamMolding: new THREE.MeshPhysicalMaterial({
       map: cream.map,
       normalMap: cream.normalMap,
-      normalScale: new THREE.Vector2(0.22, 0.22),
+      normalScale: new THREE.Vector2(0.24, 0.24),
       roughnessMap: cream.roughnessMap,
       aoMap: cream.aoMap,
-      aoMapIntensity: 0.60,
-      color: 0xe6dcc8,
-      metalness: 0.01,
-      roughness: 0.88,
-      envMapIntensity: 0.28,
+      aoMapIntensity: 0.66,
+      color: 0xede7dc,
+      metalness: 0.0,
+      roughness: 0.96,
+      ior: 1.48,
+      clearcoat: 0.36,
+      clearcoatRoughness: 0.22,
+      envMapIntensity: 0.44,
     }),
+    // 4. Mirror-Polished Italian Bianco Carrara Marble Slabs (1024px photographic PBR + physical clearcoat!)
     carraraTop: new THREE.MeshPhysicalMaterial({
       map: carrara.map,
       normalMap: carrara.normalMap,
-      normalScale: new THREE.Vector2(0.24, 0.24),
-      roughnessMap: carrara.roughnessMap,
-      aoMap: carrara.aoMap,
-      aoMapIntensity: 0.40,
-      color: 0xe8e6df,
-      metalness: 0.02,
-      roughness: 0.72,
-      clearcoat: 0.70,
-      clearcoatRoughness: 0.10,
-      reflectivity: 0.88,
-      envMapIntensity: 0.65,
+      normalScale: new THREE.Vector2(0.48, 0.48),
+      roughnessMap: carrara.ormMap,
+      aoMap: carrara.ormMap,
+      aoMapIntensity: 0.62,
+      color: 0xfbfaf7,
+      metalness: 0.0,
+      roughness: 1.0,
+      ior: 1.56,
+      clearcoat: 0.92,
+      clearcoatRoughness: 0.85,
+      clearcoatRoughnessMap: carrara.ormMap,
+      envMapIntensity: 0.62,
     }),
-    blackGraniteTop: new THREE.MeshStandardMaterial({
-      map: blackGranite.map,
-      normalMap: blackGranite.normalMap,
-      normalScale: new THREE.Vector2(0.14, 0.14),
-      roughnessMap: blackGranite.roughnessMap,
-      aoMap: blackGranite.aoMap,
-      aoMapIntensity: 0.45,
-      color: 0x0e0f12,
-      metalness: 0.14,
-      roughness: 0.20,
-      envMapIntensity: 0.42,
+    // 5. Mirror-Polished Nero Assoluto Black Granite Slabs (deep jet-black igneous granite + crisp specular sheen!)
+    blackGraniteTop: new THREE.MeshPhysicalMaterial({
+      map: granite.map,
+      normalMap: granite.normalMap,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughnessMap: granite.ormMap,
+      aoMap: granite.ormMap,
+      aoMapIntensity: 0.72,
+      color: 0x3a3e46,
+      metalness: 0.04,
+      roughness: 0.88,
+      ior: 1.50,
+      clearcoat: 0.78,
+      clearcoatRoughness: 0.05,
+      envMapIntensity: 0.34,
     }),
+    // 6. Exposed Honey-Ochre Old Jaffa Fossiliferous Kurkar Sandstone (1024px photographic PBR + deep pore AO!)
     kurkarStone: new THREE.MeshStandardMaterial({
-      map: kurkarBlock.map,
-      normalMap: kurkarBlock.normalMap,
-      normalScale: new THREE.Vector2(1.10, 1.10),
-      roughnessMap: kurkarBlock.roughnessMap,
-      aoMap: kurkarBlock.aoMap,
-      aoMapIntensity: 0.88,
-      color: 0xe6dcc8,
-      metalness: 0.01,
+      map: kurkar.map,
+      normalMap: kurkar.normalMap,
+      normalScale: new THREE.Vector2(1.55, 1.55),
+      roughnessMap: kurkar.ormMap,
+      aoMap: kurkar.ormMap,
+      aoMapIntensity: 0.96,
+      color: 0xffffff,
+      metalness: 0.0,
+      roughness: 1.0,
+      envMapIntensity: 0.36,
+    }),
+    kurkarAlleyWall: new THREE.MeshStandardMaterial({
+      map: kurkar.map,
+      normalMap: kurkar.normalMap,
+      normalScale: new THREE.Vector2(1.40, 1.40),
+      roughnessMap: kurkar.ormMap,
+      aoMap: kurkar.ormMap,
+      aoMapIntensity: 0.90,
+      color: 0xf4e8d2,
+      emissive: new THREE.Color(0x9a845e),
+      emissiveMap: kurkar.map,
+      emissiveIntensity: 0.50,
+      metalness: 0.0,
       roughness: 1.0,
       envMapIntensity: 0.30,
     }),
-    kurkarAlleyWall: new THREE.MeshStandardMaterial({
-      map: kurkarAlley.map,
-      normalMap: kurkarAlley.normalMap,
-      normalScale: new THREE.Vector2(1.15, 1.15),
-      roughnessMap: kurkarAlley.roughnessMap,
-      aoMap: kurkarAlley.aoMap,
-      aoMapIntensity: 0.85,
-      color: 0xe6d6b8,
-      emissive: new THREE.Color(0x9a845e),
-      emissiveMap: kurkarAlley.map,
-      emissiveIntensity: 0.52,
-      metalness: 0.01,
+    // 7. Carved Old Jaffa 8-Pointed Geometric Star Limestone Keystone Medallion (ref2.jpg!)
+    jaffaRosette: new THREE.MeshStandardMaterial({
+      map: rosette.map,
+      normalMap: rosette.normalMap,
+      normalScale: new THREE.Vector2(1.65, 1.65),
+      roughnessMap: rosette.ormMap,
+      aoMap: rosette.ormMap,
+      aoMapIntensity: 0.92,
+      color: 0xffffff,
+      metalness: 0.0,
       roughness: 1.0,
-      envMapIntensity: 0.28,
+      envMapIntensity: 0.38,
     }),
     brushedChrome: new THREE.MeshStandardMaterial({
       map: chrome.map,
       normalMap: chrome.normalMap,
-      normalScale: new THREE.Vector2(0.35, 0.35),
+      normalScale: new THREE.Vector2(0.38, 0.38),
       roughnessMap: chrome.roughnessMap,
       aoMap: chrome.aoMap,
       aoMapIntensity: 0.50,
-      color: 0x8b9097,
-      metalness: 0.88,
-      roughness: 0.46,
-      envMapIntensity: 0.92,
+      color: 0xd0d6dd,
+      metalness: 0.94,
+      roughness: 0.92,
+      envMapIntensity: 1.25,
     }),
     brushedBrass: new THREE.MeshStandardMaterial({
       map: brass.map,
@@ -191,34 +289,34 @@ function getArchMaterials() {
       clearcoat: 1.0,
       clearcoatRoughness: 0.02,
       reflectivity: 1.0,
-      envMapIntensity: 1.25,
+      envMapIntensity: 1.30,
     }),
     // Clear tempered glass display shelves & console tabletops (NO POM!)
     shelfGlass: new THREE.MeshPhysicalMaterial({
-      color: 0xdff2ee,
-      metalness: 0.04,
-      roughness: 0.05,
+      color: 0xd2efe8,
+      metalness: 0.02,
+      roughness: 0.03,
       transparent: true,
       opacity: 0.30,
       depthWrite: false,
       ior: 1.52,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.03,
-      reflectivity: 0.94,
-      envMapIntensity: 1.42,
+      clearcoatRoughness: 0.02,
+      reflectivity: 0.96,
+      envMapIntensity: 1.65,
     }),
     // Clear storefront window pane (NO POM! Subtle realistic glass sheen over exterior vista)
     windowGlass: new THREE.MeshPhysicalMaterial({
       color: 0xeaf4f2,
-      metalness: 0.04,
-      roughness: 0.05,
+      metalness: 0.02,
+      roughness: 0.04,
       transparent: true,
       opacity: 0.11,
       depthWrite: false,
       ior: 1.50,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.03,
-      envMapIntensity: 1.15,
+      clearcoatRoughness: 0.025,
+      envMapIntensity: 1.25,
     }),
     // Warm halogen gallery bulb core
     bulbEmitter: new THREE.MeshStandardMaterial({
@@ -229,16 +327,20 @@ function getArchMaterials() {
       roughness: 0.22,
       envMapIntensity: 0.5,
     }),
-    // Dark bronze storefront window mullion frames (ref2.jpg!)
-    windowFrame: new THREE.MeshStandardMaterial({
+    // Oil-rubbed dark architectural bronze storefront window mullion frames (ref2.jpg!)
+    windowFrame: new THREE.MeshPhysicalMaterial({
       map: bronze.map,
       normalMap: bronze.normalMap,
-      normalScale: new THREE.Vector2(0.4, 0.4),
+      normalScale: new THREE.Vector2(0.42, 0.42),
       roughnessMap: bronze.roughnessMap,
-      color: 0x26201a,
-      metalness: 0.72,
-      roughness: 0.52,
-      envMapIntensity: 0.9,
+      aoMap: bronze.aoMap,
+      aoMapIntensity: 0.55,
+      color: 0x221b15,
+      metalness: 0.82,
+      roughness: 0.42,
+      clearcoat: 0.22,
+      clearcoatRoughness: 0.24,
+      envMapIntensity: 1.05,
     }),
     // Alley exterior sunlit diorama (PBR Matte stone facade outside storefront windows)
     alleyBackdrop: new THREE.MeshStandardMaterial({
@@ -251,10 +353,10 @@ function getArchMaterials() {
       envMapIntensity: 0.35,
     }),
     drawerSeam: new THREE.MeshStandardMaterial({
-      color: 0x9b9284,
+      color: 0x8d8476,
       metalness: 0.04,
-      roughness: 0.78,
-      envMapIntensity: 0.45,
+      roughness: 0.82,
+      envMapIntensity: 0.35,
     }),
     hangingSign: new THREE.MeshStandardMaterial({
       map: getHangingGallerySignTexture(),
@@ -266,12 +368,17 @@ function getArchMaterials() {
       envMapIntensity: 0.7,
     }),
     wroughtIron: new THREE.MeshStandardMaterial({
-      color: 0x1d1f21,
-      metalness: 0.85,
-      roughness: 0.42,
-      envMapIntensity: 0.9,
+      normalMap: bronze.normalMap,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughnessMap: bronze.roughnessMap,
+      color: 0x1b1d20,
+      metalness: 0.86,
+      roughness: 0.46,
+      envMapIntensity: 0.95,
     }),
     alleyGateGreen: new THREE.MeshStandardMaterial({
+      normalMap: bronze.normalMap,
+      normalScale: new THREE.Vector2(0.35, 0.35),
       color: 0x3b6e58,
       metalness: 0.62,
       roughness: 0.46,
@@ -282,6 +389,8 @@ function getArchMaterials() {
       normalMap: bronze.normalMap,
       normalScale: new THREE.Vector2(0.65, 0.65),
       roughnessMap: bronze.roughnessMap,
+      aoMap: bronze.aoMap,
+      aoMapIntensity: 0.65,
       color: 0x261d14,
       metalness: 0.80,
       roughness: 0.42,
@@ -305,8 +414,6 @@ function getArchMaterials() {
     }),
   };
 
-  // Keep ray-marched POM exclusively for close-up sculptures (glb-loader.js);
-  // architecture uses crisp high-res multi-map PBR normal+roughness+AO for 200+ FPS responsiveness!
   return ARCH_MATS;
 }
 
@@ -444,11 +551,18 @@ function getOrCreateRoomLabelMaterial(roomId, product) {
   let rec = roomMap.get(key);
   if (!rec) {
     const tex = makePlinthLabelTexture(product);
-    const mat = new THREE.MeshStandardMaterial({
+    const granNrm = ARCH_MATS?.blackGraniteTop?.normalMap || null;
+    const granOrm = ARCH_MATS?.blackGraniteTop?.roughnessMap || null;
+    const mat = new THREE.MeshPhysicalMaterial({
       map: tex,
-      roughness: 0.32,
-      metalness: 0.22,
-      envMapIntensity: 0.85,
+      normalMap: granNrm,
+      normalScale: new THREE.Vector2(0.16, 0.16),
+      roughnessMap: granOrm,
+      roughness: granOrm ? 1.0 : 0.28,
+      metalness: 0.24,
+      clearcoat: 0.36,
+      clearcoatRoughness: 0.18,
+      envMapIntensity: 0.58,
     });
     rec = { mat, tex };
     roomMap.set(key, rec);
@@ -539,9 +653,9 @@ function getWindowDaylightSpillMaterial() {
     map: tex,
     emissive: new THREE.Color(0xffe4b0),
     emissiveMap: tex,
-    emissiveIntensity: 0.48,
+    emissiveIntensity: 0.28,
     transparent: true,
-    opacity: 0.42,
+    opacity: 0.24,
     depthWrite: false,
     roughness: 0.92,
     metalness: 0.0,
@@ -550,8 +664,8 @@ function getWindowDaylightSpillMaterial() {
   return _daylightSpillMat;
 }
 
-/** Build a true radial trapezoidal stone voussoir block with crisp mortar separation & triplanar stone UVs (zero overlap/Z-fighting!). */
-function buildTaperedVoussoirGeometry(rInner, rOuter, ang0, ang1, depth) {
+/** Build a true radial trapezoidal stone voussoir block with crisp mortar separation & unique per-stone triplanar Kurkar UVs! */
+function buildTaperedVoussoirGeometry(rInner, rOuter, ang0, ang1, depth, uvSeed = 0) {
   const shape = new THREE.Shape();
   shape.moveTo(Math.cos(ang0) * rInner, Math.sin(ang0) * rInner);
   shape.lineTo(Math.cos(ang0) * rOuter, Math.sin(ang0) * rOuter);
@@ -566,6 +680,9 @@ function buildTaperedVoussoirGeometry(rInner, rOuter, ang0, ang1, depth) {
   const pos = geo.attributes.position;
   const norm = geo.attributes.normal;
   const uv = geo.attributes.uv;
+  const uOff = ((uvSeed * 0.37) % 1);
+  const vOff = ((uvSeed * 0.61) % 1);
+  const uvScale = 1.25;
   if (pos && norm && uv) {
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
@@ -575,11 +692,11 @@ function buildTaperedVoussoirGeometry(rInner, rOuter, ang0, ang1, depth) {
       const ny = Math.abs(norm.getY(i));
       const nz = Math.abs(norm.getZ(i));
       if (nz >= nx && nz >= ny) {
-        uv.setXY(i, x * 2.1, y * 2.1);
+        uv.setXY(i, x * uvScale + uOff, y * uvScale + vOff);
       } else if (nx >= ny) {
-        uv.setXY(i, z * 2.1, y * 2.1);
+        uv.setXY(i, z * uvScale + uOff, y * uvScale + vOff);
       } else {
-        uv.setXY(i, x * 2.1, z * 2.1);
+        uv.setXY(i, x * uvScale + uOff, z * uvScale + vOff);
       }
     }
     uv.needsUpdate = true;
@@ -622,7 +739,7 @@ function buildBoutiquePortalArchway(mats, roomTitle, roomSubtitle, ownedTextures
     const rOut = r + jambT + (isKey ? 0.028 : 0.012);
     const vDepth = isKey ? 0.106 : (k % 2 === 0 ? 0.096 : 0.088);
     const vMesh = new THREE.Mesh(
-      buildTaperedVoussoirGeometry(r + 0.004, rOut, ang0, ang1, vDepth),
+      buildTaperedVoussoirGeometry(r + 0.004, rOut, ang0, ang1, vDepth, k + 21),
       mats.kurkarStone
     );
     vMesh.position.set(0, springY, 0.004);
@@ -650,29 +767,37 @@ function buildBoutiquePortalArchway(mats, roomTitle, roomSubtitle, ownedTextures
   ajarDoor.rotation.y = -Math.PI * 0.44;
   const leafW = DOOR_W * 0.48;
   const leafH = DOOR_H - 0.28;
-  const stL = new THREE.Mesh(new THREE.BoxGeometry(0.08, leafH, 0.04), mats.creamTrim);
+  const stL = new THREE.Mesh(new THREE.BoxGeometry(0.08, leafH, 0.04), mats.creamMolding);
   stL.position.set(0.04, leafH * 0.5, 0);
-  const stR = new THREE.Mesh(new THREE.BoxGeometry(0.08, leafH, 0.04), mats.creamTrim);
+  const stR = new THREE.Mesh(new THREE.BoxGeometry(0.08, leafH, 0.04), mats.creamMolding);
   stR.position.set(leafW - 0.04, leafH * 0.5, 0);
-  const bRail = new THREE.Mesh(new THREE.BoxGeometry(leafW, 0.22, 0.04), mats.creamTrim);
+  const bRail = new THREE.Mesh(new THREE.BoxGeometry(leafW, 0.22, 0.04), mats.creamMolding);
   bRail.position.set(leafW * 0.5, 0.11, 0);
-  const tRail = new THREE.Mesh(new THREE.BoxGeometry(leafW, 0.12, 0.04), mats.creamTrim);
+  const tRail = new THREE.Mesh(new THREE.BoxGeometry(leafW, 0.12, 0.04), mats.creamMolding);
   tRail.position.set(leafW * 0.5, leafH - 0.06, 0);
   const pane = new THREE.Mesh(new THREE.PlaneGeometry(leafW - 0.14, leafH - 0.34), mats.windowGlass);
   pane.position.set(leafW * 0.5, leafH * 0.5 + 0.04, 0);
   ajarDoor.add(stL, stR, bRail, tRail, pane);
   grp.add(ajarDoor);
 
-  // Boutique black-and-gold room nameplate mounted cleanly above the sandstone arch crown (clear of track rail at y = 2.63!)
+  // Boutique PBR black-and-gold room nameplate with real 3D brushed-brass metallic bezel (clear of track rail at y = 2.63!)
   const signTex = makeWallSignTexture(roomTitle, roomSubtitle);
-  const signMat = new THREE.MeshStandardMaterial({
+  const signMat = new THREE.MeshPhysicalMaterial({
     map: signTex,
-    roughness: 0.36,
+    normalMap: mats.blackGraniteTop.normalMap,
+    normalScale: new THREE.Vector2(0.18, 0.18),
+    roughnessMap: mats.blackGraniteTop.roughnessMap,
+    roughness: 1.0,
     metalness: 0.26,
-    envMapIntensity: 0.85,
+    clearcoat: 0.40,
+    clearcoatRoughness: 0.16,
+    envMapIntensity: 0.62,
   });
   ownedTextures.push(signTex);
   ownedMaterials.push(signMat);
+  const signBezel = new THREE.Mesh(new THREE.BoxGeometry(1.396, 0.276, 0.022), mats.brushedBrass);
+  signBezel.position.set(0, DOOR_H + 0.24, 0.086);
+  grp.add(signBezel);
   const sign = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.24, 0.032), signMat);
   sign.position.set(0, DOOR_H + 0.24, 0.095);
   grp.add(sign);
@@ -693,21 +818,28 @@ function buildAdjoiningRoomPortalPreview(mats, targetRoomMeta, floorMat, plaster
   const pd = 3.2;
   const ph = WALL_SPRING_H + 0.55;
 
-  // Continuing warm Old Jaffa cream tiled floor
-  const fl = new THREE.Mesh(new THREE.PlaneGeometry(pw, pd), floorMat);
+  const scalePlaneUvs = (geo, sx, sy) => {
+    const u = geo.attributes.uv;
+    for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * sx, u.getY(i) * sy);
+    u.needsUpdate = true;
+    return geo;
+  };
+
+  // Continuing warm Old Jaffa cream tiled floor (exact 1.24 m per 2x2 tile sheet!)
+  const fl = new THREE.Mesh(scalePlaneUvs(new THREE.PlaneGeometry(pw, pd), pw / 1.24, pd / 1.24), floorMat);
   fl.rotation.x = -Math.PI / 2;
   fl.position.set(0, 0.001, -pd * 0.5 - 0.06);
   grp.add(fl);
 
   // Whitewashed plaster rear & side walls of adjoining boutique chamber
-  const backWall = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), plasterMat);
+  const backWall = new THREE.Mesh(scalePlaneUvs(new THREE.PlaneGeometry(pw, ph), pw / 1.65, ph / 1.65), plasterMat);
   backWall.position.set(0, ph * 0.5, -pd - 0.06);
   grp.add(backWall);
-  const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(pd, ph), plasterMat);
+  const leftWall = new THREE.Mesh(scalePlaneUvs(new THREE.PlaneGeometry(pd, ph), pd / 1.65, ph / 1.65), plasterMat);
   leftWall.rotation.y = Math.PI / 2;
   leftWall.position.set(-pw * 0.5, ph * 0.5, -pd * 0.5 - 0.06);
   grp.add(leftWall);
-  const rightWall = new THREE.Mesh(new THREE.PlaneGeometry(pd, ph), plasterMat);
+  const rightWall = new THREE.Mesh(scalePlaneUvs(new THREE.PlaneGeometry(pd, ph), pd / 1.65, ph / 1.65), plasterMat);
   rightWall.rotation.y = -Math.PI / 2;
   rightWall.position.set(pw * 0.5, ph * 0.5, -pd * 0.5 - 0.06);
   grp.add(rightWall);
@@ -742,18 +874,27 @@ function buildAdjoiningRoomPortalPreview(mats, targetRoomMeta, floorMat, plaster
   grp.userData.pedestalTops = pedestalTops;
   grp.userData.previewSculptGroup = previewSculptGroup;
 
-  // Adjoining room illuminated wall plaque inside the far wall of the chamber
+  // Adjoining room illuminated PBR wall plaque with metallic brushed-brass bezel inside far chamber
   const signTex = makeWallSignTexture(targetRoomMeta.label, targetRoomMeta.wingLabel);
-  const signMat = new THREE.MeshStandardMaterial({
+  const signMat = new THREE.MeshPhysicalMaterial({
     map: signTex,
+    normalMap: mats.blackGraniteTop.normalMap,
+    normalScale: new THREE.Vector2(0.18, 0.18),
+    roughnessMap: mats.blackGraniteTop.roughnessMap,
     emissive: new THREE.Color(0xffe8bd),
     emissiveMap: signTex,
-    emissiveIntensity: 0.32,
-    roughness: 0.4,
-    metalness: 0.2,
+    emissiveIntensity: 0.30,
+    roughness: 1.0,
+    metalness: 0.22,
+    clearcoat: 0.38,
+    clearcoatRoughness: 0.18,
+    envMapIntensity: 0.60,
   });
   ownedTextures.push(signTex);
   ownedMaterials.push(signMat);
+  const plaqueBezel = new THREE.Mesh(new THREE.BoxGeometry(1.59, 0.42, 0.022), mats.brushedBrass);
+  plaqueBezel.position.set(0, 1.88, -pd - 0.026);
+  grp.add(plaqueBezel);
   const plaque = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.38, 0.03), signMat);
   plaque.position.set(0, 1.88, -pd - 0.02);
   grp.add(plaque);
@@ -1040,7 +1181,7 @@ function buildSandstoneStorefrontArch(mats, archW = 1.54, sillY = 0.86, springY 
     const vDepth = isKeystone ? 0.118 : (k % 2 === 0 ? 0.098 : 0.090);
     if (isKeystone) keystoneFrontZ = 0.004 + vDepth;
     const vMesh = new THREE.Mesh(
-      buildTaperedVoussoirGeometry(r + 0.002, rOut, ang0, ang1, vDepth),
+      buildTaperedVoussoirGeometry(r + 0.002, rOut, ang0, ang1, vDepth, k + 5),
       mats.kurkarStone
     );
     vMesh.position.set(0, springY, 0.004);
@@ -1049,15 +1190,15 @@ function buildSandstoneStorefrontArch(mats, archW = 1.54, sillY = 0.86, springY 
     grp.add(vMesh);
   }
 
-  // Carved Old Jaffa Stone Rosette Medallion protruding cleanly proud of keystone front face (zero coplanar Z-fighting!)
+  // Carved Old Jaffa 8-Pointed Geometric Star Limestone Rosette Medallion (ref2.jpg! 2mm cleanly proud of disc -> zero Z-fighting!)
   const rosetteY = springY + r + stoneThick * 0.56;
-  const rosette = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.094, 0.026, 24), mats.creamTrim);
+  const rosette = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.094, 0.026, 28), mats.kurkarStone);
   rosette.rotation.x = Math.PI / 2;
   rosette.position.set(0, rosetteY, keystoneFrontZ + 0.011);
   grp.add(rosette);
-  const rosetteRing = new THREE.Mesh(new THREE.TorusGeometry(0.072, 0.010, 8, 24), mats.kurkarStone);
-  rosetteRing.position.set(0, rosetteY, keystoneFrontZ + 0.025);
-  grp.add(rosetteRing);
+  const rosetteFace = new THREE.Mesh(new THREE.CircleGeometry(0.087, 32), mats.jaffaRosette);
+  rosetteFace.position.set(0, rosetteY, keystoneFrontZ + 0.026);
+  grp.add(rosetteFace);
 
   // Alternating rough-hewn sandstone side jamb quoin blocks flanking the window down to floor (proud of z = +0.003!)
   const jambCourses = 7;
@@ -1510,8 +1651,9 @@ function buildDrawerShowcaseCounter(mats, w, h, d, useCarrara = false) {
   const bodyH = h - topH;
 
   // Recessed cream kick base
-  const kick = new THREE.Mesh(new THREE.BoxGeometry(w - 0.04, 0.07, d - 0.04), mats.creamTrim);
+  const kick = new THREE.Mesh(new THREE.BoxGeometry(w - 0.04, 0.07, d - 0.04), mats.creamMolding);
   kick.position.set(0, 0.035, 0);
+  kick.castShadow = true;
   kick.receiveShadow = true;
   grp.add(kick);
 
@@ -2204,7 +2346,7 @@ export function buildGalleryRoom({
   isWebGL2 = true,
   msaaSamples = 4,
 }) {
-  const mats = getArchMaterials();
+  const mats = getArchMaterials(assetVersion, onTextureReady);
   const layout = computeBoutiqueLayout(roomMeta.id, products);
   const {
     width,
@@ -2244,47 +2386,24 @@ export function buildGalleryRoom({
   const invisibleHitMat = new THREE.MeshStandardMaterial({ visible: false });
   ownedMaterials.push(invisibleHitMat);
 
-  // 1. Warm Cream-Sandstone Old Jaffa Ceramic Floor Tiles (ref1.jpg — crisp PBR multi-map, fast zero-POM!)
-  const floorMat = makeTiledPBRMat(
-    getJaffaTileFloorTextures(width / 1.8, depth / 1.8),
-    {
-      physical: true,
-      color: 0xdecbb0,
-      normalScale: 0.58,
-      aoMapIntensity: 0.78,
-      metalness: 0.01,
-      roughness: 0.88,
-      clearcoat: 0.18,
-      clearcoatRoughness: 0.28,
-      reflectivity: 0.52,
-      envMapIntensity: 0.32,
-    },
-    ownedTextures,
-    ownedMaterials
-  );
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), floorMat);
+  // 1. Warm Cream-Travertine Honed/Satin-Glazed Old Jaffa Floor Tiles (shared 1024px photographic PBR — 62cm tiles!)
+  const floorMat = mats.floorTile;
+  const floorGeo = new THREE.PlaneGeometry(width, depth);
+  const floorUv = floorGeo.attributes.uv;
+  const tileRepX = width / 1.24;
+  const tileRepY = depth / 1.24;
+  for (let i = 0; i < floorUv.count; i++) {
+    floorUv.setXY(i, floorUv.getX(i) * tileRepX, floorUv.getY(i) * tileRepY);
+  }
+  floorUv.needsUpdate = true;
+  const floor = new THREE.Mesh(floorGeo, floorMat);
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   floor.name = 'boutique-jaffa-tile-floor';
   root.add(floor);
 
-  // 2. Shared Hand-Troweled Whitewashed Old Jaffa Lime-Plaster Material (ONE fast PBR shader shared by walls & vault!)
-  // FrontSide faces inward on all 4 perforated walls, vault, and adjoining portals so the recessed East planar
-  // mirror's virtualCamera cleanly sees through the back of eastWall without plaster backface artifacts!
-  const sharedPlasterMat = makeTiledPBRMat(
-    getJaffaWhitewashPlasterTextures(2.8, 1.4),
-    {
-      color: 0xf1eadc,
-      normalScale: 0.42,
-      aoMapIntensity: 0.44,
-      metalness: 0.01,
-      roughness: 0.96,
-      envMapIntensity: 0.26,
-      side: THREE.FrontSide,
-    },
-    ownedTextures,
-    ownedMaterials
-  );
+  // 2. Shared Hand-Troweled Whitewashed Old Jaffa Lime-Plaster Material (1024px photographic PBR + velvety lime sheen!)
+  const sharedPlasterMat = mats.jaffaPlaster;
 
   // Build perforated wall geometry (real physical cutouts for arched windows, alcoves & open doorway portals!)
   const addPerforatedWall = (wallLen, pos, rotY, openings = []) => {
@@ -2315,7 +2434,7 @@ export function buildGalleryRoom({
     const geo = new THREE.ShapeGeometry(shape, 32);
     const uvAttr = geo.attributes.uv;
     for (let i = 0; i < uvAttr.count; i++) {
-      uvAttr.setXY(i, (uvAttr.getX(i) + wallLen * 0.5) / 2.6, uvAttr.getY(i) / 2.6);
+      uvAttr.setXY(i, (uvAttr.getX(i) + wallLen * 0.5) / 1.65, uvAttr.getY(i) / 1.65);
     }
     uvAttr.needsUpdate = true;
 
@@ -2323,13 +2442,13 @@ export function buildGalleryRoom({
     mesh.receiveShadow = true;
     wg.add(mesh);
 
-    // Subtle warm ceramic baseboard skirting broken cleanly at floor-level doorways
+    // Subtle warm satin ceramic baseboard skirting broken cleanly at floor-level doorways
     const doorOpenings = openings.filter((o) => o.sillY <= 0.05).sort((a, b) => a.cx - b.cx);
     let curX = -wallLen * 0.5;
     const addSkirtSeg = (x0, x1) => {
       const segW = x1 - x0;
       if (segW < 0.08) return;
-      const sk = new THREE.Mesh(new THREE.BoxGeometry(segW, 0.10, 0.024), mats.creamTrim);
+      const sk = new THREE.Mesh(new THREE.BoxGeometry(segW, 0.10, 0.024), mats.creamMolding);
       sk.position.set((x0 + x1) * 0.5, 0.05, 0.012);
       sk.receiveShadow = true;
       wg.add(sk);
@@ -2381,29 +2500,38 @@ export function buildGalleryRoom({
 
   // Clean continuous whitewashed Mediterranean corners (matching ref1.jpg — no distracting corner wooden-looking posts!)
 
-  // 3. Whitewashed Groin-Vaulted / Barrel-Vaulted Old Jaffa Stone Ceiling (ref1.jpg overhead!)
+  // 3. Whitewashed Groin-Vaulted / Barrel-Vaulted Old Jaffa Stone Ceiling with Smooth Architectural Cove AO (ref1.jpg!)
   const vaultRise = CEILING_H - WALL_SPRING_H;
   const vaultSegs = 20;
-  const vaultMat = sharedPlasterMat;
+  const vaultMat = mats.jaffaPlasterVault;
 
   // Build smooth longitudinal vaulted barrel ceiling mesh spanning X = [-width/2, +width/2] across full depth Z
   const vGeo = new THREE.BufferGeometry();
   const vPos = [];
   const vUv = [];
+  const vCol = [];
   const vIdx = [];
-  const zSlices = Math.max(4, Math.round(depth / 1.8));
+  const zSlices = Math.max(6, Math.round(depth / 1.4));
+  const nVaultBays = Math.max(2, Math.round(depth / 3.1));
   for (let zi = 0; zi <= zSlices; zi++) {
     const tz = zi / zSlices;
     const z = -depth * 0.5 + tz * depth;
+    const endDist = Math.min(tz, 1 - tz); // subtle end-gable wall corner AO
+    const endAo = 0.90 + 0.10 * Math.min(1, endDist * 4.5);
     for (let xi = 0; xi <= vaultSegs; xi++) {
       const tx = xi / vaultSegs;
       const ang = Math.PI * (1 - tx); // PI (-X wall) -> 0 (+X wall)
       const x = Math.cos(ang) * (width * 0.5);
-      // Graceful elliptical Mediterranean stone vault + subtle cross-vault bay undulation
-      const bayWave = Math.abs(Math.sin(tz * Math.PI * Math.max(2, Math.round(depth / 3.0))));
-      const y = WALL_SPRING_H + Math.sin(ang) * vaultRise * (0.94 + 0.06 * bayWave);
+      const archLift = Math.sin(ang);
+      const bayWave = Math.abs(Math.sin(tz * Math.PI * nVaultBays));
+      const y = WALL_SPRING_H + archLift * vaultRise * (0.94 + 0.06 * bayWave);
       vPos.push(x, y, z);
-      vUv.push(tx * (width / 2.6), tz * (depth / 2.6));
+      vUv.push(tx * (width / 1.65), tz * (depth / 1.65));
+      // Soft realistic architectural cove & transverse-bay ambient occlusion (subtle warm shadow in spring crease!)
+      const springAo = 0.85 + 0.15 * Math.pow(archLift, 0.55);
+      const bayAo = 0.94 + 0.06 * bayWave;
+      const ao = springAo * bayAo * endAo;
+      vCol.push(ao, ao * 0.992, ao * 0.978);
     }
   }
   const stride = vaultSegs + 1;
@@ -2418,6 +2546,7 @@ export function buildGalleryRoom({
   }
   vGeo.setAttribute('position', new THREE.Float32BufferAttribute(vPos, 3));
   vGeo.setAttribute('uv', new THREE.Float32BufferAttribute(vUv, 2));
+  vGeo.setAttribute('color', new THREE.Float32BufferAttribute(vCol, 3));
   vGeo.setIndex(vIdx);
   vGeo.computeVertexNormals();
   const vaultMesh = new THREE.Mesh(vGeo, vaultMat);
@@ -2436,19 +2565,18 @@ export function buildGalleryRoom({
   const tympGeo = new THREE.ShapeGeometry(tympShape, 20);
   const tympUv = tympGeo.attributes.uv;
   for (let i = 0; i < tympUv.count; i++) {
-    tympUv.setXY(i, (tympUv.getX(i) + width * 0.5) / width, (tympUv.getY(i) - WALL_SPRING_H) / vaultRise);
+    tympUv.setXY(i, (tympUv.getX(i) + width * 0.5) / 1.65, (tympUv.getY(i) - WALL_SPRING_H) / 1.65);
   }
   tympUv.needsUpdate = true;
-  const northTymp = new THREE.Mesh(tympGeo, vaultMat);
+  const northTymp = new THREE.Mesh(tympGeo, sharedPlasterMat);
   northTymp.position.z = -depth * 0.5;
   root.add(northTymp);
-  const southTymp = new THREE.Mesh(tympGeo, vaultMat);
+  const southTymp = new THREE.Mesh(tympGeo, sharedPlasterMat);
   southTymp.position.z = depth * 0.5;
   southTymp.rotation.y = Math.PI;
   root.add(southTymp);
 
   // Sculpted transverse whitewashed plaster vault ribs dividing the ceiling into intimate Old Jaffa bays (ref1.jpg!)
-  const nVaultBays = Math.max(2, Math.round(depth / 3.1));
   for (let b = 1; b < nVaultBays; b++) {
     const rz = -depth * 0.5 + (b / nVaultBays) * depth;
     const ribPts = [];
@@ -2541,15 +2669,25 @@ export function buildGalleryRoom({
     const midZ = (eastAlcoves[i].z + eastAlcoves[i + 1].z) * 0.5;
     const fTex = createAtelierFrameTexture(i);
     ownedTextures.push(fTex);
-    const fMat = new THREE.MeshStandardMaterial({ map: fTex, roughness: 0.55, metalness: 0.05, envMapIntensity: 0.5 });
+    const fMat = new THREE.MeshPhysicalMaterial({
+      map: fTex,
+      roughness: 0.42,
+      metalness: 0.04,
+      clearcoat: 0.85,
+      clearcoatRoughness: 0.06,
+      envMapIntensity: 0.72,
+    });
     ownedMaterials.push(fMat);
     const frameGrp = new THREE.Group();
     frameGrp.position.set(width * 0.5 - 0.025, 2.02, midZ);
     frameGrp.rotation.y = -Math.PI / 2;
     const border = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.42, 0.022), mats.honedBasalt);
     frameGrp.add(border);
-    const art = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.38), fMat);
-    art.position.z = 0.013;
+    const brassFillet = new THREE.Mesh(new THREE.BoxGeometry(0.294, 0.394, 0.004), mats.brushedBrass);
+    brassFillet.position.z = 0.013;
+    frameGrp.add(brassFillet);
+    const art = new THREE.Mesh(new THREE.PlaneGeometry(0.278, 0.378), fMat);
+    art.position.z = 0.017;
     frameGrp.add(art);
     root.add(frameGrp);
   }
@@ -2719,14 +2857,19 @@ export function buildGalleryRoom({
   // Batch A: Round Classical Cream-White Columns (ref1.jpg right wall & ref2.jpg left!)
   if (roundCols.length > 0) {
     const n = roundCols.length;
-    const imBase = new THREE.InstancedMesh(unitCylGeo, mats.creamTrim, n);
+    const imBase = new THREE.InstancedMesh(unitCylGeo, mats.creamMolding, n);
     const imBaseRing = new THREE.InstancedMesh(unitCylGeo, mats.creamLacquer, n);
     const imShaft = new THREE.InstancedMesh(unitCylGeo, mats.creamLacquer, n);
-    const imCapMold = new THREE.InstancedMesh(unitCylGeo, mats.creamTrim, n);
+    const imCapMold = new THREE.InstancedMesh(unitCylGeo, mats.creamMolding, n);
     const imTopBlk = new THREE.InstancedMesh(unitCylGeo, mats.blackGraniteTop, n);
     const imTopCar = new THREE.InstancedMesh(unitCylGeo, mats.carraraTop, n);
+    imBase.castShadow = !isMegaRoom;
+    imBase.receiveShadow = true;
     imShaft.castShadow = !isMegaRoom;
     imShaft.receiveShadow = true;
+    imCapMold.castShadow = !isMegaRoom;
+    imTopBlk.castShadow = !isMegaRoom;
+    imTopCar.castShadow = !isMegaRoom;
     imTopBlk.receiveShadow = true;
     imTopCar.receiveShadow = true;
 
@@ -2766,14 +2909,19 @@ export function buildGalleryRoom({
   // Batch B: Tapered Square Cream Boutique Pedestals (ref1.jpg mid-left & ref2.jpg right!)
   if (squareCols.length > 0) {
     const n = squareCols.length;
-    const imBase = new THREE.InstancedMesh(unitBoxGeo, mats.creamTrim, n);
+    const imBase = new THREE.InstancedMesh(unitBoxGeo, mats.creamMolding, n);
     const imStep = new THREE.InstancedMesh(unitBoxGeo, mats.creamLacquer, n);
     const imShaft = new THREE.InstancedMesh(unitBoxGeo, mats.creamLacquer, n);
-    const imCrown = new THREE.InstancedMesh(unitBoxGeo, mats.creamTrim, n);
+    const imCrown = new THREE.InstancedMesh(unitBoxGeo, mats.creamMolding, n);
     const imTopBlk = new THREE.InstancedMesh(unitBoxGeo, mats.blackGraniteTop, n);
     const imTopCar = new THREE.InstancedMesh(unitBoxGeo, mats.carraraTop, n);
+    imBase.castShadow = !isMegaRoom;
+    imBase.receiveShadow = true;
     imShaft.castShadow = !isMegaRoom;
     imShaft.receiveShadow = true;
+    imCrown.castShadow = !isMegaRoom;
+    imTopBlk.castShadow = !isMegaRoom;
+    imTopCar.castShadow = !isMegaRoom;
     imTopBlk.receiveShadow = true;
     imTopCar.receiveShadow = true;
 
@@ -2866,25 +3014,38 @@ export function buildGalleryRoom({
       plinthGroup.add(plinthOccluder);
     }
 
-    // Crisp understated boutique price card mounted cleanly on column front or shelf/counter lip!
+    // Crisp PBR boutique price card with metallic brushed-brass backing bezel (hides cleanly with price filter!)
     const labelMat = getSharedLabelMaterial(product);
-    const labelMesh = new THREE.Mesh(unitPlaneGeo, labelMat);
+    const labelGroup = new THREE.Group();
+    let cardW = 0.155;
+    let cardH = 0.048;
     if (kind === 'column') {
       const pw = plinthW || 0.38;
-      labelMesh.scale.set(Math.min(pw * 0.56, 0.20), 0.062, 1);
-      labelMesh.position.set(0, y - 0.105, pw * 0.5 + 0.008);
-      labelMesh.rotation.x = -0.14;
+      cardW = Math.min(pw * 0.56, 0.20);
+      cardH = 0.062;
+      labelGroup.position.set(0, y - 0.105, pw * 0.5 + 0.011);
+      labelGroup.rotation.x = -0.14;
     } else if (isJewellery) {
-      labelMesh.scale.set(0.095, 0.030, 1);
-      labelMesh.position.set(0, y + 0.016, 0.072);
-      labelMesh.rotation.x = -0.45;
+      cardW = 0.095;
+      cardH = 0.030;
+      labelGroup.position.set(0, y + 0.018, 0.072);
+      labelGroup.rotation.x = -0.45;
     } else {
       const cardZ = kind === 'island-item' ? Math.min(0.24, footL * 0.5 + 0.07) : Math.min(0.14, footL * 0.5 + 0.05);
-      labelMesh.scale.set(0.155, 0.048, 1);
-      labelMesh.position.set(0, y + 0.022, cardZ);
-      labelMesh.rotation.x = -0.42;
+      cardW = 0.155;
+      cardH = 0.048;
+      labelGroup.position.set(0, y + 0.024, cardZ);
+      labelGroup.rotation.x = -0.42;
     }
-    plinthGroup.add(labelMesh);
+    const brassBezel = new THREE.Mesh(unitBoxGeo, mats.brushedBrass);
+    brassBezel.scale.set(cardW + 0.008, cardH + 0.008, 0.004);
+    brassBezel.position.set(0, 0, -0.003);
+    labelGroup.add(brassBezel);
+    const labelMesh = new THREE.Mesh(unitPlaneGeo, labelMat);
+    labelMesh.scale.set(cardW, cardH, 1);
+    labelMesh.position.set(0, 0, 0.0005);
+    labelGroup.add(labelMesh);
+    plinthGroup.add(labelGroup);
 
     // Real Blender-built .glb sculpture sitting flush on ySurface!
     const distFromEntrance = Math.hypot(x - entranceSpawn.pos.x, z - entranceSpawn.pos.z);
@@ -2949,7 +3110,7 @@ export function buildGalleryRoom({
     const entry = {
       hitMesh,
       labelMesh,
-      plinthPickMeshes: plinthOccluder ? [plinthOccluder, labelMesh] : [labelMesh],
+      plinthPickMeshes: plinthOccluder ? [plinthOccluder, labelMesh, brassBezel] : [labelMesh, brassBezel],
       isWallMounted: false,
       instStandRecords: entryInstRecords.get(pl) || null,
       collider: plinthCollider,
@@ -3004,10 +3165,17 @@ export function buildGalleryRoom({
     mountGroup.add(picArm);
 
     const labelMat = getSharedLabelMaterial(product);
+    const wallLabelGroup = new THREE.Group();
+    wallLabelGroup.position.set(0, -hM * 0.5 - 0.11, 0.018);
+    const wallBrassBezel = new THREE.Mesh(unitBoxGeo, mats.brushedBrass);
+    wallBrassBezel.scale.set(0.210, 0.072, 0.005);
+    wallBrassBezel.position.set(0, 0, -0.0035);
+    wallLabelGroup.add(wallBrassBezel);
     const labelMesh = new THREE.Mesh(unitPlaneGeo, labelMat);
     labelMesh.scale.set(0.20, 0.062, 1);
-    labelMesh.position.set(0, -hM * 0.5 - 0.11, 0.015);
-    mountGroup.add(labelMesh);
+    labelMesh.position.set(0, 0, 0.0005);
+    wallLabelGroup.add(labelMesh);
+    mountGroup.add(wallLabelGroup);
 
     const hitMesh = new THREE.Mesh(unitBoxGeo, invisibleHitMat);
     hitMesh.scale.set(Math.max(wM + 0.10, 0.28), Math.max(hM + 0.14, 0.28), Math.max(lM + 0.12, 0.14));
@@ -3024,7 +3192,7 @@ export function buildGalleryRoom({
     const entry = {
       hitMesh,
       labelMesh,
-      plinthPickMeshes: [labelMesh, picBar, picArm],
+      plinthPickMeshes: [labelMesh, wallBrassBezel, picBar, picArm],
       isWallMounted: true,
       instStandRecords: null,
       collider: null,
@@ -3086,12 +3254,12 @@ export function buildGalleryRoom({
     root.add(imCan, imCob);
   }
 
-  // 12. Warm Intimate Old Jaffa Boutique Lighting Rig (ref1.jpg: 3000K Halogen Track Light Pools + Deep Warm Modeling!)
-  const hemi = new THREE.HemisphereLight(0xffe7c2, 0x5c4a35, 0.36);
+  // 12. Warm Intimate Old Jaffa Boutique Lighting Rig (ref1.jpg: 3000K Halogen Track Light Pools + Soft Architectural Shadows!)
+  const hemi = new THREE.HemisphereLight(0xfff1dc, 0x6e5c45, 0.32);
   root.add(hemi);
 
-  const keyLight = new THREE.DirectionalLight(0xffe5b8, 0.74);
-  keyLight.position.set(-width * 0.35, CEILING_H + 1.8, depth * 0.22);
+  const keyLight = new THREE.DirectionalLight(0xffe7c2, 0.78);
+  keyLight.position.set(-width * 0.38, CEILING_H + 1.8, depth * 0.22);
   keyLight.castShadow = true;
   keyLight.shadow.mapSize.set(2048, 2048);
   const shSpan = Math.max(width, depth) * 0.62;
@@ -3101,29 +3269,30 @@ export function buildGalleryRoom({
   keyLight.shadow.camera.bottom = -shSpan;
   keyLight.shadow.camera.near = 0.4;
   keyLight.shadow.camera.far = 18;
-  keyLight.shadow.bias = -0.0004;
-  keyLight.shadow.normalBias = 0.02;
+  keyLight.shadow.bias = -0.00025;
+  keyLight.shadow.normalBias = 0.016;
+  keyLight.shadow.radius = 2.6;
   root.add(keyLight);
 
   // Two focused warm halogen gallery spotlights accentuating centerpieces, West stone arch & column parade
   const spotDefs = [
     // East alcove & column parade warm light cone
-    [width * 0.5 - 0.55, 2.52, -depth * 0.08, width * 0.5, 1.22, -depth * 0.14, 20.0, 0.72],
+    [width * 0.5 - 0.55, 2.58, -depth * 0.08, width * 0.5, 1.22, -depth * 0.14, 22.0, 0.74],
     // Center foreground showcase island & West sandstone storefront arch
-    [-width * 0.10, 2.68, depth * 0.12, -width * 0.28, 1.02, -depth * 0.04, 22.0, 0.76],
+    [-width * 0.10, 2.66, depth * 0.12, -width * 0.28, 1.02, -depth * 0.04, 24.0, 0.78],
   ];
   for (const [px, py, pz, tx, ty, tz, intensity, angle] of spotDefs) {
-    const sp = new THREE.SpotLight(0xffdda2, intensity, 10.5, angle, 0.84, 1.55);
+    const sp = new THREE.SpotLight(0xffdfa6, intensity, 10.5, angle, 0.84, 1.55);
     sp.position.set(px, py, pz);
     sp.target.position.set(tx, ty, tz);
     root.add(sp);
     root.add(sp.target);
   }
 
-  // Two tight wall-grazing warm halogen point lights (38 cm off upper walls, decay 2.0 -> crisp ref1.jpg light pools at minimal GPU cost!)
+  // Two tight wall-grazing warm halogen point lights (38 cm off upper walls, decay 2.0 -> crisp ref1.jpg light pools!)
   const washPoints = [
-    [width * 0.5 - 0.38, 2.38, depth * 0.16, 0xffdca0, 8.5],
-    [-width * 0.16, 2.38, -depth * 0.5 + 0.42, 0xffe0aa, 8.5],
+    [width * 0.5 - 0.38, 2.48, depth * 0.16, 0xffdea4, 11.5],
+    [-width * 0.16, 2.48, -depth * 0.5 + 0.42, 0xffe2ae, 11.5],
   ];
   for (const [lx, ly, lz, hex, intensity] of washPoints) {
     const pt = new THREE.PointLight(hex, intensity, 5.8, 2.0);

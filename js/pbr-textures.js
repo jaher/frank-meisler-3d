@@ -13,6 +13,10 @@
 import * as THREE from 'three';
 
 const _CACHE = new Map();
+const _PHOTO_PBR_CACHE = new Map();
+const _PHOTO_PBR_LISTENERS = new Set();
+let _photoTexturesPending = 0;
+let _photoTexturesTotal = 0;
 
 const ARCH_TEX_SIZE = 512;
 let _maxAniso = 8;
@@ -29,6 +33,92 @@ export function setTextureAnisotropy(maxAniso) {
       }
     }
   }
+  for (const bundle of _PHOTO_PBR_CACHE.values()) {
+    if (!bundle) continue;
+    for (const k of ['map', 'normalMap', 'ormMap']) {
+      const tex = bundle[k];
+      if (tex && tex.isTexture) {
+        tex.anisotropy = _maxAniso;
+        tex.needsUpdate = true;
+      }
+    }
+  }
+}
+
+export function areArchPbrTexturesLoaded() {
+  return _photoTexturesTotal > 0 && _photoTexturesPending === 0;
+}
+
+/**
+ * Load & cache a shared photorealistic WebP PBR texture set from assets/textures/pbr/:
+ *   - {baseName}_albedo.webp (sRGB albedo map)
+ *   - {baseName}_normal.webp (linear tangent-space normal map)
+ *   - {baseName}_orm.webp    (linear glTF ORM: R=AO, G=Roughness, B=Height, channel=0!)
+ * Shared once across all 18 rooms -> zero per-room texture clones or GPU leaks.
+ */
+export function getPhotoPBRTextures(baseName, assetVersion = '', { clamp = false, onLoaded = null } = {}) {
+  if (onLoaded) _PHOTO_PBR_LISTENERS.add(onLoaded);
+  const key = `${baseName}:${clamp ? 'clamp' : 'rep'}`;
+  if (_PHOTO_PBR_CACHE.has(key)) {
+    const existing = _PHOTO_PBR_CACHE.get(key);
+    if (existing.pending === 0 && onLoaded) {
+      queueMicrotask(() => onLoaded());
+    }
+    return existing;
+  }
+
+  const loader = new THREE.TextureLoader();
+  const q = assetVersion ? `?v=${assetVersion}` : '';
+  const wrap = clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+
+  const entry = {
+    map: null,
+    normalMap: null,
+    ormMap: null,
+    roughnessMap: null,
+    aoMap: null,
+    pending: 3,
+    shared: true,
+  };
+  _photoTexturesTotal += 3;
+  _photoTexturesPending += 3;
+
+  const onTexDone = (tex) => {
+    tex.anisotropy = _maxAniso;
+    tex.needsUpdate = true;
+    entry.pending = Math.max(0, entry.pending - 1);
+    _photoTexturesPending = Math.max(0, _photoTexturesPending - 1);
+    for (const cb of _PHOTO_PBR_LISTENERS) {
+      try { cb(); } catch { /* ignore */ }
+    }
+  };
+
+  const prep = (url, isColor, isOrm = false) => {
+    const tex = loader.load(
+      url,
+      (loaded) => onTexDone(loaded),
+      undefined,
+      () => onTexDone(tex)
+    );
+    tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    tex.wrapS = wrap;
+    tex.wrapT = wrap;
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.anisotropy = _maxAniso;
+    if (isOrm) tex.channel = 0; // Explicitly sample UV0 for aoMap (Three.js r170 defaults aoMap to uv1!)
+    return tex;
+  };
+
+  entry.map = prep(`assets/textures/pbr/${baseName}_albedo.webp${q}`, true, false);
+  entry.normalMap = prep(`assets/textures/pbr/${baseName}_normal.webp${q}`, false, false);
+  entry.ormMap = prep(`assets/textures/pbr/${baseName}_orm.webp${q}`, false, true);
+  entry.roughnessMap = entry.ormMap;
+  entry.aoMap = entry.ormMap;
+
+  _PHOTO_PBR_CACHE.set(key, entry);
+  return entry;
 }
 
 export function getTextureAnisotropy() {
@@ -128,6 +218,7 @@ function buildNormalDataTexture(height, size, strength = 2.0) {
 
   const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
   tex.colorSpace = THREE.NoColorSpace;
+  tex.channel = 0; // Ensure aoMap samples UV0 cleanly on built-in geometries without uv1!
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.generateMipmaps = true;
@@ -150,6 +241,7 @@ function buildGrayDataTexture(arr, size) {
   }
   const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
   tex.colorSpace = THREE.NoColorSpace;
+  tex.channel = 0; // Ensure aoMap samples UV0 cleanly on built-in geometries without uv1!
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.generateMipmaps = true;
