@@ -18,7 +18,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261214-02';
+import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261214-03';
 
 const DRACO_DECODER_PATH = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 
@@ -1377,6 +1377,177 @@ export function getPreloadedLod1Clone(roomId, product, assetVersion) {
   holder.userData.castShadow = false;
   fitCloneIntoContainer(holder, rec.scene, product, 1);
   return holder;
+}
+
+/**
+ * Create a lightweight neighbor-room sculpture container that attaches ONLY resident `_lod1Cache`
+ * `sharedAsset` clones (0 extra downloads, 0 extra VRAM!) and hydrates cleanly when preload finishes.
+ */
+export function buildNeighborGlbSculpture(roomId, product, assetVersion) {
+  const container = new THREE.Group();
+  const fname = skuToFilename(product.sku);
+  const skuKey = `${roomId}:${fname}`;
+
+  container.name = `glb-${fname}`;
+  container.userData.roomId = roomId;
+  container.userData.product = product;
+  container.userData.assetVersion = assetVersion;
+  container.userData.roomEpoch = -1;
+  container.userData.skuKey = skuKey;
+  container.userData.lodLevel = -1;
+  container.userData.isNeighbor = true;
+  container.userData.glbLoaded = false;
+  container.userData.syncLoaded = false;
+  container.userData.castShadow = false;
+
+  const lod1Url = getLod1GlbUrl(roomId, product, assetVersion);
+  const cachedLod1 = _lod1Cache.get(lod1Url);
+  if (cachedLod1 && cachedLod1.roomId === roomId && cachedLod1.scene) {
+    fitCloneIntoContainer(container, cachedLod1.scene, product, 1);
+    container.userData.syncLoaded = true;
+  }
+  container.userData.readyPromise = Promise.resolve(container);
+  return container;
+}
+
+/**
+ * Populate any still-empty containers in a mounted real neighbor room once its LOD1 preload arrives.
+ * Zero extra GPU textures/geometries — clones strictly from `_lod1Cache`.
+ */
+export function hydrateNeighborRoomSculptures(room, roomId, assetVersion) {
+  if (!room?.interactables?.length) return 0;
+  let hydrated = 0;
+  for (let i = 0; i < room.interactables.length; i++) {
+    const entry = room.interactables[i];
+    const c = entry.sculpture;
+    if (!c || c.userData?.glbLoaded) continue;
+    const prod = entry.product;
+    const lod1Url = getLod1GlbUrl(roomId, prod, assetVersion);
+    const rec = _lod1Cache.get(lod1Url);
+    if (rec && rec.roomId === roomId && rec.scene) {
+      c.userData.castShadow = false;
+      fitCloneIntoContainer(c, rec.scene, prod, 1);
+      c.userData.syncLoaded = true;
+      hydrated++;
+    }
+  }
+  return hydrated;
+}
+
+/**
+ * Safely demote an active room's sculpture containers to neighbor mode BEFORE `disposeNonAdjacentRooms`
+ * frees excess LOD0 GPU assets: swaps every LOD0 clone down to its resident `_lod1Cache` clone so the
+ * demoted room remains 100% visible & valid behind the open archway with ZERO dangling GPU references!
+ */
+export function demoteActiveRoomToNeighbor(room, assetVersion) {
+  if (!room?.interactables?.length) return;
+  for (let i = 0; i < room.interactables.length; i++) {
+    const entry = room.interactables[i];
+    const c = entry.sculpture;
+    if (!c) continue;
+    const prod = entry.product;
+    const rid = c.userData.roomId || room.roomId;
+    c.userData.isNeighbor = true;
+    c.userData.roomEpoch = -1;
+    c.userData.castShadow = false;
+
+    if (c.userData.lodLevel === 0) {
+      const lod1Url = getLod1GlbUrl(rid, prod, assetVersion);
+      const lod1Rec = _lod1Cache.get(lod1Url);
+      if (lod1Rec && lod1Rec.scene) {
+        fitCloneIntoContainer(c, lod1Rec.scene, prod, 1);
+      } else {
+        while (c.children.length > 0) c.remove(c.children[0]);
+        c.userData.glbLoaded = false;
+        c.userData.lodLevel = -1;
+      }
+    } else {
+      c.traverse((obj) => {
+        if (obj.isMesh) obj.castShadow = false;
+      });
+    }
+  }
+}
+
+/**
+ * Promote an already-mounted real neighbor room in-place to become the active room (`newEpoch`)!
+ * Registers containers in `_skuContainers`, attaches any preloaded LOD0 models synchronously,
+ * and seamlessly finishes loading any still-pending LOD1 items (zero frame drop / zero scene rebuild!).
+ */
+export function promoteNeighborRoomToActive(room, roomId, assetVersion, newEpoch, { onLoaded = null } = {}) {
+  const pendingPromises = [];
+  const profile = getMemoryProfile();
+  let syncLoaded = 0;
+  let syncLod0 = 0;
+  const list = room?.interactables || [];
+
+  for (let i = 0; i < list.length; i++) {
+    const entry = list[i];
+    const c = entry.sculpture;
+    const prod = entry.product;
+    if (!c || !prod) continue;
+
+    const fname = skuToFilename(prod.sku);
+    const skuKey = `${roomId}:${fname}`;
+    const allowShadow = !room.isMegaRoom || Boolean(entry.isHero);
+
+    c.userData.roomId = roomId;
+    c.userData.assetVersion = assetVersion;
+    c.userData.roomEpoch = newEpoch;
+    c.userData.skuKey = skuKey;
+    c.userData.isNeighbor = false;
+    c.userData.castShadow = allowShadow;
+
+    if (!_skuContainers.has(skuKey)) _skuContainers.set(skuKey, new Set());
+    _skuContainers.get(skuKey).add(c);
+
+    const cachedFull = _fullResCache.get(skuKey);
+    if (cachedFull && cachedFull.epoch === newEpoch && cachedFull.scene) {
+      if (c.userData.lodLevel !== 0) {
+        fitCloneIntoContainer(c, cachedFull.scene, prod, 0);
+      } else {
+        c.traverse((o) => { if (o.isMesh) o.castShadow = allowShadow; });
+      }
+      c.userData.syncLoaded = true;
+      c.userData.readyPromise = Promise.resolve(c);
+      syncLoaded++;
+      syncLod0++;
+      continue;
+    }
+
+    const lod1Url = getLod1GlbUrl(roomId, prod, assetVersion);
+    const cachedLod1 = !profile.forceFull ? _lod1Cache.get(lod1Url) : null;
+    if (cachedLod1 && cachedLod1.epoch === newEpoch && cachedLod1.scene) {
+      if (!c.userData.glbLoaded || c.userData.lodLevel !== 1) {
+        fitCloneIntoContainer(c, cachedLod1.scene, prod, 1);
+      } else {
+        c.traverse((o) => { if (o.isMesh) o.castShadow = allowShadow; });
+      }
+      c.userData.syncLoaded = true;
+      c.userData.readyPromise = Promise.resolve(c);
+      syncLoaded++;
+      continue;
+    }
+
+    // Fallback: user crossed before background preload finished -> load cleanly in active epoch!
+    c.userData.syncLoaded = false;
+    const prio = 10 + i;
+    const p = (profile.forceFull
+      ? loadCachedFullResGltf(roomId, prod, assetVersion, newEpoch, prio)
+      : loadCachedLod1Gltf(roomId, prod, assetVersion, newEpoch, prio)
+    ).then((masterScene) => {
+      if (masterScene && newEpoch === _roomEpoch && (profile.forceFull || c.userData.lodLevel !== 0)) {
+        fitCloneIntoContainer(c, masterScene, prod, profile.forceFull ? 0 : 1);
+        if (onLoaded) onLoaded(c);
+      }
+      return c;
+    });
+    c.userData.readyPromise = p;
+    pendingPromises.push(p);
+  }
+
+  room.readyPromise = Promise.all(pendingPromises);
+  return { total: list.length, syncLoaded, syncLod0 };
 }
 
 function loadCachedLod1Gltf(roomId, product, assetVersion, epoch, priority = 50) {

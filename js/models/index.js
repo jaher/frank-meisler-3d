@@ -5,6 +5,10 @@
 
 import {
   buildGlbSculpture,
+  buildNeighborGlbSculpture,
+  hydrateNeighborRoomSculptures,
+  demoteActiveRoomToNeighbor,
+  promoteNeighborRoomToActive,
   beginRoomSession,
   disposeRoomGlbAssets,
   disposeAllExceptRoom,
@@ -22,9 +26,13 @@ import {
   getGlbMemoryStats,
   getMemoryProfile,
   setModelAnisotropy,
-} from './glb-loader.js?v=20261214-02';
+} from './glb-loader.js?v=20261214-03';
 
 export {
+  buildNeighborGlbSculpture,
+  hydrateNeighborRoomSculptures,
+  demoteActiveRoomToNeighbor,
+  promoteNeighborRoomToActive,
   beginRoomSession,
   disposeRoomGlbAssets,
   disposeAllExceptRoom,
@@ -46,4 +54,8 @@ export {
 
 export function buildSculptureForProduct(roomId, product, assetVersion, opts) {
   return buildGlbSculpture(roomId, product, assetVersion, opts);
+}
+
+export function buildNeighborSculptureForProduct(roomId, product, assetVersion) {
+  return buildNeighborGlbSculpture(roomId, product, assetVersion);
 }

@@ -16,7 +16,7 @@
  */
 
 import * as THREE from 'three';
-import { formatPrice, formatDims } from './catalog.js?v=20261214-02';
+import { formatPrice, formatDims } from './catalog.js?v=20261214-03';
 import {
   getPhotoPBRTextures,
   areArchPbrTexturesLoaded,
@@ -29,13 +29,14 @@ import {
   getBrushedBrassTextures,
   getPatinatedBronzeTextures,
   getTextureAnisotropy,
-} from './pbr-textures.js?v=20261214-02';
-import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261214-02';
+} from './pbr-textures.js?v=20261214-03';
+import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261214-03';
 
 export { areArchPbrTexturesLoaded };
 
 export const CEILING_H = 3.95;
 export const MEZZ_Y = 2.48; // Elevated boutique vault overlook height
+export const WALL_THICK = 0.22; // Shared Old Jaffa stone masonry wall thickness between adjoining rooms
 const WALL_SPRING_H = 2.62;
 const DOOR_W = 1.24;
 const DOOR_H = 2.20;
@@ -715,7 +716,8 @@ function buildBoutiquePortalArchway(mats, roomTitle, roomSubtitle, ownedTextures
   const r = DOOR_W * 0.5;
   const springY = DOOR_SPRING_Y; // Exact semicircular stone passage arch matching perforated plaster opening!
   const jambT = 0.14;
-  const jambD = 0.22;
+  // Exact half of WALL_THICK so adjoining rooms' mirrored sandstone throats meet flush at the stone mid-plane with ZERO overlap or gap!
+  const jambD = WALL_THICK * 0.5 - 0.002;
 
   // Exposed Kurkar sandstone jamb blocks flanking the open passage (proud of wall face z = +0.003..+0.101)
   const nCourses = 5;
@@ -756,9 +758,11 @@ function buildBoutiquePortalArchway(mats, roomTitle, roomSubtitle, ownedTextures
     reveal.position.set(dir * (r + 0.012), springY * 0.5, -0.002 - jambD * 0.5);
     grp.add(reveal);
   }
-  // Stone threshold sill on floor
-  const sill = new THREE.Mesh(new THREE.BoxGeometry(DOOR_W + 0.20, 0.012, 0.26), mats.carraraTop);
-  sill.position.set(0, 0.006, -0.04);
+  // Flush Carrara marble half-threshold sill (meets adjoining room's mirrored half-sill with a crisp 2 mm masonry joint at mid-wall!)
+  const sillDepth = WALL_THICK * 0.5 + 0.03;
+  const sill = new THREE.Mesh(new THREE.BoxGeometry(DOOR_W + 0.18, 0.012, sillDepth), mats.carraraTop);
+  sill.position.set(0, 0.006, 0.031 - sillDepth * 0.5);
+  sill.receiveShadow = true;
   grp.add(sill);
 
   // Boutique PBR black-and-gold room nameplate with real 3D brushed-brass metallic bezel (clear of track rail at y = 2.63!)
@@ -787,17 +791,19 @@ function buildBoutiquePortalArchway(mats, roomTitle, roomSubtitle, ownedTextures
 }
 
 /**
- * Build a Portal-Culled 3D Adjoining Boutique Room Chamber seen directly through an open archway portal!
- * Zero extra GLB/texture VRAM — reuses shared boutique materials + adjoining room's warm glowing vault,
- * tiled floor, cream classical columns, arched niche & room frieze plaque.
+ * Lightweight sunlit lime-plaster vestibule cap shown ONLY behind an unmounted 2-hop doorway
+ * (automatically hidden whenever the real adjoining gallery room is mounted behind that archway!).
+ * Uses 0 extra textures — purely reuses shared ARCH_MATS floorTile & jaffaPlaster so far 2-hop
+ * sightlines never expose dark background void.
  */
-function buildAdjoiningRoomPortalPreview(mats, targetRoomMeta, floorMat, plasterMat, ownedTextures, ownedMaterials) {
+function buildFarArchwayVestibuleCap(mats, floorMat, plasterMat) {
   const grp = new THREE.Group();
-  grp.name = `portal-preview-${targetRoomMeta.id}`;
+  grp.name = 'far-archway-vestibule-cap';
 
-  const pw = 3.6;
-  const pd = 3.2;
-  const ph = WALL_SPRING_H + 0.55;
+  const pw = 2.4;
+  const pd = 1.8;
+  const ph = WALL_SPRING_H + 0.35;
+  const zOff = -WALL_THICK * 0.5;
 
   const scalePlaneUvs = (geo, sx, sy) => {
     const u = geo.attributes.uv;
@@ -806,84 +812,28 @@ function buildAdjoiningRoomPortalPreview(mats, targetRoomMeta, floorMat, plaster
     return geo;
   };
 
-  // Continuing warm Old Jaffa cream tiled floor (exact 1.24 m per 2x2 tile sheet!)
   const fl = new THREE.Mesh(scalePlaneUvs(new THREE.PlaneGeometry(pw, pd), pw / 1.24, pd / 1.24), floorMat);
   fl.rotation.x = -Math.PI / 2;
-  fl.position.set(0, 0.001, -pd * 0.5 - 0.06);
+  fl.position.set(0, 0.001, zOff - pd * 0.5);
   grp.add(fl);
 
-  // Whitewashed plaster rear & side walls of adjoining boutique chamber
   const backWall = new THREE.Mesh(scalePlaneUvs(new THREE.PlaneGeometry(pw, ph), pw / 1.65, ph / 1.65), plasterMat);
-  backWall.position.set(0, ph * 0.5, -pd - 0.06);
+  backWall.position.set(0, ph * 0.5, zOff - pd);
   grp.add(backWall);
+
   const leftWall = new THREE.Mesh(scalePlaneUvs(new THREE.PlaneGeometry(pd, ph), pd / 1.65, ph / 1.65), plasterMat);
   leftWall.rotation.y = Math.PI / 2;
-  leftWall.position.set(-pw * 0.5, ph * 0.5, -pd * 0.5 - 0.06);
+  leftWall.position.set(-pw * 0.5, ph * 0.5, zOff - pd * 0.5);
   grp.add(leftWall);
+
   const rightWall = new THREE.Mesh(scalePlaneUvs(new THREE.PlaneGeometry(pd, ph), pd / 1.65, ph / 1.65), plasterMat);
   rightWall.rotation.y = -Math.PI / 2;
-  rightWall.position.set(pw * 0.5, ph * 0.5, -pd * 0.5 - 0.06);
+  rightWall.position.set(pw * 0.5, ph * 0.5, zOff - pd * 0.5);
   grp.add(rightWall);
-  // Warm arched ceiling soffit
-  const ceil = buildArchSoffitMesh(pw * 0.5, WALL_SPRING_H - 0.15, pd, plasterMat, 14);
-  ceil.position.z = -0.06;
+
+  const ceil = buildArchSoffitMesh(pw * 0.5, WALL_SPRING_H - 0.12, pd, plasterMat, 12);
+  ceil.position.z = zOff;
   grp.add(ceil);
-
-  // Adjoining room's boutique columns visible straight through the open archway (hosts real preloaded next-room GLB clones!)
-  const pedestalTops = [
-    [-0.82, 0.94, -1.65],
-    [0.82, 0.94, -1.65],
-    [0.0, 0.94, -2.50],
-  ];
-  for (let pi = 0; pi < pedestalTops.length; pi++) {
-    const [cx, h, cz] = pedestalTops[pi];
-    const isRound = pi === 0;
-    const shaft = isRound
-      ? new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, h - 0.08, 14), mats.creamLacquer)
-      : new THREE.Mesh(new THREE.BoxGeometry(0.32, h - 0.08, 0.32), mats.creamLacquer);
-    shaft.position.set(cx, (h - 0.08) * 0.5 + 0.04, cz);
-    grp.add(shaft);
-    const cap = isRound
-      ? new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.028, 14), mats.carraraTop)
-      : new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.028, 0.38), mats.blackGraniteTop);
-    cap.position.set(cx, h - 0.014, cz);
-    grp.add(cap);
-  }
-  const previewSculptGroup = new THREE.Group();
-  previewSculptGroup.name = `portal-preview-sculpts-${targetRoomMeta.id}`;
-  grp.add(previewSculptGroup);
-  grp.userData.pedestalTops = pedestalTops;
-  grp.userData.previewSculptGroup = previewSculptGroup;
-
-  // Adjoining room illuminated PBR wall plaque with metallic brushed-brass bezel inside far chamber
-  const signTex = makeWallSignTexture(targetRoomMeta.label, targetRoomMeta.wingLabel);
-  const signMat = new THREE.MeshPhysicalMaterial({
-    map: signTex,
-    normalMap: mats.blackGraniteTop.normalMap,
-    normalScale: new THREE.Vector2(0.18, 0.18),
-    roughnessMap: mats.blackGraniteTop.roughnessMap,
-    emissive: new THREE.Color(0xffe8bd),
-    emissiveMap: signTex,
-    emissiveIntensity: 0.30,
-    roughness: 1.0,
-    metalness: 0.22,
-    clearcoat: 0.38,
-    clearcoatRoughness: 0.18,
-    envMapIntensity: 0.60,
-  });
-  ownedTextures.push(signTex);
-  ownedMaterials.push(signMat);
-  const plaqueBezel = new THREE.Mesh(new THREE.BoxGeometry(1.59, 0.42, 0.022), mats.brushedBrass);
-  plaqueBezel.position.set(0, 1.88, -pd - 0.026);
-  grp.add(plaqueBezel);
-  const plaque = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.38, 0.03), signMat);
-  plaque.position.set(0, 1.88, -pd - 0.02);
-  grp.add(plaque);
-
-  // Subtle warm emissive overhead ceiling track bar inside adjoining chamber (no extra PointLight needed!)
-  const glowBar = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.03, 0.05), mats.bulbEmitter);
-  glowBar.position.set(0, WALL_SPRING_H - 0.12, -1.65);
-  grp.add(glowBar);
 
   return grp;
 }
@@ -2326,6 +2276,7 @@ export function buildGalleryRoom({
   isMobile = false,
   isWebGL2 = true,
   msaaSamples = 4,
+  isNeighbor = false,
 }) {
   const mats = getArchMaterials(assetVersion, onTextureReady);
   const layout = computeBoutiqueLayout(roomMeta.id, products);
@@ -2605,14 +2556,16 @@ export function buildGalleryRoom({
     const halfW = win.archW * 0.55;
     portals.push({
       id: `jaffa-alley-${wi}`,
+      kind: 'window',
       targetRoomMeta: null,
-      centerWorld: new THREE.Vector3(-width * 0.5, (win.sillY + win.springY + win.archW * 0.5) * 0.5, win.z),
+      centerLocal: new THREE.Vector3(-width * 0.5, (win.sillY + win.springY + win.archW * 0.5) * 0.5, win.z),
       normalWorld: new THREE.Vector3(1, 0, 0),
-      portalBox: new THREE.Box3(
+      portalBoxLocal: new THREE.Box3(
         new THREE.Vector3(-width * 0.5 - 0.5, win.sillY, win.z - halfW),
         new THREE.Vector3(-width * 0.5 + 0.15, win.springY + win.archW * 0.55, win.z + halfW)
       ),
       previewGroup: alleyGrp,
+      neighborRoom: null,
       triggerBox: null,
       visible: true,
     });
@@ -2630,19 +2583,47 @@ export function buildGalleryRoom({
     });
   });
 
-  // Single coplanar real-time planar mirror covering ALL East arched alcoves (1 render pass + 1 MSAA target per room!)
-  const eastAlcoveMirror = eastAlcoves.length > 0
-    ? createCoplanarAlcoveMirror({
-        eastAlcoves,
-        planeX: width * 0.5 + 0.35,
-        isMobile,
-        isWebGL2,
-        msaaSamples,
-        getUpdatePortals: () => portalUpdateFnRef,
-      })
-    : null;
-  if (eastAlcoveMirror) {
-    root.add(eastAlcoveMirror.mesh);
+  // Lightweight reflective mirror glass fallback shown ONLY while room is an adjacent neighbor (0 extra FBO VRAM!)
+  let alcoveFallbackMesh = null;
+  if (eastAlcoves.length > 0) {
+    const fbGeo = buildCoplanarAlcoveMirrorGeometry(eastAlcoves);
+    alcoveFallbackMesh = new THREE.Mesh(fbGeo, mats.alcoveMirror);
+    alcoveFallbackMesh.name = 'east-alcove-mirror-fallback';
+    alcoveFallbackMesh.position.set(width * 0.5 + 0.351, 0, 0);
+    alcoveFallbackMesh.rotation.y = -Math.PI / 2;
+    alcoveFallbackMesh.visible = Boolean(isNeighbor);
+    root.add(alcoveFallbackMesh);
+  }
+
+  // Real-time coplanar planar mirror allocated ONLY while room is active (immediately disposed when demoted to neighbor!)
+  let eastAlcoveMirror = null;
+  const ensurePlanarMirror = (active) => {
+    if (eastAlcoves.length === 0) return;
+    if (active) {
+      if (!eastAlcoveMirror) {
+        eastAlcoveMirror = createCoplanarAlcoveMirror({
+          eastAlcoves,
+          planeX: width * 0.5 + 0.35,
+          isMobile,
+          isWebGL2,
+          msaaSamples,
+          getUpdatePortals: () => portalUpdateFnRef,
+        });
+        root.add(eastAlcoveMirror.mesh);
+      }
+      eastAlcoveMirror.mesh.visible = true;
+      if (alcoveFallbackMesh) alcoveFallbackMesh.visible = false;
+    } else {
+      if (eastAlcoveMirror) {
+        root.remove(eastAlcoveMirror.mesh);
+        eastAlcoveMirror.dispose();
+        eastAlcoveMirror = null;
+      }
+      if (alcoveFallbackMesh) alcoveFallbackMesh.visible = true;
+    }
+  };
+  if (!isNeighbor) {
+    ensurePlanarMirror(true);
   }
 
   // Curated monochrome framed atelier photographs tucked on the East plaster wall between alcoves (ref1.jpg!)
@@ -2705,94 +2686,98 @@ export function buildGalleryRoom({
     registerFixture(isl.key, grp, col);
   }
 
-  // 8. Open Old Jaffa Stone Archway Portals (North-Right -> nextRoom, South-Left -> prevRoom) with Portal Culling!
+  // 8. Open Old Jaffa Stone Archway Portals (North-Right -> nextRoom, South-Left -> prevRoom) connecting REAL adjacent rooms!
   let doorPortalMesh = null;
-  let nextPreviewGroupRef = null;
-  let prevPreviewGroupRef = null;
+  let northPortal = null;
+  let southPortal = null;
+  let northFarCap = null;
+  let southFarCap = null;
   if (nextRoomMeta) {
     const nextArch = buildBoutiquePortalArchway(
       mats,
       nextRoomMeta.label,
-      'READY TO ENTER · CLICK OR WALK THROUGH',
+      `${nextRoomMeta.wingLabel} · WALK OR CLICK THROUGH`,
       ownedTextures,
       ownedMaterials
     );
-    nextArch.position.set(doorCenterX, 0, -depth * 0.5 + 0.01);
+    nextArch.position.set(doorCenterX, 0, -depth * 0.5);
     root.add(nextArch);
 
-    const nextPreview = buildAdjoiningRoomPortalPreview(mats, nextRoomMeta, floorMat, sharedPlasterMat, ownedTextures, ownedMaterials);
-    nextPreview.position.set(doorCenterX, 0, -depth * 0.5);
-    root.add(nextPreview);
-    nextPreviewGroupRef = nextPreview;
+    northFarCap = buildFarArchwayVestibuleCap(mats, floorMat, sharedPlasterMat);
+    northFarCap.position.set(doorCenterX, 0, -depth * 0.5);
+    root.add(northFarCap);
 
     doorPortalMesh = new THREE.Mesh(new THREE.BoxGeometry(DOOR_W + 0.14, DOOR_H + 0.12, 0.24), invisibleHitMat);
     doorPortalMesh.position.set(doorCenterX, DOOR_H * 0.5, -depth * 0.5 + 0.08);
     doorPortalMesh.userData.doorTargetRoom = nextRoomMeta;
+    doorPortalMesh.userData.doorSide = 'north';
     root.add(doorPortalMesh);
     doorPortalMeshes.push(doorPortalMesh);
 
-    portals.push({
+    northPortal = {
       id: `portal-next-${nextRoomMeta.id}`,
+      kind: 'doorway',
+      side: 'north',
       targetRoomMeta: nextRoomMeta,
-      centerWorld: new THREE.Vector3(doorCenterX, DOOR_H * 0.5, -depth * 0.5),
+      centerLocal: new THREE.Vector3(doorCenterX, DOOR_H * 0.5, -depth * 0.5),
       normalWorld: new THREE.Vector3(0, 0, 1),
-      portalBox: new THREE.Box3(
-        new THREE.Vector3(doorCenterX - DOOR_W * 0.55, 0, -depth * 0.5 - 0.35),
-        new THREE.Vector3(doorCenterX + DOOR_W * 0.55, DOOR_H + 0.15, -depth * 0.5 + 0.20)
+      portalBoxLocal: new THREE.Box3(
+        new THREE.Vector3(doorCenterX - DOOR_W * 0.58, 0, -depth * 0.5 - 0.35),
+        new THREE.Vector3(doorCenterX + DOOR_W * 0.58, DOOR_H + 0.15, -depth * 0.5 + 0.25)
       ),
-      previewGroup: nextPreview,
-      triggerBox: {
-        minX: doorCenterX - DOOR_W * 0.44,
-        maxX: doorCenterX + DOOR_W * 0.44,
-        minZ: -depth * 0.5 - 0.10,
-        maxZ: -depth * 0.5 + 0.72,
-      },
+      previewGroup: northFarCap,
+      farCap: northFarCap,
+      neighborRoom: null,
+      thresholdZ: -depth * 0.5 - WALL_THICK * 0.5,
+      doorCenterX,
       visible: true,
-    });
+    };
+    portals.push(northPortal);
   }
 
   if (prevRoomMeta) {
     const prevArch = buildBoutiquePortalArchway(
       mats,
       prevRoomMeta.label,
-      'CLICK OR WALK THROUGH · PREVIOUS ROOM',
+      `${prevRoomMeta.wingLabel} · WALK OR CLICK THROUGH`,
       ownedTextures,
       ownedMaterials
     );
-    prevArch.position.set(prevDoorCenterX, 0, depth * 0.5 - 0.01);
+    prevArch.position.set(prevDoorCenterX, 0, depth * 0.5);
     prevArch.rotation.y = Math.PI;
     root.add(prevArch);
 
-    const prevPreview = buildAdjoiningRoomPortalPreview(mats, prevRoomMeta, floorMat, sharedPlasterMat, ownedTextures, ownedMaterials);
-    prevPreview.position.set(prevDoorCenterX, 0, depth * 0.5);
-    prevPreview.rotation.y = Math.PI;
-    root.add(prevPreview);
-    prevPreviewGroupRef = prevPreview;
+    southFarCap = buildFarArchwayVestibuleCap(mats, floorMat, sharedPlasterMat);
+    southFarCap.position.set(prevDoorCenterX, 0, depth * 0.5);
+    southFarCap.rotation.y = Math.PI;
+    root.add(southFarCap);
 
     const prevHit = new THREE.Mesh(new THREE.BoxGeometry(DOOR_W + 0.14, DOOR_H + 0.12, 0.24), invisibleHitMat);
     prevHit.position.set(prevDoorCenterX, DOOR_H * 0.5, depth * 0.5 - 0.08);
     prevHit.userData.doorTargetRoom = prevRoomMeta;
+    prevHit.userData.doorSide = 'south';
     root.add(prevHit);
     doorPortalMeshes.push(prevHit);
 
-    portals.push({
+    southPortal = {
       id: `portal-prev-${prevRoomMeta.id}`,
+      kind: 'doorway',
+      side: 'south',
       targetRoomMeta: prevRoomMeta,
-      centerWorld: new THREE.Vector3(prevDoorCenterX, DOOR_H * 0.5, depth * 0.5),
+      centerLocal: new THREE.Vector3(prevDoorCenterX, DOOR_H * 0.5, depth * 0.5),
       normalWorld: new THREE.Vector3(0, 0, -1),
-      portalBox: new THREE.Box3(
-        new THREE.Vector3(prevDoorCenterX - DOOR_W * 0.55, 0, depth * 0.5 - 0.20),
-        new THREE.Vector3(prevDoorCenterX + DOOR_W * 0.55, DOOR_H + 0.15, depth * 0.5 + 0.35)
+      portalBoxLocal: new THREE.Box3(
+        new THREE.Vector3(prevDoorCenterX - DOOR_W * 0.58, 0, depth * 0.5 - 0.25),
+        new THREE.Vector3(prevDoorCenterX + DOOR_W * 0.58, DOOR_H + 0.15, depth * 0.5 + 0.35)
       ),
-      previewGroup: prevPreview,
-      triggerBox: {
-        minX: prevDoorCenterX - DOOR_W * 0.44,
-        maxX: prevDoorCenterX + DOOR_W * 0.44,
-        minZ: depth * 0.5 - 0.72,
-        maxZ: depth * 0.5 + 0.10,
-      },
+      previewGroup: southFarCap,
+      farCap: southFarCap,
+      neighborRoom: null,
+      thresholdZ: depth * 0.5 + WALL_THICK * 0.5,
+      doorCenterX: prevDoorCenterX,
       visible: true,
-    });
+    };
+    portals.push(southPortal);
   }
 
   // 9. Place Every Sculpture on Its Curated Boutique Fixture (Batched Instanced Columns/Pedestals/Risers!)
@@ -3235,83 +3220,98 @@ export function buildGalleryRoom({
     root.add(imCan, imCob);
   }
 
-  // 12. Warm Intimate Old Jaffa Boutique Lighting Rig (ref1.jpg: 3000K Halogen Track Light Pools + Soft Architectural Shadows!)
-  const hemi = new THREE.HemisphereLight(0xfff1dc, 0x6e5c45, 0.32);
-  root.add(hemi);
+  // 12. Room Lighting Layout Descriptor (driven by constant-count scene-level lightRig in main.js -> ZERO shader recompiles & seamless threshold lighting!)
+  const lightLayout = {
+    keyPos: [-width * 0.38, CEILING_H + 1.8, depth * 0.22],
+    shSpan: Math.max(width, depth) * 0.65,
+    spotDefs: [
+      // East alcove & column parade warm light cone
+      [width * 0.5 - 0.55, 2.58, -depth * 0.08, width * 0.5, 1.22, -depth * 0.14, 22.0, 0.74],
+      // Center foreground showcase island & West sandstone storefront arch
+      [-width * 0.10, 2.66, depth * 0.12, -width * 0.28, 1.02, -depth * 0.04, 24.0, 0.78],
+    ],
+    washPoints: [
+      [width * 0.5 - 0.38, 2.48, depth * 0.16, 0xffdea4, 11.5],
+      [-width * 0.16, 2.48, -depth * 0.5 + 0.42, 0xffe2ae, 11.5],
+    ],
+  };
 
-  const keyLight = new THREE.DirectionalLight(0xffe7c2, 0.78);
-  keyLight.position.set(-width * 0.38, CEILING_H + 1.8, depth * 0.22);
-  keyLight.castShadow = true;
-  keyLight.shadow.mapSize.set(2048, 2048);
-  const shSpan = Math.max(width, depth) * 0.62;
-  keyLight.shadow.camera.left = -shSpan;
-  keyLight.shadow.camera.right = shSpan;
-  keyLight.shadow.camera.top = shSpan;
-  keyLight.shadow.camera.bottom = -shSpan;
-  keyLight.shadow.camera.near = 0.4;
-  keyLight.shadow.camera.far = 18;
-  keyLight.shadow.bias = -0.00025;
-  keyLight.shadow.normalBias = 0.016;
-  keyLight.shadow.radius = 2.6;
-  root.add(keyLight);
-
-  // Two focused warm halogen gallery spotlights accentuating centerpieces, West stone arch & column parade
-  const spotDefs = [
-    // East alcove & column parade warm light cone
-    [width * 0.5 - 0.55, 2.58, -depth * 0.08, width * 0.5, 1.22, -depth * 0.14, 22.0, 0.74],
-    // Center foreground showcase island & West sandstone storefront arch
-    [-width * 0.10, 2.66, depth * 0.12, -width * 0.28, 1.02, -depth * 0.04, 24.0, 0.78],
-  ];
-  for (const [px, py, pz, tx, ty, tz, intensity, angle] of spotDefs) {
-    const sp = new THREE.SpotLight(0xffdfa6, intensity, 10.5, angle, 0.84, 1.55);
-    sp.position.set(px, py, pz);
-    sp.target.position.set(tx, ty, tz);
-    root.add(sp);
-    root.add(sp.target);
-  }
-
-  // Two tight wall-grazing warm halogen point lights (38 cm off upper walls, decay 2.0 -> crisp ref1.jpg light pools!)
-  const washPoints = [
-    [width * 0.5 - 0.38, 2.48, depth * 0.16, 0xffdea4, 11.5],
-    [-width * 0.16, 2.48, -depth * 0.5 + 0.42, 0xffe2ae, 11.5],
-  ];
-  for (const [lx, ly, lz, hex, intensity] of washPoints) {
-    const pt = new THREE.PointLight(hex, intensity, 5.8, 2.0);
-    pt.position.set(lx, ly, lz);
-    root.add(pt);
-  }
-
-  // Real-time Frustum + Front-Face Portal Culling Engine (renders ONLY portals visible through doorways/windows!)
+  // Real-time World-Offset-Aware Frustum + Front-Face Portal Culling Engine
+  // (renders ONLY windows & real adjoining rooms visible through open archways!)
   const _pFrustum = new THREE.Frustum();
   const _pProj = new THREE.Matrix4();
   const _pToCam = new THREE.Vector3();
+  const _pCenterW = new THREE.Vector3();
+  const _pBoxW = new THREE.Box3();
   const updatePortals = (camera) => {
     if (!camera || !portals.length) return false;
     camera.updateMatrixWorld();
     _pProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     _pFrustum.setFromProjectionMatrix(_pProj);
 
+    const off = root.position;
     let changed = false;
     for (let i = 0; i < portals.length; i++) {
       const p = portals[i];
-      _pToCam.subVectors(camera.position, p.centerWorld);
-      const frontSide = _pToCam.dot(p.normalWorld) > -0.35;
-      const inFrustum = frontSide && _pFrustum.intersectsBox(p.portalBox);
+      _pCenterW.copy(p.centerLocal).add(off);
+      _pBoxW.copy(p.portalBoxLocal).translate(off);
+      _pToCam.subVectors(camera.position, _pCenterW);
+      const isDoor = p.kind === 'doorway';
+      // Keep doorway neighbor visible while crossing right inside the stone throat too!
+      const nearDoor = isDoor && _pToCam.lengthSq() < 1.96;
+      const frontSide = nearDoor || _pToCam.dot(p.normalWorld) > (isDoor ? -0.55 : -0.35);
+      const inFrustum = nearDoor || (frontSide && _pFrustum.intersectsBox(_pBoxW));
       if (p.visible !== inFrustum) {
         p.visible = inFrustum;
-        if (p.previewGroup) p.previewGroup.visible = inFrustum;
         changed = true;
+      }
+      if (p.neighborRoom) {
+        if (p.farCap) p.farCap.visible = false;
+        if (p.neighborRoom.root.visible !== inFrustum) {
+          p.neighborRoom.root.visible = inFrustum;
+          changed = true;
+        }
+        if (inFrustum && p.neighborRoom.updatePortals) {
+          p.neighborRoom.updatePortals(camera);
+        }
+      } else if (p.previewGroup) {
+        const capVis = inFrustum && !p.sharedWallMounted;
+        if (p.previewGroup.visible !== capVis) {
+          p.previewGroup.visible = capVis;
+          changed = true;
+        }
       }
     }
     return changed;
   };
   portalUpdateFnRef = updatePortals;
 
+  const attachNeighborPortal = (side, neighborRoom) => {
+    const p = side === 'north' ? northPortal : southPortal;
+    if (!p) return;
+    p.neighborRoom = neighborRoom || null;
+    p.sharedWallMounted = Boolean(neighborRoom);
+    if (p.farCap) p.farCap.visible = !neighborRoom;
+  };
+
+  const setDoorwaySharedMounted = (side, mounted) => {
+    const p = side === 'north' ? northPortal : southPortal;
+    if (!p) return;
+    p.sharedWallMounted = Boolean(mounted);
+    if (p.farCap) p.farCap.visible = !mounted && !p.neighborRoom;
+  };
+
   const getPortalStats = () => {
     let visiblePortals = 0;
     const list = portals.map((p) => {
       if (p.visible) visiblePortals++;
-      return { id: p.id, visible: p.visible, targetRoom: p.targetRoomMeta?.id || 'exterior-alley' };
+      return {
+        id: p.id,
+        kind: p.kind,
+        visible: p.visible,
+        realNeighborMounted: Boolean(p.neighborRoom),
+        targetRoom: p.targetRoomMeta?.id || 'exterior-alley',
+      };
     });
     return {
       totalPortals: portals.length,
@@ -3325,6 +3325,16 @@ export function buildGalleryRoom({
     return 0;
   }
 
+  const doorInfo = {
+    wallThick: WALL_THICK,
+    north: nextRoomMeta
+      ? { centerX: doorCenterX, z: -depth * 0.5, width: DOOR_W, height: DOOR_H, targetRoomMeta: nextRoomMeta }
+      : null,
+    south: prevRoomMeta
+      ? { centerX: prevDoorCenterX, z: depth * 0.5, width: DOOR_W, height: DOOR_H, targetRoomMeta: prevRoomMeta }
+      : null,
+  };
+
   const bounds = {
     minX: -width * 0.5 + 0.42,
     maxX: width * 0.5 - 0.42,
@@ -3332,35 +3342,43 @@ export function buildGalleryRoom({
     maxY: CEILING_H - 0.45,
     minZ: -depth * 0.5 + 0.42,
     maxZ: depth * 0.5 - 0.42,
+    doorways: [
+      nextRoomMeta ? { side: 'north', centerX: doorCenterX, halfW: DOOR_W * 0.5 - 0.24, wallZ: -depth * 0.5 } : null,
+      prevRoomMeta ? { side: 'south', centerX: prevDoorCenterX, halfW: DOOR_W * 0.5 - 0.24, wallZ: depth * 0.5 } : null,
+    ].filter(Boolean),
   };
 
   const readyPromise = Promise.all(modelPromises);
 
-  const populatePortalPreviewRef = (previewRef, clones = []) => {
-    const holder = previewRef?.userData?.previewSculptGroup;
-    const tops = previewRef?.userData?.pedestalTops;
-    if (!holder || !tops) return 0;
-    holder.clear();
-    let placed = 0;
-    for (let i = 0; i < Math.min(clones.length, tops.length); i++) {
-      const c = clones[i];
-      if (!c) continue;
-      const [px, py, pz] = tops[i];
-      c.position.set(px, py, pz);
-      c.rotation.y = 0;
-      holder.add(c);
-      placed++;
+  let isActiveRoom = !isNeighbor;
+  const setActiveMode = (active) => {
+    isActiveRoom = Boolean(active);
+    ensurePlanarMirror(isActiveRoom);
+    // Active room casts clean shadows from columns/counters; neighbor rooms skip shadow-casting to save shadow pass cost
+    const allowColShadow = isActiveRoom && !isMegaRoom;
+    for (const im of instancedMeshes) {
+      if (im.material === mats.creamMolding || im.material === mats.creamLacquer || im.material === mats.blackGraniteTop || im.material === mats.carraraTop) {
+        im.castShadow = allowColShadow;
+      }
     }
-    return placed;
+    if (!isActiveRoom) {
+      // Clear neighbor attachments so a demoted room never holds stale pointers
+      if (northPortal) northPortal.neighborRoom = null;
+      if (southPortal) southPortal.neighborRoom = null;
+    }
   };
-  const populateNextPortalPreview = (clones = []) => populatePortalPreviewRef(nextPreviewGroupRef, clones);
-  const populatePrevPortalPreview = (clones = []) => populatePortalPreviewRef(prevPreviewGroupRef, clones);
 
   return {
+    roomId: roomMeta.id,
+    roomMeta,
+    nextRoomMeta,
+    prevRoomMeta,
     root,
     width,
     depth,
+    isMegaRoom,
     bounds,
+    doorInfo,
     colliders,
     getFloorY,
     entranceSpawn,
@@ -3371,13 +3389,15 @@ export function buildGalleryRoom({
     doorPortalMesh,
     doorPortalMeshes,
     portals,
+    lightLayout,
     updatePortals,
+    attachNeighborPortal,
+    setDoorwaySharedMounted,
+    setActiveMode,
+    get isActiveRoom() { return isActiveRoom; },
     getPortalStats,
     renderMirrors: (renderer, scene, camera) => (eastAlcoveMirror ? eastAlcoveMirror.render(renderer, scene, camera) : false),
     getMirrorStats: () => (eastAlcoveMirror ? eastAlcoveMirror.getStats() : null),
-    populateNextPortalPreview,
-    populatePrevPortalPreview,
-    keyLight,
     readyPromise,
     applyPriceVisibility(isVisibleFn) {
       let visibleCount = 0;
@@ -3410,15 +3430,11 @@ export function buildGalleryRoom({
       return { visibleCount, totalCount: interactables.length };
     },
     dispose() {
-      // Detach shared preloaded portal sculptures FIRST so their cached geometries/textures are preserved!
-      if (nextPreviewGroupRef?.userData?.previewSculptGroup) {
-        nextPreviewGroupRef.userData.previewSculptGroup.clear();
-      }
-      if (prevPreviewGroupRef?.userData?.previewSculptGroup) {
-        prevPreviewGroupRef.userData.previewSculptGroup.clear();
-      }
+      if (northPortal) northPortal.neighborRoom = null;
+      if (southPortal) southPortal.neighborRoom = null;
       if (eastAlcoveMirror) {
         eastAlcoveMirror.dispose();
+        eastAlcoveMirror = null;
       }
       const disposedGeos = new Set();
       root.traverse((obj) => {
@@ -3430,10 +3446,6 @@ export function buildGalleryRoom({
       });
       for (const im of instancedMeshes) {
         if (typeof im.dispose === 'function') im.dispose();
-      }
-      if (keyLight.shadow?.map) {
-        keyLight.shadow.map.dispose();
-        keyLight.shadow.map = null;
       }
       for (const tex of ownedTextures) tex.dispose();
       for (const mat of ownedMaterials) mat.dispose();

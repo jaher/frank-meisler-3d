@@ -52,12 +52,16 @@ function resolveCircleAABB(pos, r, box) {
 }
 
 /**
- * Resolve player position against room interior walls and elevation-matching colliders.
+ * Resolve player position against room interior walls (leaving open stone doorways walkable!)
+ * and elevation-matching colliders.
  */
 export function resolvePlayerCollisions(pos, bounds, colliders, radius = PLAYER_RADIUS) {
   let hit = false;
   const footY = Math.max(0, pos.y - PLAYER_EYE_HEIGHT);
   const headY = pos.y + 0.14;
+  const doorways = Array.isArray(bounds?.doorways) ? bounds.doorways : [];
+  const northDoor = doorways.find((d) => d.side === 'north') || null;
+  const southDoor = doorways.find((d) => d.side === 'south') || null;
 
   for (let pass = 0; pass < 3; pass++) {
     const minX = bounds.minX + radius * 0.35;
@@ -65,10 +69,35 @@ export function resolvePlayerCollisions(pos, bounds, colliders, radius = PLAYER_
     const minZ = bounds.minZ + radius * 0.35;
     const maxZ = bounds.maxZ - radius * 0.35;
 
+    // North open stone archway: allow unobstructed walking straight through the doorway throat!
+    const inNorthOpening = Boolean(northDoor && Math.abs(pos.x - northDoor.centerX) <= northDoor.halfW);
+    const inSouthOpening = Boolean(southDoor && Math.abs(pos.x - southDoor.centerX) <= southDoor.halfW);
+
+    if (pos.z < minZ) {
+      if (inNorthOpening) {
+        const dMinX = northDoor.centerX - northDoor.halfW;
+        const dMaxX = northDoor.centerX + northDoor.halfW;
+        if (pos.x < dMinX) { pos.x = dMinX; hit = true; }
+        if (pos.x > dMaxX) { pos.x = dMaxX; hit = true; }
+      } else {
+        pos.z = minZ;
+        hit = true;
+      }
+    }
+    if (pos.z > maxZ) {
+      if (inSouthOpening) {
+        const dMinX = southDoor.centerX - southDoor.halfW;
+        const dMaxX = southDoor.centerX + southDoor.halfW;
+        if (pos.x < dMinX) { pos.x = dMinX; hit = true; }
+        if (pos.x > dMaxX) { pos.x = dMaxX; hit = true; }
+      } else {
+        pos.z = maxZ;
+        hit = true;
+      }
+    }
+
     if (pos.x < minX) { pos.x = minX; hit = true; }
     if (pos.x > maxX) { pos.x = maxX; hit = true; }
-    if (pos.z < minZ) { pos.z = minZ; hit = true; }
-    if (pos.z > maxZ) { pos.z = maxZ; hit = true; }
 
     for (let i = 0; i < colliders.length; i++) {
       const box = colliders[i];
@@ -137,10 +166,14 @@ export class FirstPersonWalkthrough {
     this._bindEvents();
   }
 
-  setRoom(room) {
+  setRoom(room, { preservePose = false } = {}) {
     this.bounds = room.bounds;
     this.colliders = room.colliders || [];
     this.getFloorY = typeof room.getFloorY === 'function' ? room.getFloorY : null;
+    if (preservePose) {
+      this.savedView = null;
+      return;
+    }
     this.glide = null;
     this.savedView = null;
     const spawn = room.entranceSpawn || {
@@ -148,6 +181,74 @@ export class FirstPersonWalkthrough {
       target: new THREE.Vector3(0, 1.38, -room.depth * 0.25),
     };
     this.teleportTo(spawn.pos, spawn.target);
+  }
+
+  /**
+   * Translate player & any active glide cleanly into a promoted neighbor room's coordinate origin
+   * (0.000 m visual jump, 0.000 deg rotation jump — continuous uninterrupted walking!).
+   */
+  shiftOrigin(dx, dy, dz) {
+    this.pos.x -= dx;
+    this.pos.y -= dy;
+    this.pos.z -= dz;
+    if (this.savedView) {
+      this.savedView.pos.x -= dx;
+      this.savedView.pos.y -= dy;
+      this.savedView.pos.z -= dz;
+    }
+    if (this.glide) {
+      this.glide.startPos.x -= dx;
+      this.glide.startPos.y -= dy;
+      this.glide.startPos.z -= dz;
+      this.glide.endPos.x -= dx;
+      this.glide.endPos.y -= dy;
+      this.glide.endPos.z -= dz;
+      if (this.glide.curve) {
+        for (const pt of this.glide.curve.points) {
+          pt.x -= dx;
+          pt.y -= dy;
+          pt.z -= dz;
+        }
+        this.glide.curve.updateArcLengths();
+      }
+      if (this.glide.lookTarget) {
+        this.glide.lookTarget.x -= dx;
+        this.glide.lookTarget.y -= dy;
+        this.glide.lookTarget.z -= dz;
+      }
+    }
+    this.syncCamera();
+  }
+
+  /**
+   * Smooth centripetal Catmull-Rom walk-through path passing EXACTLY through the center of the
+   * open stone archway (`approachPos -> thresholdPos -> endPos`) straight into the real adjoining
+   * room — zero wall/jamb clipping from any angle, zero teleport, zero cut!
+   */
+  walkThroughPortal(approachPos, thresholdPos, endPos, lookTarget, duration = 1.05, onArrive = null) {
+    const startP = this.pos.clone();
+    const pts = [startP.clone()];
+    if (startP.distanceTo(approachPos) > 0.35) {
+      pts.push(approachPos.clone());
+    }
+    pts.push(thresholdPos.clone(), endPos.clone());
+    const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+    const { yaw: endYaw, pitch: endPitch } = computeLookAngles(endPos, lookTarget);
+
+    this.glide = {
+      isPortalGlide: true,
+      startPos: startP,
+      endPos: endPos.clone(),
+      curve,
+      lookTarget: lookTarget.clone(),
+      startYaw: this.yaw,
+      deltaYaw: shortestAngleDelta(this.yaw, endYaw),
+      startPitch: this.pitch,
+      endPitch,
+      t: 0,
+      duration: Math.max(0.55, duration),
+      onArrive,
+    };
   }
 
   teleportTo(pos, lookTarget) {
@@ -278,9 +379,21 @@ export class FirstPersonWalkthrough {
       this.glide.t += dt / this.glide.duration;
       const raw = Math.min(1, this.glide.t);
       const ease = raw < 0.5 ? 4 * raw * raw * raw : 1 - Math.pow(-2 * raw + 2, 3) / 2;
-      this.pos.lerpVectors(this.glide.startPos, this.glide.endPos, ease);
-      this.yaw = this.glide.startYaw + this.glide.deltaYaw * ease;
-      this.pitch = this.glide.startPitch + (this.glide.endPitch - this.glide.startPitch) * ease;
+      if (this.glide.curve) {
+        const pt = this.glide.curve.getPoint(ease);
+        this.pos.copy(pt);
+        // Look naturally ahead along the walking path through the stone archway, blending smoothly onto final room lookTarget
+        const ahead = this.glide.curve.getPoint(Math.min(1, ease + 0.18));
+        const blendTarget = ahead.clone().lerp(this.glide.lookTarget, Math.pow(ease, 1.4));
+        const desired = computeLookAngles(this.pos, blendTarget);
+        const turnStep = Math.min(1, dt * 6.5);
+        this.yaw += shortestAngleDelta(this.yaw, desired.yaw) * turnStep;
+        this.pitch += (desired.pitch - this.pitch) * turnStep;
+      } else {
+        this.pos.lerpVectors(this.glide.startPos, this.glide.endPos, ease);
+        this.yaw = this.glide.startYaw + this.glide.deltaYaw * ease;
+        this.pitch = this.glide.startPitch + (this.glide.endPitch - this.glide.startPitch) * ease;
+      }
       this.syncCamera();
       if (raw >= 1) {
         const cb = this.glide.onArrive;

@@ -1622,3 +1622,17 @@ a {
     width: 100vw;
   }
 }
+
+/* Subtle warm Old Jaffa gallery crossfade veil for non-adjacent cross-wing HUD jumps */
+.room-transition-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle at 50% 45%, rgba(244, 236, 222, 0.72), rgba(24, 21, 17, 0.88));
+  transition: opacity 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.room-transition-veil.active {
+  opacity: 1;
+}

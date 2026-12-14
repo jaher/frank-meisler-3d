@@ -14,7 +14,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
-import { buildGalleryEnvironment } from './shaders.js?v=20261214-02';
+import { buildGalleryEnvironment } from './shaders.js?v=20261214-03';
 import {
   WINGS,
   ROOM_META_MAP,
@@ -23,16 +23,21 @@ import {
   isProductWithinMaxPrice,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261214-02';
-import { setTextureAnisotropy } from './pbr-textures.js?v=20261214-02';
+} from './catalog.js?v=20261214-03';
+import { setTextureAnisotropy } from './pbr-textures.js?v=20261214-03';
 import {
   buildGalleryRoom,
+  WALL_THICK,
   prewarmRoomLabelMaterials,
   disposeLabelMaterialsExcept,
   areArchPbrTexturesLoaded,
-} from './gallery.js?v=20261214-02';
+} from './gallery.js?v=20261214-03';
 import {
   buildSculptureForProduct,
+  buildNeighborSculptureForProduct,
+  hydrateNeighborRoomSculptures,
+  demoteActiveRoomToNeighbor,
+  promoteNeighborRoomToActive,
   beginRoomSession,
   disposeRoomGlbAssets,
   disposeAllExceptRoom,
@@ -49,12 +54,12 @@ import {
   getGlbMemoryStats,
   getMemoryProfile,
   setModelAnisotropy,
-} from './models/index.js?v=20261214-02';
-import { FirstPersonWalkthrough } from './walkthrough.js?v=20261214-02';
-import { ProductFolioModal } from './product-folio.js?v=20261214-02';
-import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261214-02';
+} from './models/index.js?v=20261214-03';
+import { FirstPersonWalkthrough, PLAYER_EYE_HEIGHT } from './walkthrough.js?v=20261214-03';
+import { ProductFolioModal } from './product-folio.js?v=20261214-03';
+import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261214-03';
 
-export const ASSET_VERSION = '20261214-02';
+export const ASSET_VERSION = '20261214-03';
 
 const ORDERED_ROOM_IDS = Array.from(ROOM_META_MAP.keys());
 
@@ -164,6 +169,11 @@ class FrankMeislerGalleryApp {
     this.activeWingId = 'judaica';
     this.activeRoomId = 'jerusalem';
     this.currentRoom = null;
+    this.nextNeighborRoom = null;
+    this.prevNeighborRoom = null;
+    this.lightRig = null;
+    this.transitionVeil = document.getElementById('room-transition-veil');
+    this._veilTimer = null;
     this.selectedEntry = null;
     this.focusedEntry = null;
     this.hoveredEntry = null;
@@ -383,6 +393,7 @@ class FrankMeislerGalleryApp {
     this.scene.fog = new THREE.FogExp2(0xefe6d6, 0.0045);
     this.scene.environment = buildGalleryEnvironment(this.renderer);
     this.scene.environmentIntensity = 1.02;
+    this.setupLightRig();
 
     this.camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.04, 80);
 
@@ -446,6 +457,126 @@ class FrankMeislerGalleryApp {
         return !this.pickTarget(this.pointerNdc);
       },
     });
+  }
+
+  /**
+   * Constant-count scene-level PBR lighting rig (created ONCE at startup -> ZERO GLSL shader recompiles
+   * during portal culling or seamless room-to-room walk-through, with matched photometry across doorways!).
+   */
+  setupLightRig() {
+    const hemi = new THREE.HemisphereLight(0xfff1dc, 0x6e5c45, 0.32);
+    this.scene.add(hemi);
+
+    const keyLight = new THREE.DirectionalLight(0xffe7c2, 0.78);
+    keyLight.position.set(-2.5, 5.75, 1.5);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.camera.near = 0.4;
+    keyLight.shadow.camera.far = 18;
+    keyLight.shadow.bias = -0.00025;
+    keyLight.shadow.normalBias = 0.016;
+    keyLight.shadow.radius = 2.6;
+    this.scene.add(keyLight);
+    this.scene.add(keyLight.target);
+
+    const makeSpot = (intensity = 0) => {
+      const sp = new THREE.SpotLight(0xffdfa6, intensity, 10.5, 0.76, 0.84, 1.55);
+      this.scene.add(sp);
+      this.scene.add(sp.target);
+      return sp;
+    };
+    const makeWash = (hex = 0xffdea4, intensity = 0) => {
+      const pt = new THREE.PointLight(hex, intensity, 5.8, 2.0);
+      this.scene.add(pt);
+      return pt;
+    };
+
+    this.lightRig = {
+      hemi,
+      keyLight,
+      activeSpots: [makeSpot(22), makeSpot(24)],
+      activeWashes: [makeWash(0xffdea4, 11.5), makeWash(0xffe2ae, 11.5)],
+      nextSpot: makeSpot(0),
+      nextWashes: [makeWash(0xffdea4, 0), makeWash(0xffe2ae, 0)],
+      prevSpot: makeSpot(0),
+      prevWashes: [makeWash(0xffdea4, 0), makeWash(0xffe2ae, 0)],
+    };
+  }
+
+  /** Reposition the constant-count light rig to illuminate active + mounted real adjoining rooms seamlessly. */
+  syncLightRig() {
+    const rig = this.lightRig;
+    const cur = this.currentRoom;
+    if (!rig || !cur?.lightLayout) return;
+
+    const ll = cur.lightLayout;
+    rig.keyLight.position.set(ll.keyPos[0], ll.keyPos[1], ll.keyPos[2]);
+    rig.keyLight.target.position.set(0, 0, 0);
+    rig.keyLight.target.updateMatrixWorld();
+    const s = ll.shSpan;
+    rig.keyLight.shadow.camera.left = -s;
+    rig.keyLight.shadow.camera.right = s;
+    rig.keyLight.shadow.camera.top = s;
+    rig.keyLight.shadow.camera.bottom = -s;
+    rig.keyLight.shadow.camera.updateProjectionMatrix();
+
+    for (let i = 0; i < 2; i++) {
+      const def = ll.spotDefs[i];
+      const sp = rig.activeSpots[i];
+      if (def) {
+        sp.position.set(def[0], def[1], def[2]);
+        sp.target.position.set(def[3], def[4], def[5]);
+        sp.target.updateMatrixWorld();
+        sp.intensity = def[6];
+        sp.angle = def[7];
+      } else {
+        sp.intensity = 0;
+      }
+      const wDef = ll.washPoints[i];
+      const pt = rig.activeWashes[i];
+      if (wDef) {
+        pt.position.set(wDef[0], wDef[1], wDef[2]);
+        pt.color.setHex(wDef[3]);
+        pt.intensity = wDef[4];
+      } else {
+        pt.intensity = 0;
+      }
+    }
+
+    const syncNeighborLights = (neighbor, spot, washes) => {
+      if (!neighbor?.lightLayout) {
+        spot.intensity = 0;
+        washes[0].intensity = 0;
+        washes[1].intensity = 0;
+        return;
+      }
+      const ox = neighbor.root.position.x;
+      const oz = neighbor.root.position.z;
+      const nll = neighbor.lightLayout;
+      const sDef = nll.spotDefs[1] || nll.spotDefs[0];
+      if (sDef) {
+        spot.position.set(sDef[0] + ox, sDef[1], sDef[2] + oz);
+        spot.target.position.set(sDef[3] + ox, sDef[4], sDef[5] + oz);
+        spot.target.updateMatrixWorld();
+        spot.intensity = sDef[6];
+        spot.angle = sDef[7];
+      } else {
+        spot.intensity = 0;
+      }
+      for (let i = 0; i < 2; i++) {
+        const wDef = nll.washPoints[i];
+        if (wDef) {
+          washes[i].position.set(wDef[0] + ox, wDef[1], wDef[2] + oz);
+          washes[i].color.setHex(wDef[3]);
+          washes[i].intensity = wDef[4];
+        } else {
+          washes[i].intensity = 0;
+        }
+      }
+    };
+
+    syncNeighborLights(this.nextNeighborRoom, rig.nextSpot, rig.nextWashes);
+    syncNeighborLights(this.prevNeighborRoom, rig.prevSpot, rig.prevWashes);
   }
 
   goToMezzanine(instant = false) {
@@ -566,6 +697,13 @@ class FrankMeislerGalleryApp {
       totalCount = this.catalog?.byRoom?.get(this.activeRoomId)?.length || 0;
       visibleCount = this.getRoomFilteredCount(this.activeRoomId);
     }
+    // Keep mounted real adjoining rooms synchronized with active price filter so zero items pop on crossing!
+    if (this.nextNeighborRoom?.applyPriceVisibility) {
+      this.nextNeighborRoom.applyPriceVisibility((p) => isProductWithinMaxPrice(p, this.maxPrice));
+    }
+    if (this.prevNeighborRoom?.applyPriceVisibility) {
+      this.prevNeighborRoom.applyPriceVisibility((p) => isProductWithinMaxPrice(p, this.maxPrice));
+    }
 
     // Dismiss tooltip / zoom / folio if the active piece was just filtered out
     if (this.hoveredEntry?.priceHidden) {
@@ -639,9 +777,7 @@ class FrankMeislerGalleryApp {
         : `${wing.label} (${wingTotal} pieces)`;
       btn.addEventListener('click', () => {
         this.activeWingId = wing.id;
-        this.loadRoom(wing.rooms[0].id);
-        this.renderNavigation();
-        this.renderRoomJumpMenu();
+        this.navigateToRoomUI(wing.rooms[0].id);
       });
       this.wingNav.appendChild(btn);
     }
@@ -665,11 +801,12 @@ class FrankMeislerGalleryApp {
         warmRoomHttpCache(room.id, this.catalog.byRoom.get(room.id), ASSET_VERSION);
       });
       pill.addEventListener('click', () => {
-        this.loadRoom(room.id);
-        this.renderNavigation();
-        this.renderRoomJumpMenu();
+        this.navigateToRoomUI(room.id);
       });
       this.roomPills.appendChild(pill);
+      if (room.id === this.activeRoomId && typeof pill.scrollIntoView === 'function') {
+        try { pill.scrollIntoView({ behavior: 'auto', inline: 'nearest', block: 'nearest' }); } catch (_) {}
+      }
     }
   }
 
@@ -697,9 +834,7 @@ class FrankMeislerGalleryApp {
         });
         item.addEventListener('click', () => {
           this.closeRoomJumpMenu();
-          this.loadRoom(room.id);
-          this.renderNavigation();
-          this.renderRoomJumpMenu();
+          this.navigateToRoomUI(room.id);
         });
         this.roomJumpMenu.appendChild(item);
       }
@@ -730,29 +865,313 @@ class FrankMeislerGalleryApp {
     return ROOM_META_MAP.get(prevId);
   }
 
+  /**
+   * Build and align a real adjoining gallery room flush behind `currentRoom`'s North or South stone archway
+   * (zero fake diorama box, 0 extra architectural texture VRAM, 0 extra planar mirror FBOs!).
+   */
+  mountNeighborRoom(side, targetMeta) {
+    if (!this.currentRoom || !targetMeta || targetMeta.id === this.activeRoomId) return null;
+    const products = this.catalog?.byRoom?.get(targetMeta.id) || [];
+    const memProfile = getMemoryProfile();
+    const isWebGL2 = Boolean(this.renderer?.capabilities?.isWebGL2);
+
+    const nNextMeta = this.getNextRoomMeta(targetMeta.id);
+    const nPrevMeta = this.getPrevRoomMeta(targetMeta.id);
+    const neighbor = buildGalleryRoom({
+      roomMeta: targetMeta,
+      nextRoomMeta: nNextMeta,
+      prevRoomMeta: nPrevMeta,
+      products,
+      assetVersion: ASSET_VERSION,
+      isMobile: Boolean(memProfile?.isMobile),
+      isWebGL2,
+      msaaSamples: this._msaaSamples || 4,
+      isNeighbor: true,
+      onTextureReady: () => this.requestRender(),
+      buildModelFn: (p) => buildNeighborSculptureForProduct(targetMeta.id, p, ASSET_VERSION),
+    });
+
+    if (side === 'north' && this.currentRoom.doorInfo?.north && neighbor.doorInfo?.south) {
+      const ox = this.currentRoom.doorInfo.north.centerX - neighbor.doorInfo.south.centerX;
+      const oz = -(this.currentRoom.depth * 0.5 + WALL_THICK + neighbor.depth * 0.5);
+      neighbor.root.position.set(ox, 0, oz);
+      neighbor.setDoorwaySharedMounted('south', true);
+      neighbor.setDoorwaySharedMounted('north', false);
+      this.nextNeighborRoom = neighbor;
+      this.currentRoom.attachNeighborPortal('north', neighbor);
+    } else if (side === 'south' && this.currentRoom.doorInfo?.south && neighbor.doorInfo?.north) {
+      const ox = this.currentRoom.doorInfo.south.centerX - neighbor.doorInfo.north.centerX;
+      const oz = +(this.currentRoom.depth * 0.5 + WALL_THICK + neighbor.depth * 0.5);
+      neighbor.root.position.set(ox, 0, oz);
+      neighbor.setDoorwaySharedMounted('north', true);
+      neighbor.setDoorwaySharedMounted('south', false);
+      this.prevNeighborRoom = neighbor;
+      this.currentRoom.attachNeighborPortal('south', neighbor);
+    } else {
+      neighbor.dispose();
+      return null;
+    }
+
+    if (neighbor.applyPriceVisibility) {
+      neighbor.applyPriceVisibility((p) => isProductWithinMaxPrice(p, this.maxPrice));
+    }
+    this.scene.add(neighbor.root);
+    return neighbor;
+  }
+
+  clearNeighborRooms() {
+    if (this.nextNeighborRoom) {
+      this.scene.remove(this.nextNeighborRoom.root);
+      this.nextNeighborRoom.dispose();
+      this.nextNeighborRoom = null;
+    }
+    if (this.prevNeighborRoom) {
+      this.scene.remove(this.prevNeighborRoom.root);
+      this.prevNeighborRoom.dispose();
+      this.prevNeighborRoom = null;
+    }
+  }
+
+  /**
+   * Smoothly walk the visitor right through the open North or South stone archway into the real
+   * adjoining room visible on the other side (Catmull-Rom curve through archway center, zero teleport!).
+   */
+  enterPortalArchway(side) {
+    if (!this.currentRoom || (side !== 'north' && side !== 'south')) return false;
+    const neighbor = side === 'north' ? this.nextNeighborRoom : this.prevNeighborRoom;
+    const door = this.currentRoom.doorInfo?.[side];
+    if (!neighbor || !door) return false;
+
+    if (this.folio?.isOpen) this.folio.close(true);
+    this.clearZoom();
+    this.closeRoomJumpMenu();
+    this.hideTooltip();
+    this.walkthrough.enabled = true;
+
+    const inwardSign = side === 'north' ? 1 : -1;
+    const approachPos = new THREE.Vector3(door.centerX, PLAYER_EYE_HEIGHT, door.z + inwardSign * 1.05);
+    const thresholdPos = new THREE.Vector3(door.centerX, PLAYER_EYE_HEIGHT, door.z - inwardSign * (WALL_THICK * 0.5));
+    const endPos = new THREE.Vector3(door.centerX, PLAYER_EYE_HEIGHT, door.z - inwardSign * (WALL_THICK + 1.48));
+
+    // Gently turn toward the heart of the adjoining room as the visitor steps across the marble threshold
+    const nPos = neighbor.root.position;
+    const lookTarget = new THREE.Vector3(
+      nPos.x,
+      1.34,
+      nPos.z - inwardSign * (neighbor.depth * 0.14)
+    );
+
+    const dist = this.walkthrough.pos.distanceTo(thresholdPos) + 1.48;
+    const duration = Math.max(0.72, Math.min(1.32, 0.52 + dist * 0.14));
+    this.walkthrough.walkThroughPortal(approachPos, thresholdPos, endPos, lookTarget, duration);
+    this.requestRender();
+    return true;
+  }
+
+  /**
+   * Handle room selection from HUD tabs/pills/dropdown:
+   * - Adjacent room -> walk smoothly through the real open stone archway!
+   * - Distant non-adjacent room -> crisp 160 ms warm gallery crossfade veil around loadRoom().
+   */
+  navigateToRoomUI(roomId) {
+    const resolvedId = resolveRoomAlias(roomId) || roomId;
+    if (!ROOM_META_MAP.has(resolvedId)) return;
+
+    if (resolvedId === this.activeRoomId) {
+      if (this.folio?.isOpen) this.folio.close();
+      this.clearZoom();
+      if (this.currentRoom?.entranceSpawn) {
+        this.walkthrough.walkTo(this.currentRoom.entranceSpawn.pos, this.currentRoom.entranceSpawn.target, 0.75);
+      }
+      return;
+    }
+
+    // If user clicked an adjacent room visible through our open North/South archway, walk smoothly right through!
+    if (!this.walkthrough?.glide?.isPortalGlide) {
+      if (this.nextNeighborRoom?.roomId === resolvedId && this.enterPortalArchway('north')) {
+        return;
+      }
+      if (this.prevNeighborRoom?.roomId === resolvedId && this.enterPortalArchway('south')) {
+        return;
+      }
+    }
+
+    // Non-adjacent jump across wings: crisp warm parchment crossfade veil instead of a harsh cut
+    if (this.transitionVeil) {
+      if (this._veilTimer) clearTimeout(this._veilTimer);
+      this.transitionVeil.classList.add('active');
+      this._veilTimer = setTimeout(() => {
+        this._veilTimer = null;
+        this.loadRoom(resolvedId);
+        requestAnimationFrame(() => {
+          this.transitionVeil?.classList.remove('active');
+        });
+      }, 150);
+    } else {
+      this.loadRoom(resolvedId);
+    }
+  }
+
+  /**
+   * Seamless 0.000 m coordinate re-centering handoff triggered the exact instant the visitor crosses
+   * the stone archway centerline from `currentRoom` into the already-mounted real `next`/`prev` room!
+   */
+  handoffToNeighborRoom(side) {
+    const enteringRoom = side === 'north' ? this.nextNeighborRoom : this.prevNeighborRoom;
+    const leavingRoom = this.currentRoom;
+    const droppingRoom = side === 'north' ? this.prevNeighborRoom : this.nextNeighborRoom;
+    if (!enteringRoom || !leavingRoom) return false;
+
+    const handoffT0 = performance.now();
+    if (this._preloadTimer) {
+      clearTimeout(this._preloadTimer);
+      this._preloadTimer = null;
+    }
+
+    if (this.folio?.isOpen) this.folio.close(true);
+    this.selectedEntry = null;
+    this.focusedEntry = null;
+    setFocusedContainer(null);
+    this.targetFov = this.defaultFov;
+    this.lastTapEntry = null;
+    this.lastTapTime = 0;
+    this.hoveredEntry = null;
+    this.hideTooltip();
+
+    const offset = enteringRoom.root.position.clone();
+
+    // 1. Dispose the dropped 2-hop-away neighbor room first
+    if (droppingRoom) {
+      this.scene.remove(droppingRoom.root);
+      droppingRoom.dispose();
+    }
+
+    // 2. Safely demote leavingRoom BEFORE freeing excess LOD0 GPU memory (0 dangling GPU refs!)
+    leavingRoom.setActiveMode(false);
+    demoteActiveRoomToNeighbor(leavingRoom, ASSET_VERSION);
+
+    // 3. Dispose GPU caches for any room outside the new [prev, active, next] window
+    const newRoomId = enteringRoom.roomId;
+    const newRoomMeta = enteringRoom.roomMeta;
+    const newNextMeta = this.getNextRoomMeta(newRoomId);
+    const newPrevMeta = this.getPrevRoomMeta(newRoomId);
+    const allowedRooms = new Set([newRoomId, newNextMeta?.id, newPrevMeta?.id].filter(Boolean));
+
+    disposeNonAdjacentRooms(allowedRooms, newRoomId);
+    disposeLabelMaterialsExcept(allowedRooms);
+    if (this.renderer?.renderLists) {
+      this.renderer.renderLists.dispose();
+    }
+
+    // 4. Begin new room epoch & re-center world coordinates invisibly (0.000 m visual jump!)
+    const epoch = beginRoomSession(newRoomId);
+    this.activeRoomId = newRoomId;
+    this.activeWingId = newRoomMeta.wingId;
+
+    enteringRoom.root.position.set(0, 0, 0);
+    enteringRoom.root.visible = true;
+    leavingRoom.root.position.set(-offset.x, 0, -offset.z);
+    leavingRoom.root.visible = true;
+    this.walkthrough.shiftOrigin(offset.x, offset.y, offset.z);
+
+    // 5. Promote enteringRoom in-place to currentRoom & re-attach leavingRoom behind the opposite archway!
+    this.currentRoom = enteringRoom;
+    this.currentRoom.roomEpoch = epoch;
+    this._roomEnteredAt = performance.now();
+    enteringRoom.setActiveMode(true);
+
+    const promo = promoteNeighborRoomToActive(enteringRoom, newRoomId, ASSET_VERSION, epoch, {
+      onLoaded: () => this.requestRender({ updateShadows: true }),
+    });
+
+    this.nextNeighborRoom = null;
+    this.prevNeighborRoom = null;
+    if (side === 'north') {
+      this.prevNeighborRoom = leavingRoom;
+      enteringRoom.attachNeighborPortal('south', leavingRoom);
+      leavingRoom.setDoorwaySharedMounted('north', true);
+      leavingRoom.setDoorwaySharedMounted('south', false);
+      // Mount the new far North neighbor room behind enteringRoom's North archway!
+      if (newNextMeta && newNextMeta.id !== newRoomId) {
+        this.mountNeighborRoom('north', newNextMeta);
+      }
+    } else {
+      this.nextNeighborRoom = leavingRoom;
+      enteringRoom.attachNeighborPortal('north', leavingRoom);
+      leavingRoom.setDoorwaySharedMounted('south', true);
+      leavingRoom.setDoorwaySharedMounted('north', false);
+      // Mount the new far South neighbor room behind enteringRoom's South archway!
+      if (newPrevMeta && newPrevMeta.id !== newRoomId) {
+        this.mountNeighborRoom('south', newPrevMeta);
+      }
+    }
+
+    const buildMs = +(performance.now() - handoffT0).toFixed(1);
+    const allSyncReady = promo.total > 0 && promo.syncLoaded === promo.total;
+    enteringRoom.modelsLoaded = allSyncReady;
+    this.lastRoomSwitchStats = {
+      roomId: newRoomId,
+      total: promo.total,
+      syncLoaded: promo.syncLoaded,
+      syncLod0: promo.syncLod0,
+      buildMs,
+      readyMs: allSyncReady ? buildMs : null,
+      handoff: true,
+    };
+
+    enteringRoom.readyPromise.then(() => {
+      if (this.currentRoom && this.currentRoom.roomEpoch === epoch) {
+        this.currentRoom.modelsLoaded = true;
+        if (this.lastRoomSwitchStats && this.lastRoomSwitchStats.roomId === newRoomId && this.lastRoomSwitchStats.readyMs === null) {
+          this.lastRoomSwitchStats.readyMs = +(performance.now() - handoffT0).toFixed(1);
+        }
+        this.requestRender({ updateShadows: true });
+        updateModelStreaming(
+          this.camera,
+          this.currentRoom,
+          this.focusedEntry,
+          this.hoveredEntry,
+          () => this.requestRender({ updateShadows: true })
+        );
+        this.scheduleNextRoomPreload(epoch, newNextMeta, newPrevMeta);
+      }
+    }).catch((err) => {
+      console.error(`Failed completing promoted room ${newRoomId}:`, err);
+    });
+
+    // Preserve exact camera pose & active Catmull-Rom portal glide across the handoff!
+    this.walkthrough.setRoom(enteringRoom, { preservePose: true });
+    this.syncLightRig();
+    this.applyPriceFilter({ updateNav: false, triggerStream: false });
+    if (enteringRoom.updatePortals) {
+      enteringRoom.updatePortals(this.camera);
+    }
+    if (allSyncReady) {
+      updateModelStreaming(
+        this.camera,
+        this.currentRoom,
+        this.focusedEntry,
+        this.hoveredEntry,
+        () => this.requestRender({ updateShadows: true })
+      );
+      this.scheduleNextRoomPreload(epoch, newNextMeta, newPrevMeta);
+    }
+
+    this.footerWing.textContent = newRoomMeta.wingLabel;
+    this.footerRoom.textContent = newRoomMeta.label.toUpperCase();
+    this.drawerSubtitle.textContent = `${this.catalog.items.length} pieces across ${ORDERED_ROOM_IDS.length} rooms`;
+    if (this.wingNav) this.renderNavigation();
+    if (this.roomJumpMenu) this.renderRoomJumpMenu();
+    this.requestRender({ updateShadows: true });
+    return true;
+  }
+
   scheduleNextRoomPreload(epoch, nextRoomMeta, prevRoomMeta = null) {
     if (this._preloadTimer) {
       clearTimeout(this._preloadTimer);
       this._preloadTimer = null;
     }
     if (!this.catalog) return;
-
-    const buildPortalClones = (preloadedId, prods) => {
-      const seenSku = new Set();
-      const clones = [];
-      for (const p of prods) {
-        if (p._isWall) continue;
-        const sk = String(p.sku || '').toUpperCase();
-        if (seenSku.has(sk)) continue;
-        seenSku.add(sk);
-        const clone = getPreloadedLod1Clone(preloadedId, p, ASSET_VERSION);
-        if (clone) {
-          clones.push(clone);
-          if (clones.length >= 3) break;
-        }
-      }
-      return clones;
-    };
 
     const targets = [];
     if (nextRoomMeta && nextRoomMeta.id !== this.activeRoomId) {
@@ -763,12 +1182,9 @@ class FrankMeislerGalleryApp {
           products: nextProducts,
           onLod1Ready: (preloadedId) => {
             if (!this.currentRoom || this.currentRoom.roomEpoch !== epoch) return;
-            if (typeof this.currentRoom.populateNextPortalPreview === 'function') {
-              const clones = buildPortalClones(preloadedId, nextProducts);
-              if (clones.length > 0) {
-                this.currentRoom.populateNextPortalPreview(clones);
-                this.requestRender();
-              }
+            if (this.nextNeighborRoom?.roomId === preloadedId) {
+              const count = hydrateNeighborRoomSculptures(this.nextNeighborRoom, preloadedId, ASSET_VERSION);
+              if (count > 0) this.requestRender();
             }
           },
         });
@@ -782,12 +1198,9 @@ class FrankMeislerGalleryApp {
           products: prevProducts,
           onLod1Ready: (preloadedId) => {
             if (!this.currentRoom || this.currentRoom.roomEpoch !== epoch) return;
-            if (typeof this.currentRoom.populatePrevPortalPreview === 'function') {
-              const clones = buildPortalClones(preloadedId, prevProducts);
-              if (clones.length > 0) {
-                this.currentRoom.populatePrevPortalPreview(clones);
-                this.requestRender();
-              }
+            if (this.prevNeighborRoom?.roomId === preloadedId) {
+              const count = hydrateNeighborRoomSculptures(this.prevNeighborRoom, preloadedId, ASSET_VERSION);
+              if (count > 0) this.requestRender();
             }
           },
         });
@@ -798,7 +1211,6 @@ class FrankMeislerGalleryApp {
     this._preloadTimer = setTimeout(() => {
       this._preloadTimer = null;
       if (!this.currentRoom || this.currentRoom.roomEpoch !== epoch) return;
-      // Pre-bake plaque textures during idle time (next room first, then prev room) -> ~0 ms plaque cost on click!
       const prewarmPlaques = async () => {
         for (const t of targets) {
           if (!this.currentRoom || this.currentRoom.roomEpoch !== epoch) return;
@@ -807,7 +1219,7 @@ class FrankMeislerGalleryApp {
       };
       prewarmPlaques();
       preloadAdjacentRooms(targets, ASSET_VERSION);
-    }, 140);
+    }, 120);
   }
 
   loadRoom(roomId) {
@@ -831,6 +1243,7 @@ class FrankMeislerGalleryApp {
     this.hoveredEntry = null;
     this.hideTooltip();
 
+    this.clearNeighborRooms();
     if (this.currentRoom) {
       this.scene.remove(this.currentRoom.root);
       this.currentRoom.dispose();
@@ -864,6 +1277,7 @@ class FrankMeislerGalleryApp {
       isMobile: Boolean(memProfile?.isMobile),
       isWebGL2,
       msaaSamples: this._msaaSamples || 4,
+      isNeighbor: false,
       onTextureReady: () => this.requestRender(),
       buildModelFn: (p, opts = {}) => buildSculptureForProduct(roomId, p, ASSET_VERSION, {
         ...opts,
@@ -872,6 +1286,14 @@ class FrankMeislerGalleryApp {
     });
     this._roomEnteredAt = performance.now();
     this.currentRoom.roomEpoch = epoch;
+
+    // Immediately mount BOTH real adjoining rooms behind the open North & South stone archways!
+    if (nextRoomMeta && nextRoomMeta.id !== roomId) {
+      this.mountNeighborRoom('north', nextRoomMeta);
+    }
+    if (prevRoomMeta && prevRoomMeta.id !== roomId && prevRoomMeta.id !== nextRoomMeta?.id) {
+      this.mountNeighborRoom('south', prevRoomMeta);
+    }
 
     const totalItems = this.currentRoom.interactables.length;
     const syncLoaded = this.currentRoom.interactables.filter((e) => e.sculpture?.userData?.syncLoaded).length;
@@ -895,7 +1317,6 @@ class FrankMeislerGalleryApp {
           this.lastRoomSwitchStats.readyMs = +(performance.now() - switchT0).toFixed(1);
         }
         this.requestRender({ updateShadows: true });
-        // Immediately kick off proximity LOD0 streaming for sculptures nearest entrance!
         updateModelStreaming(
           this.camera,
           this.currentRoom,
@@ -903,25 +1324,24 @@ class FrankMeislerGalleryApp {
           this.hoveredEntry,
           () => this.requestRender({ updateShadows: true })
         );
-        // Background idle-time preload BOTH portal-adjacent rooms (nextRoom first, then prevRoom)!
         this.scheduleNextRoomPreload(epoch, nextRoomMeta, prevRoomMeta);
       }
     }).catch((err) => {
       console.error(`Failed loading GLB models for room ${roomId}:`, err);
     });
-    // Apply active price filter BEFORE adding room to scene so above-budget models & stands never flash in
+
     if (this.priceSlider) {
       this.priceSlider.value = String(maxPriceToSliderPos(this.maxPrice));
     }
     this.applyPriceFilter({ updateNav: false, triggerStream: false });
     this.scene.add(this.currentRoom.root);
+    this.syncLightRig();
 
     this.walkthrough.setRoom(this.currentRoom);
     if (this.currentRoom.updatePortals) {
       this.currentRoom.updatePortals(this.camera);
     }
     if (allSyncReady) {
-      // Already 100% loaded synchronously on frame 0 — start LOD0 upgrades for remaining pieces immediately!
       updateModelStreaming(
         this.camera,
         this.currentRoom,
@@ -1257,9 +1677,9 @@ class FrankMeislerGalleryApp {
         if (hit && hit.type === 'sculpture') {
           this.handleSculptureTap(hit.entry);
         } else if (hit && hit.type === 'door') {
-          this.loadRoom(hit.roomMeta.id);
-          this.renderNavigation();
-          this.renderRoomJumpMenu();
+          if (!this.enterPortalArchway(hit.side)) {
+            this.loadRoom(hit.roomMeta.id);
+          }
         }
         return;
       }
@@ -1276,9 +1696,9 @@ class FrankMeislerGalleryApp {
       if (hit && hit.type === 'sculpture') {
         this.handleSculptureTap(hit.entry);
       } else if (hit && hit.type === 'door') {
-        this.loadRoom(hit.roomMeta.id);
-        this.renderNavigation();
-        this.renderRoomJumpMenu();
+        if (!this.enterPortalArchway(hit.side)) {
+          this.loadRoom(hit.roomMeta.id);
+        }
       } else if (this.focusedEntry) {
         this.clearZoom();
       }
@@ -1467,7 +1887,12 @@ class FrankMeislerGalleryApp {
         if (!bestExact || h.distance < bestExact.distance) {
           const obj = h.object;
           if (obj.userData.doorTargetRoom) {
-            bestExact = { distance: h.distance, type: 'door', roomMeta: obj.userData.doorTargetRoom };
+            bestExact = {
+              distance: h.distance,
+              type: 'door',
+              roomMeta: obj.userData.doorTargetRoom,
+              side: obj.userData.doorSide || null,
+            };
           }
         }
         break;
@@ -1476,7 +1901,7 @@ class FrankMeislerGalleryApp {
 
     if (bestExact) {
       if (bestExact.type === 'sculpture') return { type: 'sculpture', entry: bestExact.entry };
-      if (bestExact.type === 'door') return { type: 'door', roomMeta: bestExact.roomMeta };
+      if (bestExact.type === 'door') return { type: 'door', roomMeta: bestExact.roomMeta, side: bestExact.side };
       return null; // Occluded by focused pedestal shaft
     }
 
@@ -1566,28 +1991,28 @@ class FrankMeislerGalleryApp {
       }
     }
 
-    // Walk-through doorway portal transition when actively walking into an open stone archway
-    if (
-      this.currentRoom?.portals?.length &&
-      this.walkthrough.enabled &&
-      !this.walkthrough.glide &&
-      !this.folio?.isOpen &&
-      (now - this._roomEnteredAt) > 1400
-    ) {
-      const walking =
-        this.walkthrough.keys.size > 0 ||
-        Math.hypot(this.walkthrough.joyVec.x, this.walkthrough.joyVec.y) > 0.15;
-      if (walking) {
-        const pos = this.walkthrough.pos;
-        for (let i = 0; i < this.currentRoom.portals.length; i++) {
-          const portal = this.currentRoom.portals[i];
-          const tb = portal.triggerBox;
-          if (!portal.targetRoomMeta || !tb) continue;
-          if (pos.x >= tb.minX && pos.x <= tb.maxX && pos.z >= tb.minZ && pos.z <= tb.maxZ) {
-            this.loadRoom(portal.targetRoomMeta.id);
-            return;
-          }
-        }
+    // Seamless real-space threshold crossing handoff: triggers transparently the exact instant the
+    // visitor walks (WASD/joystick/scroll) OR smoothly glides (clicked archway) across the stone threshold!
+    if (this.currentRoom?.doorInfo && this.walkthrough.enabled && !this.folio?.isOpen) {
+      const pos = this.walkthrough.pos;
+      const northDoor = this.currentRoom.doorInfo.north;
+      const southDoor = this.currentRoom.doorInfo.south;
+      const halfThick = WALL_THICK * 0.5;
+      const crossMargin = 0.04; // 4 cm hysteresis past stone mid-plane prevents any threshold ping-pong
+      if (
+        northDoor &&
+        this.nextNeighborRoom &&
+        pos.z < northDoor.z - halfThick - crossMargin &&
+        Math.abs(pos.x - northDoor.centerX) <= northDoor.width * 0.55
+      ) {
+        this.handoffToNeighborRoom('north');
+      } else if (
+        southDoor &&
+        this.prevNeighborRoom &&
+        pos.z > southDoor.z + halfThick + crossMargin &&
+        Math.abs(pos.x - southDoor.centerX) <= southDoor.width * 0.55
+      ) {
+        this.handoffToNeighborRoom('south');
       }
     }
 
