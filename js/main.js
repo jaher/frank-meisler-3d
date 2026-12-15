@@ -14,7 +14,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
-import { buildGalleryEnvironment } from './shaders.js?v=20261215-01';
+import { buildGalleryEnvironment } from './shaders.js?v=20261215-02';
 import {
   WINGS,
   ROOM_META_MAP,
@@ -23,15 +23,15 @@ import {
   isProductWithinMaxPrice,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261215-01';
-import { setTextureAnisotropy } from './pbr-textures.js?v=20261215-01';
+} from './catalog.js?v=20261215-02';
+import { setTextureAnisotropy } from './pbr-textures.js?v=20261215-02';
 import {
   buildGalleryRoom,
   WALL_THICK,
   prewarmRoomLabelMaterials,
   disposeLabelMaterialsExcept,
   areArchPbrTexturesLoaded,
-} from './gallery.js?v=20261215-01';
+} from './gallery.js?v=20261215-02';
 import {
   buildSculptureForProduct,
   buildNeighborSculptureForProduct,
@@ -54,12 +54,12 @@ import {
   getGlbMemoryStats,
   getMemoryProfile,
   setModelAnisotropy,
-} from './models/index.js?v=20261215-01';
-import { FirstPersonWalkthrough, PLAYER_EYE_HEIGHT } from './walkthrough.js?v=20261215-01';
-import { ProductFolioModal } from './product-folio.js?v=20261215-01';
-import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261215-01';
+} from './models/index.js?v=20261215-02';
+import { FirstPersonWalkthrough, PLAYER_EYE_HEIGHT } from './walkthrough.js?v=20261215-02';
+import { ProductFolioModal } from './product-folio.js?v=20261215-02';
+import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261215-02';
 
-export const ASSET_VERSION = '20261215-01';
+export const ASSET_VERSION = '20261215-02';
 
 const ORDERED_ROOM_IDS = Array.from(ROOM_META_MAP.keys());
 
@@ -167,7 +167,7 @@ class FrankMeislerGalleryApp {
 
     this.catalog = null;
     this.activeWingId = 'judaica';
-    this.activeRoomId = 'jerusalem';
+    this.activeRoomId = 'jewish-artifact';
     this.currentRoom = null;
     this.nextNeighborRoom = null;
     this.prevNeighborRoom = null;
@@ -219,7 +219,7 @@ class FrankMeislerGalleryApp {
       if (urlMaxPrice !== null && urlMaxPrice !== '' && Number.isFinite(Number(urlMaxPrice)) && Number(urlMaxPrice) >= 0) {
         this.maxPrice = Number(urlMaxPrice);
       }
-      const initialRoom = urlRoom || 'jerusalem';
+      const initialRoom = urlRoom || 'jewish-artifact';
       const initialMeta = ROOM_META_MAP.get(initialRoom);
 
       this.setProgress(45, 'Initializing WebGL PBR renderer & studio lighting…', 'HDR PMREM environment & PBR materials');
@@ -256,6 +256,7 @@ class FrankMeislerGalleryApp {
       this.isLoaded = true;
       this.canvas.classList.add('ready');
       this.hud.classList.remove('hidden');
+      this.scrollActiveRoomPill();
       this.overlay.classList.add('dismissed');
 
       window.galleryApp = this;
@@ -804,9 +805,21 @@ class FrankMeislerGalleryApp {
         this.navigateToRoomUI(room.id);
       });
       this.roomPills.appendChild(pill);
-      if (room.id === this.activeRoomId && typeof pill.scrollIntoView === 'function') {
-        try { pill.scrollIntoView({ behavior: 'auto', inline: 'nearest', block: 'nearest' }); } catch (_) {}
-      }
+    }
+    this.scrollActiveRoomPill();
+  }
+
+  scrollActiveRoomPill() {
+    const bar = this.roomPills;
+    const activePill = bar?.querySelector('.room-pill.active');
+    if (!bar || !activePill || !bar.clientWidth) return;
+    const barRect = bar.getBoundingClientRect();
+    const pillRect = activePill.getBoundingClientRect();
+    const relLeft = (pillRect.left - barRect.left) + bar.scrollLeft;
+    if (pillRect.width >= barRect.width) {
+      bar.scrollLeft = Math.max(0, Math.round(relLeft));
+    } else {
+      bar.scrollLeft = Math.max(0, Math.round(relLeft - (barRect.width - pillRect.width) / 2));
     }
   }
 
