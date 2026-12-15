@@ -16,7 +16,7 @@
  */
 
 import * as THREE from 'three';
-import { formatPrice, formatDims } from './catalog.js?v=20261215-04';
+import { formatPrice, formatDims } from './catalog.js?v=20261215-05';
 import {
   getPhotoPBRTextures,
   areArchPbrTexturesLoaded,
@@ -28,8 +28,8 @@ import {
   getPatinatedBronzeTextures,
   getEbonizedWalnutTextures,
   getTextureAnisotropy,
-} from './pbr-textures.js?v=20261215-04';
-import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261215-04';
+} from './pbr-textures.js?v=20261215-05';
+import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261215-05';
 
 export { areArchPbrTexturesLoaded };
 
@@ -117,6 +117,48 @@ function applyBoxUVs(geo, uvScale = 1.6) {
   g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   if (g !== geo) geo.dispose();
   return g;
+}
+
+/** Merge an array of BufferGeometries (preserving RGB vertex colors) into one clean non-indexed BufferGeometry. */
+function mergeNormalizedVertexColorGeos(geos) {
+  const parts = [];
+  let totalVerts = 0;
+  for (const raw of geos) {
+    const g = raw.index ? raw.toNonIndexed() : raw;
+    if (!g.attributes.normal) g.computeVertexNormals();
+    const count = g.attributes.position.count;
+    if (!g.attributes.uv) {
+      g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+    }
+    if (!g.attributes.color) {
+      const ones = new Float32Array(count * 3);
+      ones.fill(1.0);
+      g.setAttribute('color', new THREE.BufferAttribute(ones, 3));
+    }
+    parts.push(g);
+    totalVerts += count;
+    if (g !== raw) raw.dispose();
+  }
+  const pos = new Float32Array(totalVerts * 3);
+  const norm = new Float32Array(totalVerts * 3);
+  const uv = new Float32Array(totalVerts * 2);
+  const col = new Float32Array(totalVerts * 3);
+  let off = 0;
+  for (const g of parts) {
+    const c = g.attributes.position.count;
+    pos.set(g.attributes.position.array, off * 3);
+    norm.set(g.attributes.normal.array, off * 3);
+    uv.set(g.attributes.uv.array, off * 2);
+    col.set(g.attributes.color.array, off * 3);
+    off += c;
+    g.dispose();
+  }
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  merged.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+  merged.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  merged.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return merged;
 }
 
 /** Merge an array of BufferGeometries into a single clean non-indexed BufferGeometry (disposes inputs). */
@@ -476,6 +518,50 @@ function getArchMaterials(assetVersion = '', onTextureReady = null) {
       metalness: 0.0,
       roughness: 1.0,
       envMapIntensity: 0.36,
+    }),
+    // 6b. Hand-Dressed Multi-Toned Old Jaffa Kurkar Doorway Masonry (per-block mineral variation + joint grime vertexColors!)
+    kurkarMasonry: new THREE.MeshStandardMaterial({
+      map: kurkar.map,
+      normalMap: kurkar.normalMap,
+      normalScale: new THREE.Vector2(1.85, 1.85),
+      roughnessMap: kurkar.ormMap,
+      aoMap: kurkar.ormMap,
+      aoMapIntensity: 0.98,
+      color: 0xffffff,
+      metalness: 0.0,
+      roughness: 1.0,
+      envMapIntensity: 0.34,
+      vertexColors: true,
+    }),
+    // 6c. Recessed Gritty Weathered Old Jaffa Lime-Sand Mortar Bed (zero hollow gaps between masonry blocks!)
+    jaffaLimeMortar: new THREE.MeshStandardMaterial({
+      map: plaster.map,
+      normalMap: kurkar.normalMap,
+      normalScale: new THREE.Vector2(1.40, 1.40),
+      roughnessMap: kurkar.ormMap,
+      aoMap: kurkar.ormMap,
+      aoMapIntensity: 0.96,
+      color: 0xb7a78d,
+      metalness: 0.0,
+      roughness: 1.0,
+      envMapIntensity: 0.16,
+      vertexColors: true,
+    }),
+    // 6d. Dressed Foot-Worn Honed Jerusalem Limestone Doorway Threshold Sill (beveled walkable masonry step!)
+    limestoneThreshold: new THREE.MeshPhysicalMaterial({
+      map: kurkar.map,
+      normalMap: kurkar.normalMap,
+      normalScale: new THREE.Vector2(0.58, 0.58),
+      roughnessMap: kurkar.ormMap,
+      aoMap: kurkar.ormMap,
+      aoMapIntensity: 0.80,
+      color: 0xe6dac4,
+      metalness: 0.0,
+      roughness: 0.78,
+      ior: 1.52,
+      clearcoat: 0.18,
+      clearcoatRoughness: 0.42,
+      envMapIntensity: 0.42,
     }),
     kurkarAlleyWall: new THREE.MeshStandardMaterial({
       map: kurkar.map,
@@ -1045,67 +1131,535 @@ function buildTaperedVoussoirGeometry(rInner, rOuter, ang0, ang1, depth, uvSeed 
   return geo;
 }
 
+/** Authentic Old Jaffa Kurkar sandstone mineral shade palette (varied hand-quarried limestone blocks). */
+const JAFFA_STONE_PALETTE = [
+  [1.04, 0.99, 0.91], // Sun-warmed pale honey limestone
+  [0.94, 0.86, 0.73], // Classic Old Jaffa golden ochre
+  [0.86, 0.83, 0.78], // Weathered coastal gray-buff stone
+  [0.98, 0.91, 0.79], // Warm toasted sandstone
+  [0.88, 0.79, 0.66], // Aged amber-umber Kurkar
+  [0.93, 0.89, 0.82], // Pale calcareous ashlar
+  [0.82, 0.75, 0.63], // Deep weathered ochre block
+  [1.01, 0.95, 0.86], // Bright dressed Jaffa limestone
+];
+
+function hashStone(seed) {
+  const s = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+
 /**
- * Build an unobstructed OPEN Old Jaffa Sandstone-Framed Boutique Archway Portal
- * leading visually into a portal-culled adjoining boutique room!
+ * Build a monolithic hand-chiseled Kurkar sandstone jamb/plinth/impost block extending continuously
+ * from the mid-wall joint (zBack) through the doorway reveal out to the proud room face (zFront),
+ * with chamfered bevels, organic chisel relief, unstretched meter-calibrated UVs, and baked joint grime AO.
+ */
+function createChiseledAshlarBlock({
+  xInner,
+  xOuter,
+  y0,
+  y1,
+  zBack,
+  zFront,
+  bevel = 0.011,
+  seed = 1,
+  isPlinth = false,
+  isImpost = false,
+}) {
+  const dir = xOuter >= xInner ? 1 : -1;
+  const xMin = Math.min(xInner, xOuter);
+  const xMax = Math.max(xInner, xOuter);
+  const w = xMax - xMin;
+  const h = y1 - y0;
+  const b = Math.min(bevel, w * 0.14, h * 0.16, (zFront - zBack) * 0.14);
+  const depth = Math.max(0.02, (zFront - zBack) - 2 * b);
+
+  // Extrude 2D rectangle in XY along +Z with real chamfered arris bevels
+  const shape = new THREE.Shape();
+  shape.moveTo(xMin + b, y0 + b);
+  shape.lineTo(xMax - b, y0 + b);
+  shape.lineTo(xMax - b, y1 - b);
+  shape.lineTo(xMin + b, y1 - b);
+  shape.closePath();
+
+  const rawGeo = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: true,
+    bevelThickness: b,
+    bevelSize: b,
+    bevelSegments: 2,
+    curveSegments: 1,
+  });
+  rawGeo.translate(0, 0, zBack + b);
+  const geo = rawGeo.index ? rawGeo.toNonIndexed() : rawGeo;
+  if (geo !== rawGeo) rawGeo.dispose();
+
+  const pos = geo.attributes.position;
+  const count = pos.count;
+  const uOff = hashStone(seed * 1.7 + 3.1);
+  const vOff = hashStone(seed * 2.3 + 7.9);
+  const tone = JAFFA_STONE_PALETTE[Math.abs(Math.floor(seed)) % JAFFA_STONE_PALETTE.length];
+  const toneJitter = 0.96 + 0.08 * hashStone(seed * 4.1);
+
+  // Subtle hand-hewn chisel displacement ONLY on exposed room/outer faces (strictly preserving zBack, y=0, and doorway opening clearance!)
+  for (let i = 0; i < count; i++) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+
+    // Keep rear mid-wall masonry joint strictly flush at zBack & plinth bottom strictly flush on floor y = 0
+    if (z <= zBack + b * 0.65) {
+      z = zBack;
+    }
+    if (isPlinth && y <= b * 0.85) {
+      y = 0;
+    }
+    // Slight architectural drip-slope chamfer on the top outer lip of plinth base blocks & bottom neck of imposts
+    const outerDist = dir > 0 ? (xMax - x) : (x - xMin);
+    if (isPlinth && y > y1 - 0.026 && z > 0.03) {
+      const tTop = Math.max(0, (y - (y1 - 0.026)) / 0.026);
+      z -= tTop * 0.012;
+      x -= dir * tTop * 0.010;
+    }
+    if (isImpost && y < y0 + 0.028 && z > 0.02) {
+      const tBot = Math.max(0, ((y0 + 0.028) - y) / 0.028);
+      z -= tBot * 0.014;
+      x -= dir * tBot * 0.012;
+    }
+
+    // Organic hand-chiseled micro-undulation on front face & outer face (never narrowing doorway clearance |x| < |xInner|!)
+    const n1 = Math.sin(x * 31.0 + y * 23.0 + seed * 5.1) * Math.cos(y * 17.0 - z * 29.0 + seed * 2.7);
+    const n2 = Math.sin(x * 57.0 - y * 43.0 + seed * 9.3) * 0.45;
+    const chisel = (n1 + n2) * 0.0022;
+    if (z > zFront - b * 1.45) {
+      z += chisel;
+    }
+    if (outerDist < b * 1.45 && z > zBack + 0.02) {
+      x += dir * chisel * 0.85;
+    }
+    // Keep inner doorway clearance strictly >= |xInner|
+    if (dir > 0 && x < xInner) x = xInner;
+    if (dir < 0 && x > xInner) x = xInner;
+
+    pos.setXYZ(i, x, y, z);
+  }
+  geo.computeVertexNormals();
+
+  // World-space meter-calibrated triplanar UVs + baked crevice/joint grime & rising floor weathering vertex colors
+  const norm = geo.attributes.normal;
+  const uvs = new Float32Array(count * 2);
+  const cols = new Float32Array(count * 3);
+  const uvScale = 0.74;
+
+  for (let i = 0; i < count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const ax = Math.abs(norm.getX(i));
+    const ay = Math.abs(norm.getY(i));
+    const az = Math.abs(norm.getZ(i));
+    if (az >= ax && az >= ay) {
+      uvs[i * 2] = x * uvScale + uOff;
+      uvs[i * 2 + 1] = y * uvScale + vOff;
+    } else if (ax >= ay) {
+      uvs[i * 2] = z * uvScale + uOff;
+      uvs[i * 2 + 1] = y * uvScale + vOff;
+    } else {
+      uvs[i * 2] = x * uvScale + uOff;
+      uvs[i * 2 + 1] = z * uvScale + vOff;
+    }
+
+    // Distance to top/bottom horizontal mortar beds & wall-contact back edge
+    const edgeY = Math.min(y - y0, y1 - y);
+    const jointMask = Math.min(1, Math.max(0, edgeY / 0.028));
+    const jointAo = 0.66 + 0.34 * (jointMask * (2 - jointMask));
+
+    // Wall-plaster junction AO right behind z = 0..0.028
+    const wallMask = z >= 0 ? Math.min(1, z / 0.032) : 1.0;
+    const wallAo = 0.78 + 0.22 * wallMask;
+
+    // Gentle doorway throat interior shading (realistic depth inside passage!)
+    const throatAo = z < 0 ? (0.86 + 0.14 * Math.max(0, 1 + z / 0.12)) : 1.0;
+
+    // Subtle chiseled limestone brightness on front worn arris bevels
+    const arrisLift = (z > zFront - b * 1.5 && edgeY < 0.020) ? 1.05 : 1.0;
+
+    // Rising floor-damp patina near floor tiles (y = 0..0.34 m)
+    const floorPatina = y < 0.34 ? (0.83 + 0.17 * (y / 0.34)) : 1.0;
+
+    // Warm umber grime shift inside recessed mortar joints
+    const grime = 1.0 - jointMask;
+    const lum = toneJitter * jointAo * wallAo * throatAo * arrisLift * floorPatina;
+    cols[i * 3] = Math.min(1.12, tone[0] * lum * (1.0 - 0.04 * grime));
+    cols[i * 3 + 1] = Math.min(1.12, tone[1] * lum * (1.0 - 0.08 * grime));
+    cols[i * 3 + 2] = Math.min(1.12, tone[2] * lum * (1.0 - 0.14 * grime));
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  return geo;
+}
+
+/**
+ * Build a monolithic hand-chiseled radial Kurkar sandstone arch voussoir extending continuously
+ * from the mid-wall joint (zBack) through the curved arch soffit out to the proud room face (zFront),
+ * with curved intrados, beveled arris edges, unstretched triplanar UVs, and baked radial joint grime AO.
+ */
+function createChiseledVoussoirBlock({
+  rInner,
+  rOuter,
+  ang0,
+  ang1,
+  springY,
+  zBack,
+  zFront,
+  bevel = 0.010,
+  seed = 10,
+  isKeystone = false,
+}) {
+  const b = Math.min(bevel, (rOuter - rInner) * 0.14, (zFront - zBack) * 0.14);
+  const depth = Math.max(0.02, (zFront - zBack) - 2 * b);
+  const rInShape = rInner + b;
+  const rOutShape = rOuter - b;
+  const angPadIn = b / Math.max(0.2, rInner);
+  const angPadOut = b / Math.max(0.2, rOuter);
+  const a0In = ang0 + angPadIn;
+  const a1In = ang1 - angPadIn;
+  const a0Out = ang0 + angPadOut;
+  const a1Out = ang1 - angPadOut;
+
+  const shape = new THREE.Shape();
+  const arcSegs = 4;
+  for (let s = 0; s <= arcSegs; s++) {
+    const a = a0In + (a1In - a0In) * (s / arcSegs);
+    const px = Math.cos(a) * rInShape;
+    const py = Math.sin(a) * rInShape;
+    if (s === 0) shape.moveTo(px, py);
+    else shape.lineTo(px, py);
+  }
+  for (let s = arcSegs; s >= 0; s--) {
+    const a = a0Out + (a1Out - a0Out) * (s / arcSegs);
+    shape.lineTo(Math.cos(a) * rOutShape, Math.sin(a) * rOutShape);
+  }
+  shape.closePath();
+
+  const rawGeo = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: true,
+    bevelThickness: b,
+    bevelSize: b,
+    bevelSegments: 2,
+    curveSegments: 1,
+  });
+  rawGeo.translate(0, springY, zBack + b);
+  const geo = rawGeo.index ? rawGeo.toNonIndexed() : rawGeo;
+  if (geo !== rawGeo) rawGeo.dispose();
+
+  const pos = geo.attributes.position;
+  const count = pos.count;
+  const uOff = hashStone(seed * 1.9 + 5.3);
+  const vOff = hashStone(seed * 3.1 + 1.7);
+  const tone = isKeystone
+    ? [1.03, 0.96, 0.85]
+    : JAFFA_STONE_PALETTE[Math.abs(Math.floor(seed)) % JAFFA_STONE_PALETTE.length];
+  const toneJitter = 0.96 + 0.08 * hashStone(seed * 5.7);
+
+  for (let i = 0; i < count; i++) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+    const dy = y - springY;
+    const rad = Math.hypot(x, dy);
+
+    if (z <= zBack + b * 0.65) {
+      z = zBack;
+    }
+    const n1 = Math.sin(x * 29.0 + y * 25.0 + seed * 6.3) * Math.cos(y * 19.0 - z * 27.0 + seed * 3.1);
+    const chisel = n1 * 0.0022;
+    if (z > zFront - b * 1.45) {
+      z += chisel;
+    }
+    // Strictly preserve semicircular arch intrados clearance >= rInner
+    if (rad > 0.01 && rad < rInner) {
+      const fix = rInner / rad;
+      x *= fix;
+      y = springY + dy * fix;
+    }
+    pos.setXYZ(i, x, y, z);
+  }
+  geo.computeVertexNormals();
+
+  const norm = geo.attributes.normal;
+  const uvs = new Float32Array(count * 2);
+  const cols = new Float32Array(count * 3);
+  const uvScale = 0.74;
+  const angSpan = Math.max(0.05, ang1 - ang0);
+
+  for (let i = 0; i < count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const dy = y - springY;
+    const rad = Math.hypot(x, dy);
+    const ang = Math.atan2(dy, x);
+
+    const ax = Math.abs(norm.getX(i));
+    const ay = Math.abs(norm.getY(i));
+    const az = Math.abs(norm.getZ(i));
+    if (az >= ax && az >= ay) {
+      uvs[i * 2] = x * uvScale + uOff;
+      uvs[i * 2 + 1] = y * uvScale + vOff;
+    } else {
+      // Unstretched meter-scale curved soffit & radial joint mapping!
+      uvs[i * 2] = (ang * rInner) * uvScale + uOff;
+      uvs[i * 2 + 1] = z * uvScale + vOff;
+    }
+
+    // Darkened grime AO inside radial mortar joints (near ang0 / ang1)
+    const angEdge = Math.min(Math.abs(ang - ang0), Math.abs(ang1 - ang)) / (angSpan * 0.5);
+    const jointMask = Math.min(1, Math.max(0, angEdge / 0.24));
+    const jointAo = 0.65 + 0.35 * (jointMask * (2 - jointMask));
+
+    // Outer extrados wall-contact shadow & inner throat depth shading
+    const wallMask = z >= 0 ? Math.min(1, z / 0.032) : 1.0;
+    const wallAo = 0.76 + 0.24 * wallMask;
+    const throatAo = z < 0 ? (0.85 + 0.15 * Math.max(0, 1 + z / 0.12)) : 1.0;
+    const soffitSubtle = rad < rInner + 0.015 ? 0.94 : 1.0;
+    const arrisLift = (z > zFront - b * 1.5 && angEdge < 0.18) ? 1.05 : 1.0;
+
+    const grime = 1.0 - jointMask;
+    const lum = toneJitter * jointAo * wallAo * throatAo * soffitSubtle * arrisLift;
+    cols[i * 3] = Math.min(1.12, tone[0] * lum * (1.0 - 0.04 * grime));
+    cols[i * 3 + 1] = Math.min(1.12, tone[1] * lum * (1.0 - 0.08 * grime));
+    cols[i * 3 + 2] = Math.min(1.12, tone[2] * lum * (1.0 - 0.14 * grime));
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  return geo;
+}
+
+/**
+ * Build an authentic, richly detailed OPEN Old Jaffa Kurkar-Sandstone Masonry Archway Portal
+ * (monolithic chiseled blocks wrapping cleanly through the doorway throat, recessed weathered
+ * lime-mortar joints, plinth bases, varied quoin courses, impost capstones, 11 radial voussoirs,
+ * proud carved keystone rosette, honed limestone threshold sill, and plaster/floor contact AO!).
  */
 function buildBoutiquePortalArchway(mats, roomTitle, roomSubtitle, ownedTextures, ownedMaterials) {
   const grp = new THREE.Group();
   grp.name = 'boutique-portal-archway';
 
-  const r = DOOR_W * 0.5;
-  const springY = DOOR_SPRING_Y; // Exact semicircular stone passage arch matching perforated plaster opening!
-  const jambT = 0.14;
-  // Exact half of WALL_THICK so adjoining rooms' mirrored sandstone throats meet flush at the stone mid-plane with ZERO overlap or gap!
-  const jambD = WALL_THICK * 0.5 - 0.002;
+  const r = DOOR_W * 0.5; // 0.62 m
+  const springY = DOOR_SPRING_Y; // 1.58 m
+  const zBack = -WALL_THICK * 0.5 + 0.002; // -0.108 m (exact mid-wall seam with adjoining room!)
+  const mortarJoint = 0.012; // 12 mm authentic hand-troweled Mediterranean mortar joint
 
-  // Exposed Kurkar sandstone jamb blocks flanking the open passage (proud of wall face z = +0.003..+0.101)
-  const nCourses = 5;
-  const cH = springY / nCourses;
-  for (const dir of [-1, 1]) {
-    for (let c = 0; c < nCourses; c++) {
-      const bw = c % 2 === 0 ? jambT + 0.04 : jambT;
-      const blk = new THREE.Mesh(new THREE.BoxGeometry(bw, cH - 0.012, 0.098), mats.kurkarStone);
-      blk.position.set(dir * (r + 0.003 + bw * 0.5), (c + 0.5) * cH, 0.052);
-      blk.receiveShadow = true;
-      grp.add(blk);
+  // Deterministic per-archway seed so North/South doorways across rooms have authentic organic variety
+  let titleSeed = 17;
+  for (let i = 0; i < (roomTitle || '').length; i++) {
+    titleSeed = (titleSeed * 31 + roomTitle.charCodeAt(i)) % 997;
+  }
+
+  const stoneGeos = [];
+  const mortarGeos = [];
+
+  // Helper to append a darkened weathered recessed mortar block with clean meter UVs & grime vertex shading
+  const addMortarBlock = (geo, grimeDepth = 0.64) => {
+    const g = applyBoxUVs(geo, 1.15);
+    const count = g.attributes.position.count;
+    const pos = g.attributes.position;
+    const cols = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      const z = pos.getZ(i);
+      const y = pos.getY(i);
+      // Darker deep inside mortar channel and near floor rising patina
+      const zShade = z > 0.02 ? (grimeDepth + 0.16 * Math.min(1, z / 0.08)) : grimeDepth * 0.90;
+      const yShade = y < 0.35 ? (0.86 + 0.14 * (y / 0.35)) : 1.0;
+      const m = zShade * yShade;
+      cols[i * 3] = m * 1.02;
+      cols[i * 3 + 1] = m * 0.98;
+      cols[i * 3 + 2] = m * 0.91;
     }
-  }
-  // True radial tapered sandstone arch voussoirs (crisp mortar gaps, zero stone-to-stone or soffit Z-fighting!)
-  const nV = 9;
-  const doorGapAng = 0.012;
-  for (let k = 0; k < nV; k++) {
-    const ang0 = (Math.PI * k) / nV + doorGapAng;
-    const ang1 = (Math.PI * (k + 1)) / nV - doorGapAng;
-    const isKey = k === Math.floor(nV / 2);
-    const rOut = r + jambT + (isKey ? 0.028 : 0.012);
-    const vDepth = isKey ? 0.106 : (k % 2 === 0 ? 0.096 : 0.088);
-    const vMesh = new THREE.Mesh(
-      buildTaperedVoussoirGeometry(r + 0.004, rOut, ang0, ang1, vDepth, k + 21),
-      mats.kurkarStone
-    );
-    vMesh.position.set(0, springY, 0.004);
-    vMesh.receiveShadow = true;
-    grp.add(vMesh);
-  }
-  // Solid sandstone curved inner soffit lining the doorway arch thickness (strictly behind wall face z = -0.002..-jambD)
-  const archSoffit = buildArchSoffitMesh(r, springY, jambD, mats.kurkarStone, 32);
-  archSoffit.position.z = -0.002;
-  grp.add(archSoffit);
-  // Inner sandstone jamb reveal liners matching soffit depth
+    g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    mortarGeos.push(g);
+  };
+
+  // 1. Jamb Plinth Base Blocks + 5 Varied Alternating Quoin Courses + Molded Springer/Impost Capstones (Left & Right)
+  const plinthH = 0.30;
+  const impostH = 0.13;
+  const courseHeightsL = [0.25, 0.20, 0.26, 0.19, 0.25]; // Sum = 1.15 m -> 0.30 + 1.15 + 0.13 = 1.58 m exact!
+  const courseHeightsR = [0.22, 0.26, 0.19, 0.25, 0.23]; // Asymmetric right jamb for authentic hand-built stonework!
+  const courseWidthsL = [0.225, 0.155, 0.215, 0.162, 0.205];
+  const courseWidthsR = [0.160, 0.220, 0.158, 0.212, 0.168];
+
   for (const dir of [-1, 1]) {
-    const reveal = new THREE.Mesh(new THREE.BoxGeometry(0.024, springY, jambD), mats.kurkarStone);
-    reveal.position.set(dir * (r + 0.012), springY * 0.5, -0.002 - jambD * 0.5);
-    grp.add(reveal);
+    const sideIdx = dir < 0 ? 0 : 1;
+    const heights = dir < 0 ? courseHeightsL : courseHeightsR;
+    const widths = dir < 0 ? courseWidthsL : courseWidthsR;
+
+    // 1a. Grounded Dressed Plinth Base Block (y = 0 .. 0.30 m)
+    const plinthW = 0.215;
+    stoneGeos.push(createChiseledAshlarBlock({
+      xInner: dir * r,
+      xOuter: dir * (r + plinthW),
+      y0: 0,
+      y1: plinthH - mortarJoint * 0.5,
+      zBack,
+      zFront: 0.112,
+      bevel: 0.011,
+      seed: titleSeed + sideIdx * 19 + 1,
+      isPlinth: true,
+    }));
+
+    // 1b. Varied Alternating Header/Stretcher Quoin Courses (y = 0.30 .. 1.45 m)
+    let curY = plinthH;
+    for (let c = 0; c < heights.length; c++) {
+      const ch = heights[c];
+      const cw = widths[c];
+      const relief = 0.088 + 0.018 * hashStone(titleSeed + sideIdx * 37 + c * 7);
+      stoneGeos.push(createChiseledAshlarBlock({
+        xInner: dir * r,
+        xOuter: dir * (r + cw),
+        y0: curY + mortarJoint * 0.5,
+        y1: curY + ch - mortarJoint * 0.5,
+        zBack,
+        zFront: relief,
+        bevel: 0.010,
+        seed: titleSeed + sideIdx * 41 + c * 11 + 3,
+      }));
+      curY += ch;
+    }
+
+    // 1c. Projecting Architectural Springer / Impost Capstone (y = 1.45 .. 1.58 m = springY)
+    const impostW = 0.225;
+    stoneGeos.push(createChiseledAshlarBlock({
+      xInner: dir * r,
+      xOuter: dir * (r + impostW),
+      y0: springY - impostH + mortarJoint * 0.5,
+      y1: springY - mortarJoint * 0.35,
+      zBack,
+      zFront: 0.114,
+      bevel: 0.011,
+      seed: titleSeed + sideIdx * 53 + 9,
+      isImpost: true,
+    }));
+
+    // 1d. Continuous Recessed Weathered Lime-Mortar Bed filling every horizontal jamb joint & inner throat mortar seam!
+    const mW = 0.146;
+    const mD = (0.072 - zBack);
+    const mGeo = new THREE.BoxGeometry(mW, springY - 0.014, mD);
+    mGeo.translate(dir * (r + 0.005 + mW * 0.5), springY * 0.5, zBack + mD * 0.5);
+    addMortarBlock(mGeo, 0.64);
   }
-  // Flush Carrara marble half-threshold sill (meets adjoining room's mirrored half-sill with a crisp 2 mm masonry joint at mid-wall!)
-  const sillDepth = WALL_THICK * 0.5 + 0.03;
-  const sill = new THREE.Mesh(new THREE.BoxGeometry(DOOR_W + 0.18, 0.012, sillDepth), mats.carraraTop);
-  sill.position.set(0, 0.006, 0.031 - sillDepth * 0.5);
+
+  // 2. 11 True Radial Hand-Chiseled Tapered Arch Voussoirs + Proud Carved Keystone (ang 0..PI around springY!)
+  const nV = 11;
+  const doorGapAng = 0.012; // ~7.5 mm radial mortar channel at intrados, widening gently outward
+  let keystoneFrontZ = 0.124;
+  let keystoneOuterR = r + 0.214;
+  for (let k = 0; k < nV; k++) {
+    const ang0 = (Math.PI * k) / nV + (k === 0 ? 0.006 : doorGapAng * 0.5);
+    const ang1 = (Math.PI * (k + 1)) / nV - (k === nV - 1 ? 0.006 : doorGapAng * 0.5);
+    const isKey = k === Math.floor(nV / 2);
+    const extradosStep = isKey ? 0.214 : (k % 2 === 0 ? 0.186 : 0.162) + 0.010 * (hashStone(titleSeed + k * 13) - 0.5);
+    const rOut = r + extradosStep;
+    const vFront = isKey ? 0.124 : (0.092 + 0.018 * hashStone(titleSeed + k * 23 + 5));
+    if (isKey) {
+      keystoneFrontZ = vFront;
+      keystoneOuterR = rOut;
+    }
+    stoneGeos.push(createChiseledVoussoirBlock({
+      rInner: r,
+      rOuter: rOut,
+      ang0,
+      ang1,
+      springY,
+      zBack,
+      zFront: vFront,
+      bevel: isKey ? 0.011 : 0.0095,
+      seed: titleSeed + k * 17 + 71,
+      isKeystone: isKey,
+    }));
+  }
+
+  // 2b. Continuous Recessed Arched Lime-Mortar Ring filling EVERY radial voussoir joint & soffit mortar seam!
+  const mortarRingShape = new THREE.Shape();
+  const mrIn = r + 0.005;
+  const mrOut = r + 0.150;
+  const ringSegs = 28;
+  for (let s = 0; s <= ringSegs; s++) {
+    const a = (Math.PI * s) / ringSegs;
+    const px = Math.cos(a) * mrIn;
+    const py = Math.sin(a) * mrIn;
+    if (s === 0) mortarRingShape.moveTo(px, py);
+    else mortarRingShape.lineTo(px, py);
+  }
+  for (let s = ringSegs; s >= 0; s--) {
+    const a = (Math.PI * s) / ringSegs;
+    mortarRingShape.lineTo(Math.cos(a) * mrOut, Math.sin(a) * mrOut);
+  }
+  mortarRingShape.closePath();
+  const mortarRingGeo = new THREE.ExtrudeGeometry(mortarRingShape, {
+    depth: 0.074 - zBack,
+    bevelEnabled: false,
+  });
+  mortarRingGeo.translate(0, springY, zBack);
+  addMortarBlock(mortarRingGeo, 0.62);
+
+  // Recessed mortar seam strip right at mid-wall between the two adjoining limestone half-thresholds
+  const sillMidMortarGeo = new THREE.BoxGeometry(DOOR_W + 0.004, 0.013, 0.006);
+  sillMidMortarGeo.translate(0, 0.0065, zBack + 0.001);
+  addMortarBlock(sillMidMortarGeo, 0.56);
+
+  // Merge all chiseled stone blocks into ONE draw call & all recessed lime mortar into ONE draw call!
+  const stoneMesh = new THREE.Mesh(mergeNormalizedVertexColorGeos(stoneGeos), mats.kurkarMasonry);
+  stoneMesh.castShadow = true;
+  stoneMesh.receiveShadow = true;
+  stoneMesh.name = 'portal-kurkar-masonry';
+  grp.add(stoneMesh);
+
+  const mortarMesh = new THREE.Mesh(mergeNormalizedVertexColorGeos(mortarGeos), mats.jaffaLimeMortar);
+  mortarMesh.receiveShadow = true;
+  mortarMesh.name = 'portal-lime-mortar-bed';
+  grp.add(mortarMesh);
+
+  // 2c. Subtle Carved Old Jaffa 8-Pointed Limestone Medallion Boss set cleanly into the proud Keystone crown!
+  const keyCenterY = springY + (r + keystoneOuterR) * 0.5 + 0.002;
+  const keyBoss = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.058, 0.016, 24), mats.kurkarStone);
+  keyBoss.rotation.x = Math.PI / 2;
+  keyBoss.position.set(0, keyCenterY, keystoneFrontZ + 0.004);
+  grp.add(keyBoss);
+  const keyRosette = new THREE.Mesh(new THREE.CircleGeometry(0.050, 28), mats.jaffaRosette);
+  keyRosette.position.set(0, keyCenterY, keystoneFrontZ + 0.013);
+  grp.add(keyRosette);
+
+  // 3. Dressed Foot-Worn Beveled Jerusalem-Limestone Half-Threshold Sill (fits cleanly between jamb plinths!)
+  const sillDepth = WALL_THICK * 0.5 + 0.042;
+  const sill = new THREE.Mesh(
+    createBeveledBoxGeometry(DOOR_W + 0.012, 0.016, sillDepth, 0.005, 2, 1.35),
+    mats.limestoneThreshold
+  );
+  sill.position.set(0, 0.008, 0.042 - sillDepth * 0.5);
   sill.receiveShadow = true;
   grp.add(sill);
 
-  // Boutique PBR black-and-gold room nameplate with real 3D brushed-brass metallic bezel (clear of track rail at y = 2.63!)
+  // 4. Soft Architectural Contact Shadows / AO where the projecting Stone Frame meets Plaster Wall & Floor!
+  for (const dir of [-1, 1]) {
+    // Wall-plaster crevice AO halo tucked 2 mm proud of plaster wall strictly outside the doorway opening (x >= r + 0.035!)
+    const wallAo = new THREE.Mesh(new THREE.PlaneGeometry(0.26, springY + 0.02), mats.contactShadowRect);
+    wallAo.position.set(dir * (r + 0.165), springY * 0.5, 0.0022);
+    grp.add(wallAo);
+
+    // Floor contact AO shadow grounding each dressed stone plinth base onto the cream travertine tiles
+    const floorPlinthAo = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.24), mats.contactShadowRect);
+    floorPlinthAo.rotation.x = -Math.PI / 2;
+    floorPlinthAo.position.set(dir * (r + 0.115), 0.0022, 0.055);
+    grp.add(floorPlinthAo);
+  }
+  // Subtle floor contact shadow along the front walkable lip of the beveled limestone threshold
+  const thresholdAo = new THREE.Mesh(new THREE.PlaneGeometry(DOOR_W + 0.06, 0.11), mats.contactShadowRect);
+  thresholdAo.rotation.x = -Math.PI / 2;
+  thresholdAo.position.set(0, 0.0020, 0.050);
+  grp.add(thresholdAo);
+
+  // 5. Boutique PBR black-and-gold room nameplate with beveled 3D brushed-brass bezel (strictly between keystone 2.414 m & track rail 2.617 m!)
   const signTex = makeWallSignTexture(roomTitle, roomSubtitle);
   const signMat = new THREE.MeshPhysicalMaterial({
     map: signTex,
@@ -1120,11 +1674,15 @@ function buildBoutiquePortalArchway(mats, roomTitle, roomSubtitle, ownedTextures
   });
   ownedTextures.push(signTex);
   ownedMaterials.push(signMat);
-  const signBezel = new THREE.Mesh(new THREE.BoxGeometry(1.396, 0.276, 0.022), mats.brushedBrass);
-  signBezel.position.set(0, DOOR_H + 0.24, 0.086);
+  const signY = 2.518; // Bottom 2.423 m (> keystone crown 2.414 m), top 2.613 m (< track rail bottom 2.617 m)!
+  const signBezel = new THREE.Mesh(
+    createBeveledBoxGeometry(1.36, 0.190, 0.024, 0.005, 2, 2.0),
+    mats.brushedBrass
+  );
+  signBezel.position.set(0, signY, 0.082);
   grp.add(signBezel);
-  const sign = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.24, 0.032), signMat);
-  sign.position.set(0, DOOR_H + 0.24, 0.095);
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.162, 0.022), signMat);
+  sign.position.set(0, signY, 0.088);
   grp.add(sign);
 
   return grp;
@@ -3165,8 +3723,9 @@ export function buildGalleryRoom({
       wg.add(sk);
     };
     for (const dop of doorOpenings) {
-      addSkirtSeg(curX, dop.cx - dop.w * 0.5);
-      curX = dop.cx + dop.w * 0.5;
+      // Stop baseboard cleanly at the outer edge of the dressed limestone jamb plinth (+0.205 m) so zero skirting clips into stone!
+      addSkirtSeg(curX, dop.cx - dop.w * 0.5 - 0.205);
+      curX = dop.cx + dop.w * 0.5 + 0.205;
     }
     addSkirtSeg(curX, wallLen * 0.5);
 
