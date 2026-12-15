@@ -16,7 +16,7 @@
  */
 
 import * as THREE from 'three';
-import { formatPrice, formatDims } from './catalog.js?v=20261215-07';
+import { formatPrice, formatDims } from './catalog.js?v=20261215-08';
 import {
   getPhotoPBRTextures,
   areArchPbrTexturesLoaded,
@@ -28,8 +28,8 @@ import {
   getPatinatedBronzeTextures,
   getEbonizedWalnutTextures,
   getTextureAnisotropy,
-} from './pbr-textures.js?v=20261215-07';
-import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261215-07';
+} from './pbr-textures.js?v=20261215-08';
+import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261215-08';
 
 export { areArchPbrTexturesLoaded };
 
@@ -425,7 +425,7 @@ function getArchMaterials(assetVersion = '', onTextureReady = null) {
       normalScale: new THREE.Vector2(0.92, 0.92),
       roughnessMap: plaster.ormMap,
       aoMap: plaster.ormMap,
-      aoMapIntensity: 0.78,
+      aoMapIntensity: 0.74,
       color: 0xfaf7f2,
       metalness: 0.0,
       roughness: 1.0,
@@ -442,14 +442,14 @@ function getArchMaterials(assetVersion = '', onTextureReady = null) {
       normalScale: new THREE.Vector2(0.92, 0.92),
       roughnessMap: plaster.ormMap,
       aoMap: plaster.ormMap,
-      aoMapIntensity: 0.80,
+      aoMapIntensity: 0.74,
       color: 0xfaf7f2,
       metalness: 0.0,
       roughness: 1.0,
       sheen: 0.22,
       sheenRoughness: 0.86,
       sheenColor: new THREE.Color(0xfff8ec),
-      envMapIntensity: 0.44,
+      envMapIntensity: 0.46,
       vertexColors: true,
       side: THREE.FrontSide,
     }),
@@ -460,11 +460,11 @@ function getArchMaterials(assetVersion = '', onTextureReady = null) {
       normalScale: new THREE.Vector2(0.82, 0.82),
       roughnessMap: plaster.ormMap,
       aoMap: plaster.ormMap,
-      aoMapIntensity: 0.76,
-      color: 0xf5f1e8,
+      aoMapIntensity: 0.72,
+      color: 0xf6f2ea,
       metalness: 0.0,
       roughness: 1.0,
-      envMapIntensity: 0.40,
+      envMapIntensity: 0.42,
     }),
     // 2. Honed/Satin-Glazed Cream Travertine-Ceramic Floor Tiles (1024px 2x2 photographic PBR + glossy tile / dead-matte grout!)
     floorTile: new THREE.MeshPhysicalMaterial({
@@ -837,14 +837,14 @@ function getArchMaterials(assetVersion = '', onTextureReady = null) {
     }),
     // Soft warm golden parabolic wall-wash light scallop on lime-plaster walls (100% PBR!)
     wallWashScallop: new THREE.MeshStandardMaterial({
-      color: 0xfff2d4,
-      emissive: new THREE.Color(0xffdfa0),
-      emissiveIntensity: 0.62,
+      color: 0xfff3d4,
+      emissive: new THREE.Color(0xffd990),
+      emissiveIntensity: 0.82,
       alphaMap: wallWashAlpha,
       roughness: 1.0,
       metalness: 0.0,
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.28,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -1,
@@ -4342,7 +4342,7 @@ export function buildGalleryRoom({
     const tz = zi / zSlices;
     const z = -depth * 0.5 + tz * depth;
     const endDist = Math.min(tz, 1 - tz); // subtle end-gable wall corner AO
-    const endAo = 0.90 + 0.10 * Math.min(1, endDist * 4.5);
+    const endAo = 0.92 + 0.08 * Math.min(1, endDist * 4.5);
     for (let xi = 0; xi <= vaultSegs; xi++) {
       const tx = xi / vaultSegs;
       const ang = Math.PI * (1 - tx); // PI (-X wall) -> 0 (+X wall)
@@ -4353,10 +4353,10 @@ export function buildGalleryRoom({
       vPos.push(x, y, z);
       vUv.push(tx * (width / 1.65), tz * (depth / 1.65));
       // Soft realistic architectural cove & transverse-bay ambient occlusion (subtle warm shadow in spring crease!)
-      const springAo = 0.85 + 0.15 * Math.pow(archLift, 0.55);
-      const bayAo = 0.94 + 0.06 * bayWave;
+      const springAo = 0.88 + 0.12 * Math.pow(archLift, 0.55);
+      const bayAo = 0.95 + 0.05 * bayWave;
       const ao = springAo * bayAo * endAo;
-      vCol.push(ao, ao * 0.992, ao * 0.978);
+      vCol.push(ao, ao * 0.993, ao * 0.982);
     }
   }
   const stride = vaultSegs + 1;
@@ -5355,14 +5355,15 @@ export function buildGalleryRoom({
     keyPos: [-width * 0.38, CEILING_H + 1.8, depth * 0.22],
     shSpan: Math.max(width, depth) * 0.65,
     spotDefs: [
-      // East alcove & column parade warm light cone
-      [width * 0.5 - 0.55, 2.58, -depth * 0.08, width * 0.5, 1.22, -depth * 0.14, 22.0, 0.74],
-      // Center foreground showcase island & West sandstone storefront arch
-      [-width * 0.10, 2.66, depth * 0.12, -width * 0.28, 1.02, -depth * 0.04, 24.0, 0.78],
+      // East alcove, mirror niche & column parade warm gallery track-light cone
+      [width * 0.5 - 0.55, 2.58, -depth * 0.08, width * 0.5, 1.22, -depth * 0.14, 24.0, 0.78],
+      // Center showcase islands, West sandstone storefront arch & foreground sculptures
+      [-width * 0.10, 2.66, depth * 0.14, -width * 0.26, 1.02, -depth * 0.04, 26.0, 0.82],
     ],
     washPoints: [
-      [width * 0.5 - 0.38, 2.48, depth * 0.16, 0xffdea4, 11.5],
-      [-width * 0.16, 2.48, -depth * 0.5 + 0.42, 0xffe2ae, 11.5],
+      // Balanced interior room-fill wash points (offset ~0.74 m off plaster walls to avoid wall-burn hotspots while bathing vault, alcoves & products evenly!)
+      [width * 0.5 - 0.72, 2.50, depth * 0.22, 0xffe2b0, 10.5],
+      [-width * 0.20, 2.50, -depth * 0.5 + 0.76, 0xffe6bc, 10.5],
     ],
   };
 

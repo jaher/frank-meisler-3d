@@ -18,7 +18,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261215-07';
+import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261215-08';
 
 const DRACO_DECODER_PATH = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 
@@ -1040,17 +1040,17 @@ function calibratePbrMaterial(m, hasVertexColor, sku = '', pomHeightInfo = null,
     mat.vertexColors = true;
   }
 
-  // Calibrate physical environment reflections per material class
+  // Calibrate physical environment reflections per material class (luminous daytime bronze, silver & 24K gold clarity!)
   const isGlass = typeof mat.transmission === 'number' && mat.transmission > 0.1;
   if (typeof mat.metalness === 'number' && mat.metalness >= 0.7) {
     const lum = mat.color ? (0.299 * mat.color.r + 0.587 * mat.color.g + 0.114 * mat.color.b) : 0.5;
-    mat.envMapIntensity = lum < 0.22 ? 0.85 : lum < 0.45 ? 1.05 : 1.18;
+    mat.envMapIntensity = lum < 0.22 ? 1.22 : lum < 0.45 ? 1.34 : 1.42;
   } else if (isGlass) {
-    mat.envMapIntensity = 1.45;
+    mat.envMapIntensity = 1.52;
   } else if (typeof mat.roughness === 'number' && mat.roughness <= 0.25) {
-    mat.envMapIntensity = 1.05;
+    mat.envMapIntensity = 1.18;
   } else {
-    mat.envMapIntensity = 0.85;
+    mat.envMapIntensity = 1.00;
   }
 
   // Distant LOD1 meshes skip heavy 512-layer POM ray-marching (huge fragment + heightmap VRAM savings!);

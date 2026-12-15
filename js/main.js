@@ -14,7 +14,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
-import { buildGalleryEnvironment } from './shaders.js?v=20261215-07';
+import { buildGalleryEnvironment } from './shaders.js?v=20261215-08';
 import {
   WINGS,
   ROOM_META_MAP,
@@ -23,15 +23,15 @@ import {
   isProductWithinMaxPrice,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261215-07';
-import { setTextureAnisotropy } from './pbr-textures.js?v=20261215-07';
+} from './catalog.js?v=20261215-08';
+import { setTextureAnisotropy } from './pbr-textures.js?v=20261215-08';
 import {
   buildGalleryRoom,
   WALL_THICK,
   prewarmRoomLabelMaterials,
   disposeLabelMaterialsExcept,
   areArchPbrTexturesLoaded,
-} from './gallery.js?v=20261215-07';
+} from './gallery.js?v=20261215-08';
 import {
   buildSculptureForProduct,
   buildNeighborSculptureForProduct,
@@ -54,19 +54,19 @@ import {
   getGlbMemoryStats,
   getMemoryProfile,
   setModelAnisotropy,
-} from './models/index.js?v=20261215-07';
-import { FirstPersonWalkthrough, PLAYER_EYE_HEIGHT } from './walkthrough.js?v=20261215-07';
-import { ProductFolioModal } from './product-folio.js?v=20261215-07';
-import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261215-07';
+} from './models/index.js?v=20261215-08';
+import { FirstPersonWalkthrough, PLAYER_EYE_HEIGHT } from './walkthrough.js?v=20261215-08';
+import { ProductFolioModal } from './product-folio.js?v=20261215-08';
+import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261215-08';
 import {
   configureProductImagePrefetch,
   prefetchRoomProductImages,
   prefetchProductImmediate,
   evictProductImagesExcept,
   getProductImagePrefetchStats,
-} from './product-image-prefetch.js?v=20261215-07';
+} from './product-image-prefetch.js?v=20261215-08';
 
-export const ASSET_VERSION = '20261215-07';
+export const ASSET_VERSION = '20261215-08';
 
 const ORDERED_ROOM_IDS = Array.from(ROOM_META_MAP.keys());
 
@@ -387,7 +387,7 @@ class FrankMeislerGalleryApp {
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.02;
+    this.renderer.toneMappingExposure = 1.06;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
@@ -411,7 +411,7 @@ class FrankMeislerGalleryApp {
     this.scene.background = new THREE.Color(0x1b1814);
     this.scene.fog = new THREE.FogExp2(0xefe6d6, 0.0045);
     this.scene.environment = buildGalleryEnvironment(this.renderer);
-    this.scene.environmentIntensity = 1.02;
+    this.scene.environmentIntensity = 1.14;
     this.setupLightRig();
 
     this.camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.04, 80);
@@ -483,10 +483,10 @@ class FrankMeislerGalleryApp {
    * during portal culling or seamless room-to-room walk-through, with matched photometry across doorways!).
    */
   setupLightRig() {
-    const hemi = new THREE.HemisphereLight(0xfff1dc, 0x6e5c45, 0.32);
+    const hemi = new THREE.HemisphereLight(0xfff5e4, 0xb29e82, 0.48);
     this.scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(0xffe7c2, 0.78);
+    const keyLight = new THREE.DirectionalLight(0xffedd0, 0.90);
     keyLight.position.set(-2.5, 5.75, 1.5);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(2048, 2048);
@@ -498,14 +498,20 @@ class FrankMeislerGalleryApp {
     this.scene.add(keyLight);
     this.scene.add(keyLight.target);
 
+    // Gentle shadowless opposite-side daylight bounce fill (keeps 4:1 directional key shadows crisp while lifting West/South walls & bronze silhouettes!)
+    const fillLight = new THREE.DirectionalLight(0xfff4e0, 0.22);
+    fillLight.position.set(2.8, 4.2, -1.8);
+    this.scene.add(fillLight);
+    this.scene.add(fillLight.target);
+
     const makeSpot = (intensity = 0) => {
-      const sp = new THREE.SpotLight(0xffdfa6, intensity, 10.5, 0.76, 0.84, 1.55);
+      const sp = new THREE.SpotLight(0xffe4b8, intensity, 12.0, 0.78, 0.86, 1.45);
       this.scene.add(sp);
       this.scene.add(sp.target);
       return sp;
     };
-    const makeWash = (hex = 0xffdea4, intensity = 0) => {
-      const pt = new THREE.PointLight(hex, intensity, 5.8, 2.0);
+    const makeWash = (hex = 0xffe2b0, intensity = 0) => {
+      const pt = new THREE.PointLight(hex, intensity, 7.6, 1.72);
       this.scene.add(pt);
       return pt;
     };
@@ -513,12 +519,13 @@ class FrankMeislerGalleryApp {
     this.lightRig = {
       hemi,
       keyLight,
-      activeSpots: [makeSpot(22), makeSpot(24)],
-      activeWashes: [makeWash(0xffdea4, 11.5), makeWash(0xffe2ae, 11.5)],
+      fillLight,
+      activeSpots: [makeSpot(24), makeSpot(26)],
+      activeWashes: [makeWash(0xffe2b0, 10.5), makeWash(0xffe6bc, 10.5)],
       nextSpot: makeSpot(0),
-      nextWashes: [makeWash(0xffdea4, 0), makeWash(0xffe2ae, 0)],
+      nextWashes: [makeWash(0xffe2b0, 0), makeWash(0xffe6bc, 0)],
       prevSpot: makeSpot(0),
-      prevWashes: [makeWash(0xffdea4, 0), makeWash(0xffe2ae, 0)],
+      prevWashes: [makeWash(0xffe2b0, 0), makeWash(0xffe6bc, 0)],
     };
   }
 
@@ -532,6 +539,11 @@ class FrankMeislerGalleryApp {
     rig.keyLight.position.set(ll.keyPos[0], ll.keyPos[1], ll.keyPos[2]);
     rig.keyLight.target.position.set(0, 0, 0);
     rig.keyLight.target.updateMatrixWorld();
+    if (rig.fillLight) {
+      rig.fillLight.position.set(-ll.keyPos[0] * 0.95, ll.keyPos[1] - 0.9, -ll.keyPos[2] * 1.15);
+      rig.fillLight.target.position.set(0, 1.1, 0);
+      rig.fillLight.target.updateMatrixWorld();
+    }
     const s = ll.shSpan;
     rig.keyLight.shadow.camera.left = -s;
     rig.keyLight.shadow.camera.right = s;
