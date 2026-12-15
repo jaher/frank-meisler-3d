@@ -16,7 +16,7 @@
  */
 
 import * as THREE from 'three';
-import { formatPrice, formatDims } from './catalog.js?v=20261215-06';
+import { formatPrice, formatDims } from './catalog.js?v=20261215-07';
 import {
   getPhotoPBRTextures,
   areArchPbrTexturesLoaded,
@@ -28,8 +28,8 @@ import {
   getPatinatedBronzeTextures,
   getEbonizedWalnutTextures,
   getTextureAnisotropy,
-} from './pbr-textures.js?v=20261215-06';
-import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261215-06';
+} from './pbr-textures.js?v=20261215-07';
+import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261215-07';
 
 export { areArchPbrTexturesLoaded };
 
@@ -3541,7 +3541,22 @@ function computeBoutiqueLayout(roomId, products) {
 
   // Build candidate boutique slots categorized by headroom & prominence
   // Slot schema:
-  //   { kind, x, y, z, yaw, maxH, maxW, standStyle, useCarrara, plinthW, fixtureKey, isHeroSlot, aisleSign }
+  //   { kind, x, y, z, yaw, maxH, maxW, standStyle, useCarrara, plinthW, fixtureKey, isHeroSlot, plaqueAnchor }
+  const makePlaqueAnchor = (sx, sz, sYaw, edgeWorldX, edgeWorldZ, edgeWorldYaw, opts = {}) => {
+    const dxW = edgeWorldX - sx;
+    const dzW = edgeWorldZ - sz;
+    const c = Math.cos(sYaw);
+    const s = Math.sin(sYaw);
+    return {
+      lipLocalX: dxW * c - dzW * s,
+      lipLocalZ: dxW * s + dzW * c,
+      lipRelYaw: edgeWorldYaw - sYaw,
+      isGlassEdge: Boolean(opts.isGlassEdge),
+      isElevatedGlass: Boolean(opts.isElevatedGlass),
+      glassThick: opts.glassThick || 0.012,
+    };
+  };
+
   const heroFloorSlots = [];   // Open-air center islands & prominent columns (tall/hero pieces!)
   const perimeterColSlots = []; // Signature ref1.jpg tight row of cream columns/pedestals along walls
   const windowSlots = [];       // Storefront sandstone arch window displays
@@ -3551,37 +3566,53 @@ function computeBoutiqueLayout(roomId, products) {
   // 1. Storefront Window Slots (West wall, facing +X into shop)
   westWindows.forEach((win, wi) => {
     // Lower Carrara marble sill (y = 0.86, generous headroom up to glass shelf at 1.54 -> maxH 0.58 m)
+    // Exact marble sill front edge in world X: -width * 0.5 + (-0.42 * 0.5 + 0.065 + (0.42 + 0.15) * 0.5) = -width * 0.5 + 0.140
+    const sillFrontX = -width * 0.5 + 0.140;
     const lowerSlots = isJewellery ? 4 : 2;
     for (let k = 0; k < lowerSlots; k++) {
       const span = win.archW - 0.42;
       const dz = lowerSlots === 1 ? 0 : -span * 0.5 + (k / (lowerSlots - 1)) * span;
+      const sx = -width * 0.5 - 0.11;
+      const sz = win.z + dz;
+      const syaw = Math.PI / 2;
       windowSlots.push({
         kind: 'window-lower',
-        x: -width * 0.5 - 0.11,
+        x: sx,
         y: win.sillY,
-        z: win.z + dz,
-        yaw: Math.PI / 2,
+        z: sz,
+        yaw: syaw,
         maxH: 0.58,
         maxW: span / Math.max(1, lowerSlots - 0.1),
         fixtureKey: `win-${wi}-lower`,
         useCarrara: false,
+        plaqueAnchor: makePlaqueAnchor(sx, sz, syaw, sillFrontX, sz, syaw),
       });
     }
     // Upper floating glass shelf (y = 1.54, headroom up to arch soffit ~2.18 -> maxH 0.34 m)
+    // Exact emerald glass front rim in world X: -width * 0.5 + 0.004
+    const upperGlassFrontX = -width * 0.5 + 0.004;
     const upperSlots = isJewellery ? 4 : 2;
     for (let k = 0; k < upperSlots; k++) {
       const span = win.archW - 0.48;
       const dz = upperSlots === 1 ? 0 : -span * 0.5 + (k / (upperSlots - 1)) * span;
+      const sx = -width * 0.5 - 0.11;
+      const sz = win.z + dz;
+      const syaw = Math.PI / 2;
       windowSlots.push({
         kind: 'window-upper',
-        x: -width * 0.5 - 0.13,
+        x: sx,
         y: 1.54,
-        z: win.z + dz,
-        yaw: Math.PI / 2,
+        z: sz,
+        yaw: syaw,
         maxH: 0.34,
         maxW: 0.36,
         fixtureKey: `win-${wi}-upper`,
         useCarrara: false,
+        plaqueAnchor: makePlaqueAnchor(sx, sz, syaw, upperGlassFrontX, sz, syaw, {
+          isGlassEdge: true,
+          isElevatedGlass: true,
+          glassThick: 0.012,
+        }),
       });
     }
   });
@@ -3591,22 +3622,30 @@ function computeBoutiqueLayout(roomId, products) {
     const perTier = isJewellery ? 5 : 2;
     const span = alc.alcoveW - (isJewellery ? 0.24 : 0.44);
     // Lower marble sill (y = 1.18, headroom up to first glass shelf)
+    // Exact alcove marble sill front edge in world X: width * 0.5 - (-0.18 + 0.045 + 0.225) = width * 0.5 - 0.090
+    const alcSillFrontX = width * 0.5 - 0.090;
     const lowerClear = alc.shelfYs[0] - alc.sillY - 0.06;
     for (let k = 0; k < perTier; k++) {
       const dz = perTier === 1 ? 0 : -span * 0.5 + (k / (perTier - 1)) * span;
+      const sx = width * 0.5 + 0.15;
+      const sz = alc.z + dz;
+      const syaw = -Math.PI / 2;
       alcoveSlots.push({
         kind: 'alcove-sill',
-        x: width * 0.5 + 0.15,
+        x: sx,
         y: alc.sillY,
-        z: alc.z + dz,
-        yaw: -Math.PI / 2,
+        z: sz,
+        yaw: syaw,
         maxH: lowerClear,
         maxW: isJewellery ? 0.18 : 0.34,
         fixtureKey: `alc-${ai}-sill`,
         useCarrara: false,
+        plaqueAnchor: makePlaqueAnchor(sx, sz, syaw, alcSillFrontX, sz, syaw),
       });
     }
     // Glass shelf tiers inside the arched niche
+    // Exact emerald glass front rim in world X: width * 0.5 + 0.00625
+    const alcGlassFrontX = width * 0.5 + 0.00625;
     alc.shelfYs.forEach((sy, si) => {
       const nextTop = si + 1 < alc.shelfYs.length ? alc.shelfYs[si + 1] - 0.04 : alc.springY + alc.alcoveW * 0.42;
       const tierClear = Math.max(0.22, nextTop - sy - 0.06);
@@ -3614,16 +3653,24 @@ function computeBoutiqueLayout(roomId, products) {
       const tCount = sy > alc.springY && !isJewellery ? 2 : perTier;
       for (let k = 0; k < tCount; k++) {
         const dz = tCount === 1 ? 0 : -tSpan * 0.5 + (k / (tCount - 1)) * tSpan;
+        const sx = width * 0.5 + (isJewellery ? 0.105 : 0.12);
+        const sz = alc.z + dz;
+        const syaw = -Math.PI / 2;
         alcoveSlots.push({
           kind: 'alcove-glass',
-          x: width * 0.5 + 0.15,
+          x: sx,
           y: sy,
-          z: alc.z + dz,
-          yaw: -Math.PI / 2,
+          z: sz,
+          yaw: syaw,
           maxH: tierClear,
           maxW: isJewellery ? 0.16 : 0.32,
           fixtureKey: `alc-${ai}-glass-${si}`,
           useCarrara: false,
+          plaqueAnchor: makePlaqueAnchor(sx, sz, syaw, alcGlassFrontX, sz, syaw, {
+            isGlassEdge: true,
+            isElevatedGlass: true,
+            glassThick: 0.011,
+          }),
         });
       }
     });
@@ -3690,19 +3737,23 @@ function computeBoutiqueLayout(roomId, products) {
       const x = nNorthShelves === 1
         ? (northLeftBound + northRightBound) * 0.5
         : northLeftBound + 0.38 + (i / (nNorthShelves - 1)) * Math.max(0.4, northSpan - 0.76);
+      const shelfD = 0.30;
+      const wallZ = -depth * 0.5 + 0.01;
+      const sz = -depth * 0.5 + 0.17;
       corbelShelfSlots.push({
         kind: 'corbel-shelf',
         x,
         y: 1.56,
-        z: -depth * 0.5 + 0.17,
+        z: sz,
         yaw: 0,
         maxH: 0.55,
         maxW: 0.42,
         shelfW: 0.52,
-        shelfD: 0.30,
+        shelfD,
         wallX: x,
-        wallZ: -depth * 0.5 + 0.01,
+        wallZ,
         fixtureKey: `shelf-north-${i}`,
+        plaqueAnchor: makePlaqueAnchor(x, sz, 0, x, wallZ + shelfD + 0.002, 0),
       });
     }
   }
@@ -3712,19 +3763,23 @@ function computeBoutiqueLayout(roomId, products) {
     const midZ = (eastAlcoves[i].z + eastAlcoves[i + 1].z) * 0.5;
     const gap = eastAlcoves[i + 1].z - eastAlcoves[i].z - eastAlcoves[i].alcoveW;
     if (gap >= 0.58) {
+      const shelfD = 0.28;
+      const wallX = width * 0.5 - 0.01;
+      const sx = width * 0.5 - 0.16;
       corbelShelfSlots.push({
         kind: 'corbel-shelf',
-        x: width * 0.5 - 0.16,
+        x: sx,
         y: 1.52,
         z: midZ,
         yaw: -Math.PI / 2,
         maxH: 0.48,
         maxW: 0.36,
         shelfW: Math.min(0.48, gap - 0.14),
-        shelfD: 0.28,
-        wallX: width * 0.5 - 0.01,
+        shelfD,
+        wallX,
         wallZ: midZ,
         fixtureKey: `shelf-east-${i}`,
+        plaqueAnchor: makePlaqueAnchor(sx, midZ, -Math.PI / 2, wallX - shelfD - 0.002, midZ, -Math.PI / 2),
       });
     }
   }
@@ -3759,6 +3814,30 @@ function computeBoutiqueLayout(roomId, products) {
   // 5. Central Boutique Showcase Islands & Glass Console Tables (ref1.jpg center foreground!)
   // Leaves generous 1.25-1.50 m walkable boutique aisles on both sides!
   const islands = []; // { key, type: 'drawer'|'glass', x, z, w, h, d, useCarrara, yaw }
+  const makeIslandPlaqueAnchor = (isl, sx, sz, syaw) => {
+    const dirSign = Math.cos(syaw) >= 0 ? 1 : -1;
+    if (isl.type === 'glass') {
+      const rxOut = isl.w * 0.5 + 0.0035;
+      const rzOut = isl.d * 0.5 + 0.0035;
+      const dx = sx - isl.x;
+      const u = Math.max(-0.88, Math.min(0.88, dx / rxOut));
+      const zRim = rzOut * Math.sqrt(Math.max(0.16, 1 - u * u));
+      const edgeWorldX = isl.x + dx;
+      const edgeWorldZ = isl.z + dirSign * zRim;
+      const nx = dx / (rxOut * rxOut);
+      const nz = (dirSign * zRim) / (rzOut * rzOut);
+      const edgeWorldYaw = Math.atan2(nx, nz);
+      return makePlaqueAnchor(sx, sz, syaw, edgeWorldX, edgeWorldZ, edgeWorldYaw, {
+        isGlassEdge: true,
+        isElevatedGlass: false,
+        glassThick: 0.016,
+      });
+    }
+    const edgeWorldZ = isl.z + dirSign * (isl.d * 0.5 + 0.018);
+    const edgeWorldYaw = dirSign > 0 ? 0 : Math.PI;
+    return makePlaqueAnchor(sx, sz, syaw, sx, edgeWorldZ, edgeWorldYaw);
+  };
+
   const centerZMin = -depth * 0.5 + 1.95;
   const centerZMax = depth * 0.5 - 2.05;
   const centerLen = Math.max(1.2, centerZMax - centerZMin);
@@ -3773,21 +3852,24 @@ function computeBoutiqueLayout(roomId, products) {
       const iw = 1.44;
       const id = 0.70;
       const ih = 0.94;
-      islands.push({ key, type: isGlass ? 'glass' : 'drawer', x: -0.18, z: iz, w: iw, h: ih, d: id, useCarrara: i === 0, yaw: 0 });
+      const isl = { key, type: isGlass ? 'glass' : 'drawer', x: -0.18, z: iz, w: iw, h: ih, d: id, useCarrara: i === 0, yaw: 0 };
+      islands.push(isl);
       for (let row = 0; row < 2; row++) {
         for (let col = 0; col < 5; col++) {
           const sx = -0.18 - iw * 0.38 + (col / 4) * (iw * 0.76);
           const sz = iz + (row === 0 ? -0.17 : 0.17);
+          const syaw = row === 0 ? Math.PI : 0;
           heroFloorSlots.push({
             kind: 'island-item',
             x: sx,
             y: ih,
             z: sz,
-            yaw: row === 0 ? Math.PI : 0,
+            yaw: syaw,
             maxH: 0.32,
             maxW: 0.24,
             fixtureKey: key,
             isHeroSlot: i === 1,
+            plaqueAnchor: makeIslandPlaqueAnchor(isl, sx, sz, syaw),
           });
         }
       }
@@ -3814,7 +3896,7 @@ function computeBoutiqueLayout(roomId, products) {
         const id = hasWideHeroes ? 0.68 : 0.62;
         const ih = isHeroDrawer ? 0.88 : 0.90;
         const ix = hasWideHeroes ? -0.44 : -0.52;
-        islands.push({
+        const isl = {
           key,
           type: isHeroDrawer ? 'drawer' : 'glass',
           x: ix,
@@ -3824,15 +3906,17 @@ function computeBoutiqueLayout(roomId, products) {
           d: id,
           useCarrara: i % 2 === 1,
           yaw: 0,
-        });
+        };
+        islands.push(isl);
         // Cap at 2 generously spaced hero sculptures per counter/table (eliminates wide-bronze collisions!)
         const itemsOnIsland = (nDisp <= 10 && iw < 1.05) ? 1 : 2;
         const spanX = hasWideHeroes ? Math.max(0.72, iw - 0.64) : (iw - 0.44);
         for (let k = 0; k < itemsOnIsland; k++) {
           const dx = itemsOnIsland === 1 ? 0 : -spanX * 0.5 + (k / (itemsOnIsland - 1)) * spanX;
+          const sx = ix + dx;
           heroFloorSlots.push({
             kind: 'island-item',
-            x: ix + dx,
+            x: sx,
             y: ih,
             z: iz,
             yaw: 0,
@@ -3841,6 +3925,7 @@ function computeBoutiqueLayout(roomId, products) {
             surfaceHalfD: id * 0.5,
             fixtureKey: key,
             isHeroSlot: isHeroDrawer,
+            plaqueAnchor: makeIslandPlaqueAnchor(isl, sx, iz, 0),
           });
         }
       }
@@ -3858,7 +3943,7 @@ function computeBoutiqueLayout(roomId, products) {
           const iw = 0.96;
           const id = 0.60;
           const ih = isDrawer ? 0.88 : 0.90;
-          islands.push({
+          const isl = {
             key,
             type: isDrawer ? 'drawer' : 'glass',
             x: ix,
@@ -3868,20 +3953,24 @@ function computeBoutiqueLayout(roomId, products) {
             d: id,
             useCarrara: l === 1,
             yaw: 0,
-          });
+          };
+          islands.push(isl);
           const per = 2;
           for (let k = 0; k < per; k++) {
             const dx = -0.23 + k * 0.46;
+            const sx = ix + dx;
+            const syaw = l === 0 ? 0.14 : -0.14;
             heroFloorSlots.push({
               kind: 'island-item',
-              x: ix + dx,
+              x: sx,
               y: ih,
               z: iz,
-              yaw: l === 0 ? 0.14 : -0.14,
+              yaw: syaw,
               maxH: 1.45,
               maxW: 0.44,
               fixtureKey: key,
               isHeroSlot: r === rows - 1,
+              plaqueAnchor: makeIslandPlaqueAnchor(isl, sx, iz, syaw),
             });
           }
         }
@@ -4593,10 +4682,8 @@ export function buildGalleryRoom({
   const bevelPadGeo = isJewellery ? createBeveledBoxGeometry(1, 1, 1, 0.09, 2, 2.0) : null;
   const padShadowGeo = isJewellery ? new THREE.PlaneGeometry(1, 1) : null;
   if (padShadowGeo) padShadowGeo.rotateX(-Math.PI / 2);
-  const plaqueShadowGeo = new THREE.PlaneGeometry(1, 1);
-  plaqueShadowGeo.rotateX(-Math.PI / 2);
 
-  const roomScratchGeos = [unitBoxGeo, unitPlaneGeo, bevelFrameGeo, plaqueShadowGeo];
+  const roomScratchGeos = [unitBoxGeo, unitPlaneGeo, bevelFrameGeo];
   if (bevelPadGeo) roomScratchGeos.push(bevelPadGeo);
   if (padShadowGeo) roomScratchGeos.push(padShadowGeo);
   // Use room-scoped cached plaque materials (pre-baked during idle time -> ~0 ms plaque cost on room click!)
@@ -4830,29 +4917,63 @@ export function buildGalleryRoom({
       plinthGroup.add(plinthOccluder);
     }
 
-    // Museum-grade beveled brushed-brass & obsidian price lectern (physically grounded, zero floating!)
+    // Museum-grade beveled brushed-brass & obsidian rail/fascia plaque mounted strictly BELOW the display surface y
+    // so NO sign ever hides any part of any sculpture from entry, orbit, or zoomed product views!
     const labelMat = getSharedLabelMaterial(product);
     const labelGroup = new THREE.Group();
-    let cardW = 0.155;
-    let cardH = 0.048;
-    const defaultTilt = kind === 'column' ? -0.14 : (isJewellery ? -0.45 : -0.42);
-    const maxSurfaceHalfD = pl.surfaceHalfD
-      || (kind === 'island-item' ? 0.31 : kind === 'window-lower' ? 0.24 : kind === 'alcove-sill' ? 0.175 : kind === 'alcove-glass' ? 0.155 : kind === 'corbel-shelf' ? 0.145 : 0.14);
-    const baseCardZ = kind === 'island-item'
-      ? Math.min(maxSurfaceHalfD - 0.025, footL * 0.5 + 0.065)
-      : Math.min(maxSurfaceHalfD - 0.015, footL * 0.5 + 0.05);
+    const anchor = pl.plaqueAnchor || null;
+    const isGlassEdge = Boolean(anchor?.isGlassEdge);
+    const isElevatedGlass = Boolean(anchor?.isElevatedGlass);
+
+    let cardW = 0.120;
+    let cardH = 0.032;
+    let padWBezel = 0.008;
+    let padHBezel = 0.006;
+    let plaqueTilt = -0.14;
 
     if (kind === 'column') {
       const pw = plinthW || 0.38;
-      cardW = Math.min(pw * 0.54, 0.195);
-      cardH = 0.060;
+      if (pl.standStyle === 'drawer') {
+        // Slim stone-lip plaque matching drawer counters (fits strictly inside 42mm top slab + brass band -> leaves all 3 drawers & keyhole open!)
+        cardW = 0.122;
+        cardH = 0.034;
+        padWBezel = 0.008;
+        padHBezel = 0.006;
+        plaqueTilt = -0.14;
+      } else {
+        cardW = Math.min(pw * 0.54, 0.195);
+        cardH = 0.060;
+        padWBezel = 0.010;
+        padHBezel = 0.010;
+        plaqueTilt = -0.14;
+      }
     } else if (isJewellery) {
-      cardW = 0.095;
-      cardH = 0.030;
+      if (isGlassEdge) {
+        cardW = 0.086;
+        cardH = 0.023;
+      } else {
+        cardW = 0.092;
+        cardH = 0.026;
+      }
+      padWBezel = 0.006;
+      padHBezel = 0.006;
+      plaqueTilt = isElevatedGlass ? -0.06 : -0.14;
+    } else if (isGlassEdge) {
+      cardW = 0.108;
+      cardH = 0.027;
+      padWBezel = 0.006;
+      padHBezel = 0.006;
+      plaqueTilt = isElevatedGlass ? -0.06 : -0.14;
+    } else {
+      cardW = 0.120;
+      cardH = 0.032;
+      padWBezel = 0.008;
+      padHBezel = 0.006;
+      plaqueTilt = kind === 'corbel-shelf' ? -0.08 : -0.14;
     }
 
-    const frameW = cardW + 0.010;
-    const frameH = cardH + 0.010;
+    const frameW = cardW + padWBezel;
+    const frameH = cardH + padHBezel;
     const cardPivot = new THREE.Group();
 
     const brassBezel = new THREE.Mesh(bevelFrameGeo, mats.brushedBrass);
@@ -4862,7 +4983,7 @@ export function buildGalleryRoom({
     cardPivot.add(brassBezel);
 
     const obsidianMatStep = new THREE.Mesh(unitBoxGeo, mats.darkPlinthBase);
-    obsidianMatStep.scale.set(cardW + 0.003, cardH + 0.003, 0.0014);
+    obsidianMatStep.scale.set(cardW + 0.0025, cardH + 0.0025, 0.0014);
     obsidianMatStep.position.set(0, 0, 0.0005);
     cardPivot.add(obsidianMatStep);
 
@@ -4872,15 +4993,21 @@ export function buildGalleryRoom({
     cardPivot.add(labelMesh);
     labelGroup.add(cardPivot);
 
-    let lecternFoot = null;
-    let railClip = null;
-    const tabletopPivotY = (frameH * 0.5) * Math.cos(Math.abs(defaultTilt)) + 0.006;
+    const absTilt = Math.abs(plaqueTilt);
+    const halfProjY = frameH * 0.5 * Math.cos(absTilt) + 0.0032 * Math.sin(absTilt);
+    const backClearZ = 0.004 + frameH * 0.5 * Math.sin(absTilt) + 0.0022;
+    const maxSurfaceHalfD = anchor
+      ? Math.max(0.08, anchor.lipLocalZ)
+      : (pl.surfaceHalfD || 0.24);
 
     if (kind === 'column') {
       const pw = plinthW || 0.38;
       if (pl.standStyle === 'drawer') {
-        // Mount cleanly on the upper drawer-cabinet front apron just under the stone overhang (leaves all 3 drawers unobstructed!)
-        labelGroup.position.set(0, y - 0.068, pw * 0.46 + 0.022);
+        // Mount flush on the overhanging stone countertop slab lip strictly below y (0 occlusion & 0 drawer overlap!)
+        const lipZ = (pw * 0.92) * 0.5 + 0.018;
+        const yC = (y - 0.002) - halfProjY;
+        labelGroup.position.set(0, yC, lipZ);
+        cardPivot.position.set(0, 0, backClearZ);
       } else if (pl.standStyle === 'round') {
         // Mount cleanly on the upper turned shaft strictly below the flared classical capital (y - 0.115)
         labelGroup.position.set(0, y - 0.155, (pw - 0.082) * 0.5 + 0.015);
@@ -4888,86 +5015,74 @@ export function buildGalleryRoom({
         // Mount cleanly on the upper paneled square shaft strictly below the flared capital (y - 0.115)
         labelGroup.position.set(0, y - 0.155, (pw - 0.068) * 0.5 + 0.014);
       }
-      cardPivot.rotation.x = defaultTilt;
-      // Twin brushed-brass rear mounting standoffs anchoring the plaque physically into the column shaft
+      cardPivot.rotation.x = plaqueTilt;
+      // Twin brushed-brass rear mounting standoffs anchoring the plaque physically into the column/slab face
       const pinOff = cardW * 0.30;
+      const pinLen = pl.standStyle === 'drawer' ? backClearZ + 0.010 : 0.024;
       for (const px of [-pinOff, pinOff]) {
         const peg = new THREE.Mesh(unitBoxGeo, mats.antiqueGoldTrim);
-        peg.scale.set(0.007, 0.007, 0.024);
-        peg.position.set(px, 0, -0.015);
+        peg.scale.set(0.0065, 0.0065, pinLen);
+        peg.position.set(px, 0, -pinLen * 0.5 - 0.002);
         cardPivot.add(peg);
       }
     } else {
-      // Tabletop/counter/shelf/sill weighted obsidian & brass angled lectern stand resting flush on y!
-      const startZ = isJewellery ? 0.072 : baseCardZ;
-      labelGroup.position.set(0, y, startZ);
-      cardPivot.position.set(0, tabletopPivotY, 0);
-      cardPivot.rotation.x = defaultTilt;
+      // Front-fascia / under-glass-rim architectural plaque mount strictly BELOW top display surface y!
+      const lipX = anchor ? anchor.lipLocalX : 0;
+      const lipZ = anchor ? anchor.lipLocalZ : maxSurfaceHalfD;
+      const lipYaw = anchor ? anchor.lipRelYaw : 0;
+      const glassT = anchor?.glassThick || 0.012;
+      const topCapY = isElevatedGlass ? (y - glassT - 0.0015) : (y - 0.0025);
+      const yCenter = topCapY - halfProjY;
 
-      lecternFoot = new THREE.Group();
-      const footD = isJewellery ? 0.022 : 0.032;
-      const footWCard = cardW * 0.88;
-      const lShadow = new THREE.Mesh(plaqueShadowGeo, mats.contactShadowRect);
-      lShadow.scale.set(footWCard + 0.018, 1, footD + 0.018);
-      lShadow.position.set(0, 0.0008, -footD * 0.08);
-      lecternFoot.add(lShadow);
+      labelGroup.position.set(lipX, yCenter, lipZ);
+      labelGroup.rotation.y = lipYaw;
+      cardPivot.position.set(0, 0, backClearZ);
+      cardPivot.rotation.x = plaqueTilt;
 
-      const footBase = new THREE.Mesh(bevelFrameGeo, mats.darkPlinthBase);
-      footBase.scale.set(footWCard, 0.006, footD);
-      footBase.position.set(0, 0.003, -footD * 0.08);
-      lecternFoot.add(footBase);
+      const pinOff = cardW * 0.30;
+      if (isGlassEdge) {
+        // Twin sleek brushed-brass under-glass bond plates + vertical drop tabs (100% below glass surface y!)
+        const glassBotRelY = (y - glassT) - yCenter;
+        for (const px of [-pinOff, pinOff]) {
+          const underPad = new THREE.Mesh(unitBoxGeo, mats.antiqueGoldTrim);
+          underPad.scale.set(0.011, 0.003, 0.018);
+          underPad.position.set(px, glassBotRelY - 0.0015, -0.007);
+          labelGroup.add(underPad);
 
-      const footBrassStep = new THREE.Mesh(bevelFrameGeo, mats.antiqueGoldTrim);
-      footBrassStep.scale.set(footWCard * 0.92, 0.0028, footD * 0.78);
-      footBrassStep.position.set(0, 0.0070, -footD * 0.08);
-      lecternFoot.add(footBrassStep);
+          const tabTopY = glassBotRelY - 0.002;
+          const tabBotY = Math.min(-frameH * 0.15, tabTopY - 0.006);
+          const tabH = tabTopY - tabBotY;
+          const dropTab = new THREE.Mesh(unitBoxGeo, mats.brushedBrass);
+          dropTab.scale.set(0.007, tabH, 0.004);
+          dropTab.position.set(px, tabBotY + tabH * 0.5, 0.001);
+          labelGroup.add(dropTab);
 
-      const strutH = Math.max(0.014, tabletopPivotY * 0.95);
-      const easelStrut = new THREE.Mesh(unitBoxGeo, mats.brushedBrass);
-      easelStrut.scale.set(Math.min(0.022, cardW * 0.16), strutH, 0.004);
-      easelStrut.position.set(0, 0.006 + strutH * 0.45, -footD * 0.24);
-      easelStrut.rotation.x = 0.26;
-      lecternFoot.add(easelStrut);
-      labelGroup.add(lecternFoot);
-
-      // Rear brass lip-rail clip (shown ONLY when deep sculpture moves plaque onto front lip rail)
-      railClip = new THREE.Mesh(unitBoxGeo, mats.antiqueGoldTrim);
-      railClip.scale.set(cardW * 0.45, 0.007, 0.022);
-      railClip.position.set(0, frameH * 0.22, -0.014);
-      railClip.visible = false;
-      cardPivot.add(railClip);
+          const pinBridge = new THREE.Mesh(unitBoxGeo, mats.antiqueGoldTrim);
+          pinBridge.scale.set(0.006, 0.006, backClearZ + 0.002);
+          pinBridge.position.set(px, 0, backClearZ * 0.5 - 0.001);
+          labelGroup.add(pinBridge);
+        }
+      } else {
+        // Twin brushed-brass horizontal standoff pins anchoring cleanly back into stone countertop / marble sill / corbel fascia
+        const pinLen = backClearZ + 0.010;
+        for (const px of [-pinOff, pinOff]) {
+          const peg = new THREE.Mesh(unitBoxGeo, mats.antiqueGoldTrim);
+          peg.scale.set(0.006, 0.006, pinLen);
+          peg.position.set(px, 0, -pinLen * 0.5 - 0.002);
+          cardPivot.add(peg);
+        }
+      }
     }
     plinthGroup.add(labelGroup);
 
-    // Dynamic post-load fitter: once actual GLB bounds attach, ensure zero plaque-to-sculpture clipping & zero jewelry-pad overhang!
+    // Dynamic post-load fitter: once actual GLB bounds attach, resize jewelry pad safely without ever moving plaque above y!
     const fitPlaqueAndPadToActualBounds = (actualSize) => {
       if (!actualSize) return;
       if (displayPad) {
-        const maxPadW = kind === 'island-item' ? 0.24 : 0.22;
-        const maxPadD = Math.min(0.22, maxSurfaceHalfD * 1.65);
-        displayPad.scale.x = Math.min(maxPadW, Math.max(displayPad.scale.x, actualSize.x + 0.022));
-        displayPad.scale.z = Math.min(maxPadD, Math.max(displayPad.scale.z, actualSize.z + 0.022));
-      }
-      if (kind !== 'column') {
-        const frontZ = Math.max(actualSize.z * 0.5, displayPad ? displayPad.scale.z * 0.5 : 0);
-        const plaqueBackClear = frameH * 0.5 * Math.sin(Math.abs(defaultTilt)) + 0.016;
-        const desiredZ = frontZ + plaqueBackClear + (isJewellery ? 0.010 : 0.018);
-        const maxTopLipZ = maxSurfaceHalfD - (isJewellery ? 0.010 : 0.020);
-        if (desiredZ <= maxTopLipZ) {
-          labelGroup.position.set(0, y, Math.max(baseCardZ, desiredZ));
-          cardPivot.position.set(0, tabletopPivotY, 0);
-          cardPivot.rotation.x = defaultTilt;
-          if (lecternFoot) lecternFoot.visible = true;
-          if (railClip) railClip.visible = false;
-        } else {
-          // Deep sculpture near shelf/counter front edge: mount plaque cleanly on the front lip rail strictly below ySurface -> 0 clipping!
-          const railZ = Math.max(maxSurfaceHalfD + 0.012, frontZ + 0.014);
-          labelGroup.position.set(0, y - (frameH * 0.5 + 0.005), Math.min(railZ, maxSurfaceHalfD + 0.024));
-          cardPivot.position.set(0, 0, 0);
-          cardPivot.rotation.x = -0.16;
-          if (lecternFoot) lecternFoot.visible = false;
-          if (railClip) railClip.visible = true;
-        }
+        const maxPadW = kind === 'island-item' ? 0.22 : 0.18;
+        const maxPadD = Math.min(0.18, maxSurfaceHalfD * 1.65);
+        displayPad.scale.x = Math.min(maxPadW, Math.max(displayPad.scale.x, actualSize.x + 0.020));
+        displayPad.scale.z = Math.min(maxPadD, Math.max(displayPad.scale.z, actualSize.z + 0.020));
       }
     };
 
@@ -5023,7 +5138,7 @@ export function buildGalleryRoom({
     const fwd = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
     const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
     const focusTarget = new THREE.Vector3(x, ySurface + hM * 0.48, z);
-    const rawFocusY = Math.min(1.86, Math.max(1.16, ySurface + hM * 0.56 + 0.10));
+    const rawFocusY = Math.min(2.02, Math.max(1.16, ySurface + hM * 0.56 + 0.10));
     const focusPos = new THREE.Vector3(x, rawFocusY, z)
       .addScaledVector(fwd, viewDist)
       .addScaledVector(right, viewDist * 0.10);
@@ -5116,6 +5231,15 @@ export function buildGalleryRoom({
     const focusTarget = new THREE.Vector3(x, y, z).addScaledVector(normal, lM * 0.5);
     const focusPos = focusTarget.clone().addScaledVector(normal, viewDist).add(new THREE.Vector3(0, 0.02, 0));
 
+    const fitWallPlaqueToBounds = (actualSize) => {
+      if (!actualSize) return;
+      // Sculpture bottom is fixed at local y = -hM * 0.5 (clone.position.y -= box.min.y);
+      // keep wall plaque cleanly below artwork & adjust picture light above actual top if taller than catalog hM
+      const topY = -hM * 0.5 + actualSize.y;
+      builtPicLight.group.position.y = Math.max(hM * 0.5, topY) + 0.11;
+      wallLabelGroup.position.y = -hM * 0.5 - 0.11;
+    };
+
     const entry = {
       hitMesh,
       labelMesh,
@@ -5131,8 +5255,12 @@ export function buildGalleryRoom({
       focusPos,
       focusTarget,
       goldCollar: picBar,
+      onModelBoundsReady: fitWallPlaqueToBounds,
     };
     sculpture.userData.entryRef = entry;
+    if (sculpture.userData?.actualSize) {
+      fitWallPlaqueToBounds(sculpture.userData.actualSize);
+    }
     hitMesh.userData.interactable = entry;
     interactables.push(entry);
   }
