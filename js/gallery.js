@@ -16,7 +16,7 @@
  */
 
 import * as THREE from 'three';
-import { formatPrice, formatDims } from './catalog.js?v=20261214-04';
+import { formatPrice, formatDims } from './catalog.js?v=20261215-01';
 import {
   getPhotoPBRTextures,
   areArchPbrTexturesLoaded,
@@ -29,8 +29,8 @@ import {
   getBrushedBrassTextures,
   getPatinatedBronzeTextures,
   getTextureAnisotropy,
-} from './pbr-textures.js?v=20261214-04';
-import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261214-04';
+} from './pbr-textures.js?v=20261215-01';
+import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261215-01';
 
 export { areArchPbrTexturesLoaded };
 
@@ -2013,19 +2013,24 @@ function computeBoutiqueLayout(roomId, products) {
     // Sculptural boutique center islands sized organically to the deduplicated unique collection!
     const nIslands = nDisp <= 8 ? 1 : nDisp <= 21 ? 2 : 3;
     const dualLane = nDisp >= 40;
+    const hasWideHeroes = displayProducts.some(
+      (p) => Math.max(p.dimensions_cm?.width || 0, p.dimensions_cm?.length || 0) >= 34
+    );
 
     if (!dualLane) {
-      // Offset boutique islands slightly left-of-center (x = -0.52) so right-side walking aisle runs wide & clear from entrance to North-Right portal (exact ref1.jpg layout!)
+      // Offset boutique islands slightly left-of-center so right-side walking aisle runs wide & clear from entrance to North-Right portal (exact ref1.jpg layout!)
       for (let i = 0; i < nIslands; i++) {
         const iz = nIslands === 1
           ? 0.05
           : centerZMin + 0.25 + (i / (nIslands - 1)) * (centerLen - 0.50);
-        const isHeroDrawer = i === nIslands - 1 || i === 0;
+        const isHeroDrawer = i === nIslands - 1 || i === 0 || hasWideHeroes;
         const key = `island-${i}`;
-        const iw = isHeroDrawer ? (nDisp <= 10 ? 0.86 : 1.06) : 1.16;
-        const id = isHeroDrawer ? 0.60 : 0.58;
+        const iw = hasWideHeroes
+          ? (nDisp <= 10 ? 1.12 : 1.38)
+          : (isHeroDrawer ? (nDisp <= 10 ? 0.94 : 1.12) : 1.24);
+        const id = hasWideHeroes ? 0.68 : 0.62;
         const ih = isHeroDrawer ? 0.88 : 0.90;
-        const ix = -0.54;
+        const ix = hasWideHeroes ? -0.44 : -0.52;
         islands.push({
           key,
           type: isHeroDrawer ? 'drawer' : 'glass',
@@ -2037,9 +2042,11 @@ function computeBoutiqueLayout(roomId, products) {
           useCarrara: i % 2 === 1,
           yaw: 0,
         });
-        const itemsOnIsland = isHeroDrawer ? (iw > 0.95 ? 2 : 1) : 3;
+        // Cap at 2 generously spaced hero sculptures per counter/table (eliminates wide-bronze collisions!)
+        const itemsOnIsland = (nDisp <= 10 && iw < 1.05) ? 1 : 2;
+        const spanX = hasWideHeroes ? Math.max(0.72, iw - 0.64) : (iw - 0.44);
         for (let k = 0; k < itemsOnIsland; k++) {
-          const dx = itemsOnIsland === 1 ? 0 : -(iw - 0.38) * 0.5 + (k / (itemsOnIsland - 1)) * (iw - 0.38);
+          const dx = itemsOnIsland === 1 ? 0 : -spanX * 0.5 + (k / (itemsOnIsland - 1)) * spanX;
           heroFloorSlots.push({
             kind: 'island-item',
             x: ix + dx,
@@ -2047,7 +2054,8 @@ function computeBoutiqueLayout(roomId, products) {
             z: iz,
             yaw: 0,
             maxH: 1.45,
-            maxW: 0.52,
+            maxW: hasWideHeroes ? 0.66 : 0.54,
+            surfaceHalfD: id * 0.5,
             fixtureKey: key,
             isHeroSlot: isHeroDrawer,
           });
@@ -2967,20 +2975,22 @@ export function buildGalleryRoom({
       plinthGroup.add(ownDrawer);
     }
 
-    // Small sleek black-granite boutique display riser pad for glass-table & glass-shelf pieces (vanishes with model!)
+    // Sleek black-granite jewelry display pad strictly for miniature jewellery pieces on glass
+    // (sculptures already have their own Frank Meisler bases and sit directly on granite/marble/glass surfaces!)
     let ySurface = y;
+    let displayPad = null;
     const footW = Math.max((product.dimensions_cm?.width || 12) / 100, 0.07);
     const footL = Math.max((product.dimensions_cm?.length || 10) / 100, 0.07);
     const hM = Math.max((product.dimensions_cm?.height || 15) / 100, 0.12);
-    if (kind === 'island-item' || kind === 'alcove-glass' || kind === 'window-upper') {
-      const padW = Math.min(isJewellery ? 0.12 : 0.24, Math.max(0.09, footW + 0.04));
-      const padD = Math.min(isJewellery ? 0.12 : 0.22, Math.max(0.09, footL + 0.04));
-      const padH = 0.014;
-      const pad = new THREE.Mesh(unitBoxGeo, mats.blackGraniteTop);
-      pad.scale.set(padW, padH, padD);
-      pad.position.set(0, y + padH * 0.5, 0);
-      pad.receiveShadow = true;
-      plinthGroup.add(pad);
+    if (isJewellery && (kind === 'island-item' || kind === 'alcove-glass' || kind === 'window-upper')) {
+      const padW = Math.min(0.14, Math.max(0.09, footW + 0.03));
+      const padD = Math.min(0.13, Math.max(0.09, footL + 0.03));
+      const padH = 0.012;
+      displayPad = new THREE.Mesh(unitBoxGeo, mats.blackGraniteTop);
+      displayPad.scale.set(padW, padH, padD);
+      displayPad.position.set(0, y + padH * 0.5, 0);
+      displayPad.receiveShadow = true;
+      plinthGroup.add(displayPad);
       ySurface = y + padH;
     }
 
@@ -2999,23 +3009,28 @@ export function buildGalleryRoom({
     const labelGroup = new THREE.Group();
     let cardW = 0.155;
     let cardH = 0.048;
+    const defaultTilt = kind === 'column' ? -0.14 : (isJewellery ? -0.45 : -0.42);
+    const maxSurfaceHalfD = pl.surfaceHalfD
+      || (kind === 'island-item' ? 0.31 : kind === 'window-lower' ? 0.24 : kind === 'alcove-sill' ? 0.175 : kind === 'alcove-glass' ? 0.155 : kind === 'corbel-shelf' ? 0.145 : 0.14);
+    const baseCardZ = kind === 'island-item'
+      ? Math.min(maxSurfaceHalfD - 0.025, footL * 0.5 + 0.065)
+      : Math.min(maxSurfaceHalfD - 0.015, footL * 0.5 + 0.05);
     if (kind === 'column') {
       const pw = plinthW || 0.38;
       cardW = Math.min(pw * 0.56, 0.20);
       cardH = 0.062;
       labelGroup.position.set(0, y - 0.105, pw * 0.5 + 0.011);
-      labelGroup.rotation.x = -0.14;
+      labelGroup.rotation.x = defaultTilt;
     } else if (isJewellery) {
       cardW = 0.095;
       cardH = 0.030;
-      labelGroup.position.set(0, y + 0.018, 0.072);
-      labelGroup.rotation.x = -0.45;
+      labelGroup.position.set(0, y + 0.016, 0.072);
+      labelGroup.rotation.x = defaultTilt;
     } else {
-      const cardZ = kind === 'island-item' ? Math.min(0.24, footL * 0.5 + 0.07) : Math.min(0.14, footL * 0.5 + 0.05);
       cardW = 0.155;
       cardH = 0.048;
-      labelGroup.position.set(0, y + 0.024, cardZ);
-      labelGroup.rotation.x = -0.42;
+      labelGroup.position.set(0, y + 0.022, baseCardZ);
+      labelGroup.rotation.x = defaultTilt;
     }
     const brassBezel = new THREE.Mesh(unitBoxGeo, mats.brushedBrass);
     brassBezel.scale.set(cardW + 0.008, cardH + 0.008, 0.004);
@@ -3026,6 +3041,32 @@ export function buildGalleryRoom({
     labelMesh.position.set(0, 0, 0.0005);
     labelGroup.add(labelMesh);
     plinthGroup.add(labelGroup);
+
+    // Dynamic post-load fitter: once actual GLB bounds attach, ensure zero plaque-to-sculpture clipping & zero jewelry-pad overhang!
+    const fitPlaqueAndPadToActualBounds = (actualSize) => {
+      if (!actualSize) return;
+      if (displayPad) {
+        const maxPadW = kind === 'island-item' ? 0.24 : 0.22;
+        const maxPadD = Math.min(0.22, maxSurfaceHalfD * 1.65);
+        displayPad.scale.x = Math.min(maxPadW, Math.max(displayPad.scale.x, actualSize.x + 0.022));
+        displayPad.scale.z = Math.min(maxPadD, Math.max(displayPad.scale.z, actualSize.z + 0.022));
+      }
+      if (kind !== 'column') {
+        const frontZ = Math.max(actualSize.z * 0.5, displayPad ? displayPad.scale.z * 0.5 : 0);
+        const plaqueBackClear = (cardH + 0.008) * 0.5 * Math.sin(Math.abs(defaultTilt)) + 0.012;
+        const desiredZ = frontZ + plaqueBackClear + (isJewellery ? 0.010 : 0.018);
+        const maxTopLipZ = maxSurfaceHalfD - (isJewellery ? 0.010 : 0.020);
+        if (desiredZ <= maxTopLipZ) {
+          labelGroup.position.set(0, y + (isJewellery ? 0.016 : 0.022), Math.max(baseCardZ, desiredZ));
+          labelGroup.rotation.x = defaultTilt;
+        } else {
+          // Deep sculpture near shelf/counter front edge: mount plaque cleanly on the front lip rail strictly below ySurface -> 0 clipping!
+          const railZ = Math.max(maxSurfaceHalfD + 0.012, frontZ + 0.014);
+          labelGroup.position.set(0, y - (cardH * 0.5 + 0.006), Math.min(railZ, maxSurfaceHalfD + 0.024));
+          labelGroup.rotation.x = -0.16;
+        }
+      }
+    };
 
     // Real Blender-built .glb sculpture sitting flush on ySurface!
     const distFromEntrance = Math.hypot(x - entranceSpawn.pos.x, z - entranceSpawn.pos.z);
@@ -3102,8 +3143,12 @@ export function buildGalleryRoom({
       focusPos,
       focusTarget,
       goldCollar: null,
+      onModelBoundsReady: fitPlaqueAndPadToActualBounds,
     };
     sculpture.userData.entryRef = entry;
+    if (sculpture.userData?.actualSize) {
+      fitPlaqueAndPadToActualBounds(sculpture.userData.actualSize);
+    }
     hitMesh.userData.interactable = entry;
     interactables.push(entry);
 

@@ -26,7 +26,7 @@ import {
   getGlbMemoryStats,
   getMemoryProfile,
   setModelAnisotropy,
-} from './glb-loader.js?v=20261214-04';
+} from './glb-loader.js?v=20261215-01';
 
 export {
   buildNeighborGlbSculpture,

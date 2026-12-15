@@ -18,7 +18,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261214-04';
+import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261215-01';
 
 const DRACO_DECODER_PATH = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 
@@ -1707,6 +1707,9 @@ function fitCloneIntoContainer(container, masterScene, product, lodLevel) {
     clone.position.x -= center.x;
     clone.position.z -= center.z;
     clone.position.y -= box.min.y;
+    const finalSize = new THREE.Vector3();
+    box.getSize(finalSize);
+    container.userData.actualSize = finalSize;
   }
 
   if (revolveTarget) {
@@ -1722,6 +1725,9 @@ function fitCloneIntoContainer(container, masterScene, product, lodLevel) {
   if (container.userData.entryRef) {
     container.userData.entryRef.revolveTarget = revolveTarget;
     container.userData.entryRef._broadBounds = null;
+    if (container.userData.actualSize && typeof container.userData.entryRef.onModelBoundsReady === 'function') {
+      container.userData.entryRef.onModelBoundsReady(container.userData.actualSize);
+    }
   }
 }
 
