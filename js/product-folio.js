@@ -10,7 +10,12 @@
  * - Esc, ✕, or backdrop click closes cleanly and returns to the room
  */
 
-import { ROOM_META_MAP, formatPrice } from './catalog.js?v=20261215-03';
+import { ROOM_META_MAP, formatPrice } from './catalog.js?v=20261215-04';
+import {
+  acquirePrefetchedImage,
+  releaseMountedProductImage,
+  prefetchProductImmediate,
+} from './product-image-prefetch.js?v=20261215-04';
 
 export function formatDimsCmAndInches(d) {
   if (!d) return { cm: '—', inches: '' };
@@ -35,6 +40,10 @@ export class ProductFolioModal {
     this.brandRoom = document.getElementById('folio-brand-room');
     this.pieceCounter = document.getElementById('folio-piece-counter');
     this.img = document.getElementById('folio-img');
+    this.artFrame = this.img?.parentElement || null;
+    this._fallbackImg = this.img;
+    this._activeCachedUrl = null;
+    this.lastOpenMetrics = null;
     this.noImg = document.getElementById('folio-no-img');
     this.thumbs = document.getElementById('folio-thumbs');
 
@@ -74,9 +83,91 @@ export class ProductFolioModal {
     });
   }
 
-  /** Populate all folio fields for a product (lazy-loading photos only on open). */
+  /** Restore the reusable fallback <img> slot so cached HTMLImageElement nodes return cleanly to RAM cache. */
+  _detachCachedArtImage() {
+    if (this._activeCachedUrl) {
+      releaseMountedProductImage(this._activeCachedUrl);
+      this._activeCachedUrl = null;
+    }
+    if (this.img && this.img !== this._fallbackImg && this.artFrame && this._fallbackImg) {
+      const prev = this.img;
+      prev.removeAttribute('id');
+      this._fallbackImg.id = 'folio-img';
+      this._fallbackImg.className = 'folio-art-img';
+      if (prev.parentElement === this.artFrame) {
+        this.artFrame.replaceChild(this._fallbackImg, prev);
+      }
+      this.img = this._fallbackImg;
+    }
+  }
+
+  /**
+   * Mount the product photograph into `.folio-art-frame`, swapping in the pre-decoded
+   * HTMLImageElement directly when prefetched (zero network wait / decode stall even under no-store).
+   */
+  _mountArtImage(url, altText, product) {
+    const t0 = performance.now();
+    if (!url) {
+      this._detachCachedArtImage();
+      this.img.classList.add('hidden');
+      this.img.removeAttribute('src');
+      this.noImg.classList.remove('hidden');
+      this.lastOpenMetrics = { sku: product?.sku || '', url: null, cacheHit: false, syncComplete: false, mountMs: 0 };
+      return;
+    }
+
+    this.noImg.classList.add('hidden');
+    const { img: cachedImg, hit } = acquirePrefetchedImage(url, product?._roomId);
+
+    if (hit && cachedImg && this.artFrame) {
+      if (this._activeCachedUrl && this._activeCachedUrl !== url) {
+        releaseMountedProductImage(this._activeCachedUrl);
+      }
+      cachedImg.id = 'folio-img';
+      cachedImg.className = 'folio-art-img';
+      cachedImg.alt = altText || '';
+      if (cachedImg !== this.img) {
+        const prev = this.img;
+        if (prev) prev.removeAttribute('id');
+        if (prev && prev.parentElement === this.artFrame) {
+          this.artFrame.replaceChild(cachedImg, prev);
+        } else {
+          this.artFrame.insertBefore(cachedImg, this.noImg || this.artFrame.firstChild);
+        }
+        this.img = cachedImg;
+      }
+      this._activeCachedUrl = url;
+      this.lastOpenMetrics = {
+        sku: product?.sku || '',
+        url,
+        cacheHit: true,
+        syncComplete: Boolean(cachedImg.complete && cachedImg.naturalWidth > 0),
+        mountMs: +(performance.now() - t0).toFixed(2),
+      };
+      return;
+    }
+
+    // Cache miss fallback: restore fallback <img> and fetch at high priority
+    this._detachCachedArtImage();
+    this.img.classList.remove('hidden');
+    try { this.img.fetchPriority = 'high'; } catch { /* ignore */ }
+    this.img.decoding = 'async';
+    this.img.src = url;
+    this.img.alt = altText || '';
+    this.lastOpenMetrics = {
+      sku: product?.sku || '',
+      url,
+      cacheHit: false,
+      syncComplete: Boolean(this.img.complete && this.img.naturalWidth > 0),
+      mountMs: +(performance.now() - t0).toFixed(2),
+    };
+  }
+
+  /** Populate all folio fields for a product, using prefetched decoded photos when available. */
   renderProduct(product, { index = 0, total = 1, direction = 0 } = {}) {
     if (!product) return;
+    // Immediately promote secondary views for the opened product in our bounded cache
+    prefetchProductImmediate(product, { maxImages: 7 });
 
     const applyContent = () => {
       const meta = ROOM_META_MAP.get(product._roomId);
@@ -111,25 +202,22 @@ export class ProductFolioModal {
           : `${cm} (${inches})`;
       }
 
-      // Lazy-load product photograph & thumbnail gallery into left gold-framed art frame
+      // Mount prefetched product photograph & thumbnail gallery into left gold-framed art frame
       const imgs = product.images || [];
       this.thumbs.innerHTML = '';
       if (imgs.length > 0) {
-        this.img.classList.remove('hidden');
-        this.noImg.classList.add('hidden');
-        this.img.src = imgs[0];
-        this.img.alt = product.name || '';
+        this._mountArtImage(imgs[0], product.name || '', product);
 
         if (imgs.length > 1) {
           imgs.slice(0, 7).forEach((url, idx) => {
             const thumb = document.createElement('img');
             thumb.src = url;
             thumb.alt = `${product.name} view ${idx + 1}`;
-            thumb.loading = 'lazy';
+            if (idx >= 4) thumb.loading = 'lazy';
             thumb.decoding = 'async';
             thumb.className = `folio-thumb${idx === 0 ? ' active' : ''}`;
             thumb.addEventListener('click', () => {
-              this.img.src = url;
+              this._mountArtImage(url, product.name || '', product);
               this.thumbs.querySelectorAll('.folio-thumb').forEach((el) => el.classList.remove('active'));
               thumb.classList.add('active');
             });
@@ -137,9 +225,7 @@ export class ProductFolioModal {
           });
         }
       } else {
-        this.img.classList.add('hidden');
-        this.img.removeAttribute('src');
-        this.noImg.classList.remove('hidden');
+        this._mountArtImage(null, '', product);
       }
 
       if (this.spread) this.spread.scrollTop = 0;
@@ -180,11 +266,17 @@ export class ProductFolioModal {
     this.modal.setAttribute('aria-hidden', 'true');
 
     clearTimeout(this._closeTimer);
-    this._closeTimer = setTimeout(() => {
-      if (!this.isOpen) {
-        this.modal.classList.add('hidden');
-      }
-    }, 320);
+    if (silent) {
+      this._detachCachedArtImage();
+      this.modal.classList.add('hidden');
+    } else {
+      this._closeTimer = setTimeout(() => {
+        if (!this.isOpen) {
+          this._detachCachedArtImage();
+          this.modal.classList.add('hidden');
+        }
+      }, 320);
+    }
 
     if (!silent) {
       this.onClose();

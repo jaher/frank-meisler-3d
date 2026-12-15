@@ -14,7 +14,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
-import { buildGalleryEnvironment } from './shaders.js?v=20261215-03';
+import { buildGalleryEnvironment } from './shaders.js?v=20261215-04';
 import {
   WINGS,
   ROOM_META_MAP,
@@ -23,15 +23,15 @@ import {
   isProductWithinMaxPrice,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261215-03';
-import { setTextureAnisotropy } from './pbr-textures.js?v=20261215-03';
+} from './catalog.js?v=20261215-04';
+import { setTextureAnisotropy } from './pbr-textures.js?v=20261215-04';
 import {
   buildGalleryRoom,
   WALL_THICK,
   prewarmRoomLabelMaterials,
   disposeLabelMaterialsExcept,
   areArchPbrTexturesLoaded,
-} from './gallery.js?v=20261215-03';
+} from './gallery.js?v=20261215-04';
 import {
   buildSculptureForProduct,
   buildNeighborSculptureForProduct,
@@ -54,12 +54,19 @@ import {
   getGlbMemoryStats,
   getMemoryProfile,
   setModelAnisotropy,
-} from './models/index.js?v=20261215-03';
-import { FirstPersonWalkthrough, PLAYER_EYE_HEIGHT } from './walkthrough.js?v=20261215-03';
-import { ProductFolioModal } from './product-folio.js?v=20261215-03';
-import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261215-03';
+} from './models/index.js?v=20261215-04';
+import { FirstPersonWalkthrough, PLAYER_EYE_HEIGHT } from './walkthrough.js?v=20261215-04';
+import { ProductFolioModal } from './product-folio.js?v=20261215-04';
+import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261215-04';
+import {
+  configureProductImagePrefetch,
+  prefetchRoomProductImages,
+  prefetchProductImmediate,
+  evictProductImagesExcept,
+  getProductImagePrefetchStats,
+} from './product-image-prefetch.js?v=20261215-04';
 
-export const ASSET_VERSION = '20261215-03';
+export const ASSET_VERSION = '20261215-04';
 
 const ORDERED_ROOM_IDS = Array.from(ROOM_META_MAP.keys());
 
@@ -224,6 +231,7 @@ class FrankMeislerGalleryApp {
 
       this.setProgress(45, 'Initializing WebGL PBR renderer & studio lighting…', 'HDR PMREM environment & PBR materials');
       this.setupThree();
+      configureProductImagePrefetch(getMemoryProfile());
 
       this.folio = new ProductFolioModal({
         onClose: () => {
@@ -289,6 +297,9 @@ class FrankMeislerGalleryApp {
   }
 
   ensureFullResForEntry(entry) {
+    if (entry?.product) {
+      prefetchProductImmediate(entry.product, { maxImages: 5 });
+    }
     if (!entry?.sculpture) return Promise.resolve(false);
     return ensureFullResForContainer(entry.sculpture, {
       priority: 0,
@@ -299,6 +310,9 @@ class FrankMeislerGalleryApp {
   }
 
   prefetchFullResForEntry(entry) {
+    if (entry?.product) {
+      prefetchProductImmediate(entry.product, { maxImages: 4 });
+    }
     if (!entry?.sculpture || entry.sculpture.userData?.lodLevel === 0) return;
     ensureFullResForContainer(entry.sculpture, {
       priority: 2,
@@ -336,6 +350,10 @@ class FrankMeislerGalleryApp {
 
   getPreloadStatus() {
     return getPreloadStats();
+  }
+
+  getProductImagePrefetchStats() {
+    return getProductImagePrefetchStats();
   }
 
   areArchPbrLoaded() {
@@ -748,6 +766,13 @@ class FrankMeislerGalleryApp {
         this.hoveredEntry,
         () => this.requestRender({ updateShadows: true })
       );
+      this.scheduleRoomProductImagePrefetch(
+        this.currentRoom.roomEpoch,
+        this.activeRoomId,
+        this.getNextRoomMeta(this.activeRoomId),
+        this.getPrevRoomMeta(this.activeRoomId),
+        180
+      );
     }
   }
 
@@ -1040,6 +1065,10 @@ class FrankMeislerGalleryApp {
       clearTimeout(this._preloadTimer);
       this._preloadTimer = null;
     }
+    if (this._imgPrefetchTimer) {
+      clearTimeout(this._imgPrefetchTimer);
+      this._imgPrefetchTimer = null;
+    }
 
     if (this.folio?.isOpen) this.folio.close(true);
     this.selectedEntry = null;
@@ -1072,6 +1101,7 @@ class FrankMeislerGalleryApp {
 
     disposeNonAdjacentRooms(allowedRooms, newRoomId);
     disposeLabelMaterialsExcept(allowedRooms);
+    evictProductImagesExcept(allowedRooms, newRoomId);
     if (this.renderer?.renderLists) {
       this.renderer.renderLists.dispose();
     }
@@ -1184,6 +1214,10 @@ class FrankMeislerGalleryApp {
       clearTimeout(this._preloadTimer);
       this._preloadTimer = null;
     }
+    if (this._imgPrefetchTimer) {
+      clearTimeout(this._imgPrefetchTimer);
+      this._imgPrefetchTimer = null;
+    }
     if (!this.catalog) return;
 
     const targets = [];
@@ -1232,7 +1266,51 @@ class FrankMeislerGalleryApp {
       };
       prewarmPlaques();
       preloadAdjacentRooms(targets, ASSET_VERSION);
+      this.scheduleRoomProductImagePrefetch(epoch, this.activeRoomId, nextRoomMeta, prevRoomMeta, 240);
     }, 120);
+  }
+
+  scheduleRoomProductImagePrefetch(epoch, activeRoomId, nextRoomMeta = null, prevRoomMeta = null, delayMs = 240) {
+    if (this._imgPrefetchTimer) {
+      clearTimeout(this._imgPrefetchTimer);
+      this._imgPrefetchTimer = null;
+    }
+    if (!this.catalog || !activeRoomId) return;
+
+    this._imgPrefetchTimer = setTimeout(() => {
+      this._imgPrefetchTimer = null;
+      if (!this.currentRoom || this.currentRoom.roomEpoch !== epoch || this.activeRoomId !== activeRoomId) return;
+
+      // Sort visible active-room products closest to the visitor first so nearby pieces warm earliest
+      const pos = this.walkthrough?.pos;
+      const visibleEntries = (this.currentRoom.interactables || []).filter((e) => !e.priceHidden && e.product);
+      if (pos) {
+        visibleEntries.sort((a, b) => {
+          const da = a.plinthGroup ? pos.distanceToSquared(a.plinthGroup.position) : 0;
+          const db = b.plinthGroup ? pos.distanceToSquared(b.plinthGroup.position) : 0;
+          return da - db;
+        });
+      }
+      const activeProducts = visibleEntries.length > 0
+        ? visibleEntries.map((e) => e.product)
+        : (this.catalog.byRoom.get(activeRoomId) || []).filter((p) => isProductWithinMaxPrice(p, this.maxPrice));
+
+      const adjacentRooms = [];
+      if (nextRoomMeta && nextRoomMeta.id !== activeRoomId) {
+        const nextProds = (this.catalog.byRoom.get(nextRoomMeta.id) || []).filter((p) => isProductWithinMaxPrice(p, this.maxPrice));
+        if (nextProds.length) adjacentRooms.push({ roomId: nextRoomMeta.id, products: nextProds });
+      }
+      if (prevRoomMeta && prevRoomMeta.id !== activeRoomId && prevRoomMeta.id !== nextRoomMeta?.id) {
+        const prevProds = (this.catalog.byRoom.get(prevRoomMeta.id) || []).filter((p) => isProductWithinMaxPrice(p, this.maxPrice));
+        if (prevProds.length) adjacentRooms.push({ roomId: prevRoomMeta.id, products: prevProds });
+      }
+
+      prefetchRoomProductImages({
+        activeRoomId,
+        activeProducts,
+        adjacentRooms,
+      });
+    }, delayMs);
   }
 
   loadRoom(roomId) {
@@ -1245,6 +1323,10 @@ class FrankMeislerGalleryApp {
     if (this._preloadTimer) {
       clearTimeout(this._preloadTimer);
       this._preloadTimer = null;
+    }
+    if (this._imgPrefetchTimer) {
+      clearTimeout(this._imgPrefetchTimer);
+      this._imgPrefetchTimer = null;
     }
 
     if (this.folio) this.folio.close(true);
@@ -1267,9 +1349,10 @@ class FrankMeislerGalleryApp {
     const prevRoomMeta = this.getPrevRoomMeta(roomId);
     const allowedRooms = new Set([roomId, nextRoomMeta?.id, prevRoomMeta?.id].filter(Boolean));
 
-    // Dispose EVERY cached GLB geometry, material, texture, heightmap & plaque for rooms NO LONGER active/adjacent!
+    // Dispose EVERY cached GLB geometry, material, texture, heightmap, plaque & product photo for rooms NO LONGER active/adjacent!
     disposeNonAdjacentRooms(allowedRooms, roomId);
     disposeLabelMaterialsExcept(allowedRooms);
+    evictProductImagesExcept(allowedRooms, roomId);
     if (this.renderer?.renderLists) {
       this.renderer.renderLists.dispose();
     }

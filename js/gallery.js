@@ -16,7 +16,7 @@
  */
 
 import * as THREE from 'three';
-import { formatPrice, formatDims } from './catalog.js?v=20261215-03';
+import { formatPrice, formatDims } from './catalog.js?v=20261215-04';
 import {
   getPhotoPBRTextures,
   areArchPbrTexturesLoaded,
@@ -28,8 +28,8 @@ import {
   getPatinatedBronzeTextures,
   getEbonizedWalnutTextures,
   getTextureAnisotropy,
-} from './pbr-textures.js?v=20261215-03';
-import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261215-03';
+} from './pbr-textures.js?v=20261215-04';
+import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261215-04';
 
 export { areArchPbrTexturesLoaded };
 

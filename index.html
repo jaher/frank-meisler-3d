@@ -7,10 +7,11 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23111114'/%3E%3Cpolygon points='16,4 28,16 16,28 4,16' fill='%23c5a664'/%3E%3C/svg%3E" />
   <meta name="description" content="Walk through the Frank Meisler fine art metal sculpture gallery in true-scale 3D. Every piece from frank-meisler.com at exact physical dimensions." />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="preconnect" href="https://frank-meisler.com" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,300;0,400;0,700;1,300&family=Oranienbaum&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261215-03" />
+  <link rel="stylesheet" href="styles.css?v=20261215-04" />
   <script type="importmap">
     {
       "imports": {
@@ -182,7 +183,7 @@
           <!-- Left Page: Gold-Framed Product Art Plate -->
           <div class="folio-page folio-page-left">
             <div class="folio-art-frame">
-              <img id="folio-img" class="folio-art-img" alt="" loading="lazy" decoding="async" />
+              <img id="folio-img" class="folio-art-img" alt="" decoding="async" fetchpriority="high" />
               <div id="folio-no-img" class="folio-no-img hidden">NO PHOTOGRAPH AVAILABLE</div>
               <div class="folio-art-vignette" aria-hidden="true"></div>
             </div>
@@ -260,6 +261,6 @@
   <!-- Subtle warm gallery crossfade veil used ONLY for distant cross-wing HUD jumps -->
   <div id="room-transition-veil" class="room-transition-veil" aria-hidden="true"></div>
 
-  <script type="module" src="js/main.js?v=20261215-03"></script>
+  <script type="module" src="js/main.js?v=20261215-04"></script>
 </body>
 </html>
