@@ -16,7 +16,7 @@
  */
 
 import * as THREE from 'three';
-import { formatPrice, formatDims } from './catalog.js?v=20261215-05';
+import { formatPrice, formatDims } from './catalog.js?v=20261215-06';
 import {
   getPhotoPBRTextures,
   areArchPbrTexturesLoaded,
@@ -28,8 +28,8 @@ import {
   getPatinatedBronzeTextures,
   getEbonizedWalnutTextures,
   getTextureAnisotropy,
-} from './pbr-textures.js?v=20261215-05';
-import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261215-05';
+} from './pbr-textures.js?v=20261215-06';
+import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261215-06';
 
 export { areArchPbrTexturesLoaded };
 
@@ -40,6 +40,47 @@ const WALL_SPRING_H = 2.62;
 const DOOR_W = 1.24;
 const DOOR_H = 2.20;
 const DOOR_SPRING_Y = DOOR_H - DOOR_W * 0.5;
+
+/** Generate a soft feathered warm parabolic spotlight wall-wash scallop texture (128x128). */
+function createWallWashScallopTexture() {
+  const size = 128;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, size, size);
+
+  const img = ctx.createImageData(size, size);
+  const d = img.data;
+  for (let y = 0; y < size; y++) {
+    const v = y / (size - 1); // 0 = top near spotlight, 1 = bottom
+    for (let x = 0; x < size; x++) {
+      const u = (x / (size - 1)) * 2 - 1; // -1..+1 horizontally
+      // Smooth parabolic cone expanding downward from spotlight focus
+      const coneHalfW = 0.24 + 0.62 * Math.pow(v, 0.72);
+      const radial = Math.abs(u) / coneHalfW;
+      const horiz = Math.max(0, 1 - radial * radial);
+      const topFade = Math.min(1, v / 0.14);
+      const botFade = Math.max(0, 1 - Math.pow(Math.max(0, (v - 0.16) / 0.84), 1.45));
+      const hotCore = Math.exp(-((u * u) / 0.10 + ((v - 0.24) * (v - 0.24)) / 0.08)) * 0.35;
+      const a = Math.max(0, Math.min(1, horiz * horiz * topFade * botFade * 0.82 + hotCore * topFade * botFade));
+      const val = Math.round(a * 255);
+      const o = (y * size + x) * 4;
+      d[o] = val;
+      d[o + 1] = val;
+      d[o + 2] = val;
+      d[o + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.needsUpdate = true;
+  return tex;
+}
 
 /** Generate a soft radial or rounded-rectangle ambient-occlusion contact shadow alpha texture (128x128). */
 function createContactShadowAlphaTexture(isCircle = true) {
@@ -374,6 +415,7 @@ function getArchMaterials(assetVersion = '', onTextureReady = null) {
   const ebonized = getEbonizedWalnutTextures(1.5, 1.5);
   const shadowCircleAlpha = createContactShadowAlphaTexture(true);
   const shadowRectAlpha = createContactShadowAlphaTexture(false);
+  const wallWashAlpha = createWallWashScallopTexture();
 
   ARCH_MATS = {
     // 1. Hand-Troweled Old Jaffa Whitewashed Lime Plaster (1024px photographic PBR + velvety lime sheen!)
@@ -741,12 +783,72 @@ function getArchMaterials(assetVersion = '', onTextureReady = null) {
     }),
     // Warm halogen gallery bulb core
     bulbEmitter: new THREE.MeshStandardMaterial({
-      color: 0x302416,
-      emissive: new THREE.Color(0xffe7b8),
-      emissiveIntensity: 3.6,
-      metalness: 0.1,
-      roughness: 0.22,
-      envMapIntensity: 0.5,
+      color: 0xfff2d2,
+      emissive: new THREE.Color(0xffe19c),
+      emissiveIntensity: 4.2,
+      metalness: 0.08,
+      roughness: 0.14,
+      envMapIntensity: 0.8,
+    }),
+    // High-polish satin-chrome / nickel architectural lighting bodies, arms & parabolic reflectors (PBR brushed metal!)
+    polishedChromeLight: new THREE.MeshPhysicalMaterial({
+      map: chrome.map,
+      normalMap: chrome.normalMap,
+      normalScale: new THREE.Vector2(0.28, 0.28),
+      roughnessMap: chrome.roughnessMap,
+      aoMap: chrome.aoMap,
+      aoMapIntensity: 0.45,
+      color: 0xe8edf2,
+      metalness: 0.96,
+      roughness: 0.56,
+      clearcoat: 0.85,
+      clearcoatRoughness: 0.08,
+      envMapIntensity: 1.75,
+    }),
+    // Dark anodized architectural bronze/charcoal for track conductor channel, heatsink cooling fins & anti-glare snoot baffles
+    satinBronzeHardware: new THREE.MeshPhysicalMaterial({
+      map: bronze.map,
+      normalMap: bronze.normalMap,
+      normalScale: new THREE.Vector2(0.42, 0.42),
+      roughnessMap: bronze.roughnessMap,
+      aoMap: bronze.aoMap,
+      aoMapIntensity: 0.65,
+      color: 0x241f1a,
+      metalness: 0.84,
+      roughness: 0.48,
+      clearcoat: 0.28,
+      clearcoatRoughness: 0.22,
+      envMapIntensity: 1.05,
+    }),
+    // Clear/frosted beveled optical glass spotlight lenses & picture-light diffusers
+    opticLensGlass: new THREE.MeshPhysicalMaterial({
+      color: 0xfff5dd,
+      emissive: new THREE.Color(0xffe3a6),
+      emissiveIntensity: 0.48,
+      metalness: 0.04,
+      roughness: 0.07,
+      transparent: true,
+      opacity: 0.46,
+      depthWrite: false,
+      ior: 1.52,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.03,
+      envMapIntensity: 2.0,
+    }),
+    // Soft warm golden parabolic wall-wash light scallop on lime-plaster walls (100% PBR!)
+    wallWashScallop: new THREE.MeshStandardMaterial({
+      color: 0xfff2d4,
+      emissive: new THREE.Color(0xffdfa0),
+      emissiveIntensity: 0.62,
+      alphaMap: wallWashAlpha,
+      roughness: 1.0,
+      metalness: 0.0,
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      envMapIntensity: 0.0,
     }),
     // Oil-rubbed dark architectural bronze storefront window mullion frames (ref2.jpg!)
     windowFrame: new THREE.MeshPhysicalMaterial({
@@ -2134,15 +2236,43 @@ function buildSandstoneStorefrontArch(mats, archW = 1.54, sillY = 0.86, springY 
   }
   grp.add(upperShelfGroup);
 
-  // Small satin-chrome spotlight tucked cleanly under the arch crown (just like ref2.jpg!)
-  const archSpot = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.040, 0.095, 12), mats.brushedChrome);
-  archSpot.position.set(0, springY + r - 0.075, -0.10);
-  archSpot.rotation.x = 0.22;
-  grp.add(archSpot);
-  const archBulb = new THREE.Mesh(new THREE.CircleGeometry(0.028, 12), mats.bulbEmitter);
-  archBulb.position.set(0, springY + r - 0.122, -0.09);
-  archBulb.rotation.x = Math.PI / 2 + 0.22;
-  grp.add(archBulb);
+  // 7. Architectural Arch-Crown Spotlight (canopy rosette, swivel yoke, open hollow chrome barrel, brass bezel, recessed COB & glass lens!)
+  const archSpotGrp = new THREE.Group();
+  archSpotGrp.position.set(0, springY + r - 0.006, -0.10);
+  const archCanopy = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.014, 18), mats.antiqueGoldTrim);
+  archCanopy.position.y = -0.007;
+  archSpotGrp.add(archCanopy);
+  const archStem = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.032, 10), mats.polishedChromeLight);
+  archStem.position.y = -0.026;
+  archSpotGrp.add(archStem);
+  const archHead = new THREE.Group();
+  archHead.position.set(0, -0.068, 0.0);
+  archHead.rotation.x = 0.24;
+  const archBarrelPts = [
+    new THREE.Vector2(0.001, 0.044),
+    new THREE.Vector2(0.026, 0.044),
+    new THREE.Vector2(0.030, 0.034),
+    new THREE.Vector2(0.036, -0.028),
+    new THREE.Vector2(0.038, -0.044),
+    new THREE.Vector2(0.033, -0.044),
+    new THREE.Vector2(0.029, -0.018),
+    new THREE.Vector2(0.018, 0.012),
+    new THREE.Vector2(0.001, 0.016),
+  ];
+  archHead.add(new THREE.Mesh(new THREE.LatheGeometry(archBarrelPts, 24), mats.polishedChromeLight));
+  const archBezelRing = new THREE.Mesh(new THREE.TorusGeometry(0.0365, 0.0038, 10, 24), mats.antiqueGoldTrim);
+  archBezelRing.rotation.x = Math.PI / 2;
+  archBezelRing.position.y = -0.044;
+  archHead.add(archBezelRing);
+  const archBulbDome = new THREE.Mesh(new THREE.SphereGeometry(0.017, 14, 10, 0, Math.PI * 2, Math.PI * 0.4, Math.PI * 0.6), mats.bulbEmitter);
+  archBulbDome.position.y = -0.004;
+  archHead.add(archBulbDome);
+  const archLens = new THREE.Mesh(new THREE.CircleGeometry(0.033, 20), mats.opticLensGlass);
+  archLens.rotation.x = Math.PI / 2;
+  archLens.position.y = -0.040;
+  archHead.add(archLens);
+  archSpotGrp.add(archHead);
+  grp.add(archSpotGrp);
 
   // Warm Mediterranean daylight spill washing softly across the interior cream floor tiles in front of the arch
   const spill = new THREE.Mesh(new THREE.PlaneGeometry(archW + 0.95, 1.85), getWindowDaylightSpillMaterial());
@@ -2249,11 +2379,24 @@ function buildMirroredArchedAlcove(mats, alcoveW = 1.24, sillY = 1.18, springY =
   archTrim.position.set(0, springY, trimZ);
   grp.add(archTrim);
 
-  // 5. Warm recessed alcove crown downlight dot
-  const downLight = new THREE.Mesh(new THREE.CircleGeometry(0.026, 12), mats.bulbEmitter);
+  // 5. Recessed Antique-Brass & Frosted-Glass Alcove Crown Downlight Fixture
+  const dlY = springY + r - 0.008;
+  const dlZ = -depth * 0.5;
+  const dlBezel = new THREE.Mesh(new THREE.TorusGeometry(0.034, 0.0055, 10, 24), mats.antiqueGoldTrim);
+  dlBezel.rotation.x = Math.PI / 2;
+  dlBezel.position.set(0, dlY - 0.004, dlZ);
+  grp.add(dlBezel);
+  const dlBaffle = new THREE.Mesh(new THREE.CylinderGeometry(0.029, 0.026, 0.012, 20, 1, true), mats.satinBronzeHardware);
+  dlBaffle.position.set(0, dlY, dlZ);
+  grp.add(dlBaffle);
+  const downLight = new THREE.Mesh(new THREE.CircleGeometry(0.025, 18), mats.bulbEmitter);
   downLight.rotation.x = Math.PI / 2;
-  downLight.position.set(0, springY + r - 0.015, -depth * 0.5);
+  downLight.position.set(0, dlY - 0.002, dlZ);
   grp.add(downLight);
+  const dlGlass = new THREE.Mesh(new THREE.CircleGeometry(0.030, 18), mats.opticLensGlass);
+  dlGlass.rotation.x = Math.PI / 2;
+  dlGlass.position.set(0, dlY - 0.008, dlZ);
+  grp.add(dlGlass);
 
   return { group: grp, glassShelfGroups };
 }
@@ -2898,6 +3041,331 @@ function buildDrawerShowcaseCounter(mats, w, h, d, useCarrara = false) {
   grp.add(topSlab);
 
   return grp;
+}
+
+/**
+ * Build an extruded Wall-Mounted Gallery Track-Light Rail with wall standoff arms,
+ * beveled antique-brass wall rosettes, contact shadows, dark recessed conductor channel & end-caps.
+ */
+function buildWallTrackRail(mats, wallLen, y = 2.615, railZ = 0.092) {
+  const grp = new THREE.Group();
+  const trackLen = Math.max(1.0, wallLen - 0.44);
+
+  // Main extruded beveled satin-chrome gallery track housing
+  const trackBody = new THREE.Mesh(
+    createBeveledBoxGeometry(trackLen, 0.026, 0.030, 0.003, 1, 1.4),
+    mats.polishedChromeLight
+  );
+  trackBody.position.set(0, y, railZ);
+  grp.add(trackBody);
+
+  // Dark anodized live conductor busbar channel recessed into the underside of the track
+  const channel = new THREE.Mesh(
+    new THREE.BoxGeometry(trackLen - 0.016, 0.006, 0.013),
+    mats.satinBronzeHardware
+  );
+  channel.position.set(0, y - 0.012, railZ);
+  grp.add(channel);
+
+  // Subtle brushed-brass accent bead along the front edge of the track rail
+  const brassLine = new THREE.Mesh(
+    new THREE.BoxGeometry(trackLen - 0.012, 0.0035, 0.0025),
+    mats.antiqueGoldTrim
+  );
+  brassLine.position.set(0, y, railZ + 0.0155);
+  grp.add(brassLine);
+
+  // Molded dark-bronze & antique-brass end-caps sealing both ends of the track rail
+  const capGeo = createBeveledBoxGeometry(0.012, 0.030, 0.034, 0.0025, 1, 2.0);
+  for (const dir of [-1, 1]) {
+    const endCap = new THREE.Mesh(capGeo, mats.satinBronzeHardware);
+    endCap.position.set(dir * (trackLen * 0.5 + 0.004), y, railZ);
+    grp.add(endCap);
+  }
+
+  // Real wall standoff mounting brackets + beveled brass wall rosettes + soft wall contact shadows!
+  const nBrackets = Math.max(3, Math.round(trackLen / 1.35) + 1);
+  const rosetteGeo = new THREE.CylinderGeometry(0.020, 0.024, 0.008, 18);
+  rosetteGeo.rotateX(Math.PI / 2);
+  const stemLen = Math.max(0.03, railZ - 0.018);
+  const stemGeo = new THREE.CylinderGeometry(0.0065, 0.0075, stemLen, 12);
+  stemGeo.rotateX(Math.PI / 2);
+  const collarGeo = new THREE.CylinderGeometry(0.011, 0.011, 0.010, 14);
+  collarGeo.rotateX(Math.PI / 2);
+  const wallAoGeo = new THREE.CircleGeometry(0.038, 16);
+
+  for (let i = 0; i < nBrackets; i++) {
+    const bx = -trackLen * 0.45 + (i / Math.max(1, nBrackets - 1)) * (trackLen * 0.90);
+    const ao = new THREE.Mesh(wallAoGeo, mats.contactShadowCircle);
+    ao.position.set(bx, y, 0.0020);
+    const ros = new THREE.Mesh(rosetteGeo, mats.antiqueGoldTrim);
+    ros.position.set(bx, y, 0.004);
+    const stem = new THREE.Mesh(stemGeo, mats.polishedChromeLight);
+    stem.position.set(bx, y, 0.007 + stemLen * 0.5);
+    const nut = new THREE.Mesh(collarGeo, mats.brushedBrass);
+    nut.position.set(bx, y, railZ - 0.016);
+    grp.add(ao, ros, stem, nut);
+  }
+
+  return grp;
+}
+
+/**
+ * Build aligned multi-material local-space geometries for an articulated Museum Track Spotlight:
+ * Local origin (0, 0, 0) = exact track underside attachment point; local +Z faces into the room;
+ * head aims smoothly downward & into the room so adapter, stem, U-yoke, hollow open-mouthed canister,
+ * rear cooling fins, brass bezel, recessed parabolic reflector, glowing COB dome & glass lens lock together!
+ */
+function createGalleryTrackSpotlightGeos() {
+  const darkParts = [];
+  const chromeParts = [];
+  const brassParts = [];
+
+  // 1. Track Power Adapter Cartridge snapped cleanly onto underside of track rail (y = -0.014..+0.008)
+  const adapter = createBeveledBoxGeometry(0.056, 0.022, 0.032, 0.003, 1, 2.2);
+  adapter.translate(0, -0.004, 0);
+  darkParts.push(adapter);
+
+  // Brass rotary lock collar & chrome swivel drop stem
+  const lockRing = new THREE.CylinderGeometry(0.013, 0.015, 0.010, 16);
+  lockRing.translate(0, -0.018, 0);
+  brassParts.push(lockRing);
+
+  const dropStem = new THREE.CylinderGeometry(0.0065, 0.0065, 0.036, 14);
+  dropStem.translate(0, -0.038, 0);
+  chromeParts.push(dropStem);
+
+  // 2. Articulated U-Shaped Swivel Yoke straddling the spotlight canister cleanly around pivot (0, -0.098, 0.008)
+  const pivotY = -0.098;
+  const pivotZ = 0.008;
+  const yokeHalfW = 0.044;
+
+  const yokeCross = createBeveledBoxGeometry(yokeHalfW * 2 + 0.010, 0.010, 0.014, 0.002, 1, 2.5);
+  yokeCross.translate(0, -0.056, pivotZ * 0.5);
+  chromeParts.push(yokeCross);
+
+  for (const dir of [-1, 1]) {
+    const arm = createBeveledBoxGeometry(0.007, 0.048, 0.013, 0.0018, 1, 2.5);
+    arm.translate(dir * yokeHalfW, -0.078, pivotZ);
+    chromeParts.push(arm);
+
+    // Knurled antique-brass tension pivot thumb-screws clamping the canister!
+    const knob = new THREE.CylinderGeometry(0.0095, 0.0095, 0.010, 14);
+    knob.rotateZ(Math.PI / 2);
+    knob.translate(dir * (yokeHalfW + 0.006), pivotY, pivotZ);
+    brassParts.push(knob);
+  }
+
+  // 3. Pitched Spotlight Head (aimed forward +Z into room and downward -Y at 0.58 rad!)
+  const headMat = new THREE.Matrix4().compose(
+    new THREE.Vector3(0, pivotY, pivotZ),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.56, 0, 0)),
+    new THREE.Vector3(1, 1, 1)
+  );
+
+  // 3a. Open-mouthed sculpted hollow lathe spotlight barrel + curved inner parabolic reflector (chrome!)
+  const barrelPts = [
+    new THREE.Vector2(0.025, 0.036),
+    new THREE.Vector2(0.033, 0.034),
+    new THREE.Vector2(0.036, 0.020),
+    new THREE.Vector2(0.038, -0.026),
+    new THREE.Vector2(0.042, -0.046),
+    new THREE.Vector2(0.042, -0.060),
+    new THREE.Vector2(0.0365, -0.060),
+    // Recessed hollow parabolic reflector interior curving up around the COB bulb!
+    new THREE.Vector2(0.033, -0.042),
+    new THREE.Vector2(0.024, -0.012),
+    new THREE.Vector2(0.014, 0.014),
+    new THREE.Vector2(0.001, 0.018),
+  ];
+  const barrelGeo = new THREE.LatheGeometry(barrelPts, 28);
+  barrelGeo.applyMatrix4(headMat);
+  chromeParts.push(barrelGeo);
+
+  // 3b. Rear machined dark-bronze heatsink cooling fin cap + internal anti-glare snoot baffle ring
+  const finPts = [
+    new THREE.Vector2(0.001, 0.064),
+    new THREE.Vector2(0.024, 0.064),
+    new THREE.Vector2(0.028, 0.059),
+    new THREE.Vector2(0.023, 0.055),
+    new THREE.Vector2(0.030, 0.051),
+    new THREE.Vector2(0.024, 0.047),
+    new THREE.Vector2(0.031, 0.043),
+    new THREE.Vector2(0.025, 0.039),
+    new THREE.Vector2(0.032, 0.035),
+    new THREE.Vector2(0.001, 0.035),
+  ];
+  const heatsinkGeo = new THREE.LatheGeometry(finPts, 24);
+  heatsinkGeo.applyMatrix4(headMat);
+  darkParts.push(heatsinkGeo);
+
+  const baffleGeo = new THREE.CylinderGeometry(0.0355, 0.0365, 0.016, 24, 1, true);
+  baffleGeo.translate(0, -0.051, 0);
+  baffleGeo.applyMatrix4(headMat);
+  darkParts.push(baffleGeo);
+
+  // 3c. Gleaming stepped antique-brass front bezel collar + mid-barrel accent ring
+  const frontBezel = new THREE.TorusGeometry(0.0405, 0.0042, 10, 28);
+  frontBezel.rotateX(Math.PI / 2);
+  frontBezel.translate(0, -0.060, 0);
+  frontBezel.applyMatrix4(headMat);
+  brassParts.push(frontBezel);
+
+  const waistRing = new THREE.TorusGeometry(0.0385, 0.0026, 8, 28);
+  waistRing.rotateX(Math.PI / 2);
+  waistRing.translate(0, 0.020, 0);
+  waistRing.applyMatrix4(headMat);
+  brassParts.push(waistRing);
+
+  // 3d. Recessed glowing warm tungsten-halogen COB dome tucked inside the parabolic reflector
+  const bulbGeo = new THREE.SphereGeometry(0.017, 16, 12, 0, Math.PI * 2, Math.PI * 0.35, Math.PI * 0.65);
+  bulbGeo.translate(0, -0.002, 0);
+  bulbGeo.applyMatrix4(headMat);
+
+  // 3e. Beveled optical glass lens disc seated cleanly inside the front brass bezel
+  const lensGeo = new THREE.CircleGeometry(0.036, 24);
+  lensGeo.rotateX(Math.PI / 2);
+  lensGeo.translate(0, -0.056, 0);
+  lensGeo.applyMatrix4(headMat);
+
+  return {
+    darkGeo: mergeNormalizedGeos(darkParts),
+    chromeGeo: mergeNormalizedGeos(chromeParts),
+    brassGeo: mergeNormalizedGeos(brassParts),
+    bulbGeo,
+    lensGeo,
+  };
+}
+
+/**
+ * Build a Luxury Wall-Mounted Gallery Picture Light Sconce (beveled antique-brass backplate with
+ * contact shadow, twin graceful swan-neck chrome arms with brass knuckles, sculpted brass/chrome
+ * reflector shade hood, recessed halogen emitter behind frosted optical glass & warm wall wash!).
+ */
+function buildGalleryPictureLight(mats, barW) {
+  const grp = new THREE.Group();
+  const shadeW = Math.max(0.24, Math.min(0.44, barW));
+  const armSpan = Math.min(shadeW * 0.34, 0.12);
+
+  // 1. Soft wall contact shadow + beveled antique-brass mounting backplate with twin rosette pins
+  const bpShadow = new THREE.Mesh(new THREE.PlaneGeometry(0.145, 0.078), mats.contactShadowRect);
+  bpShadow.position.set(0, 0, 0.0018);
+  grp.add(bpShadow);
+
+  const backplate = new THREE.Mesh(
+    createBeveledBoxGeometry(0.116, 0.048, 0.016, 0.004, 2, 2.4),
+    mats.antiqueGoldTrim
+  );
+  backplate.position.set(0, 0, 0.008);
+  grp.add(backplate);
+
+  const bpInlay = new THREE.Mesh(
+    createBeveledBoxGeometry(0.098, 0.032, 0.006, 0.0015, 1, 2.4),
+    mats.satinBronzeHardware
+  );
+  bpInlay.position.set(0, 0, 0.016);
+  grp.add(bpInlay);
+
+  for (const dir of [-1, 1]) {
+    const screw = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0052, 0.006, 12), mats.antiqueGoldTrim);
+    screw.rotation.x = Math.PI / 2;
+    screw.position.set(dir * 0.042, 0, 0.019);
+    grp.add(screw);
+  }
+
+  // 2. Twin graceful curved swan-neck tubular chrome arms + antique-brass ferrule collars & hood knuckles
+  const shadeY = 0.012;
+  const shadeZ = 0.165;
+  for (const dir of [-1, 1]) {
+    const xBase = dir * Math.min(0.028, armSpan * 0.55);
+    const xTip = dir * armSpan;
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(xBase, 0.0, 0.016),
+      new THREE.Vector3(xBase * 1.15, 0.022, 0.056),
+      new THREE.Vector3((xBase + xTip) * 0.55, 0.042, 0.112),
+      new THREE.Vector3(xTip, shadeY + 0.018, shadeZ - 0.012),
+    ]);
+    const armMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 16, 0.0055, 10, false), mats.polishedChromeLight);
+    grp.add(armMesh);
+
+    const wallFerrule = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.010, 0.012, 12), mats.antiqueGoldTrim);
+    wallFerrule.rotation.x = Math.PI / 2;
+    wallFerrule.position.set(xBase, 0, 0.021);
+    grp.add(wallFerrule);
+
+    const knuckle = new THREE.Mesh(new THREE.CylinderGeometry(0.0095, 0.0095, 0.016, 12), mats.antiqueGoldTrim);
+    knuckle.rotation.z = Math.PI / 2;
+    knuckle.position.set(xTip, shadeY + 0.016, shadeZ - 0.010);
+    grp.add(knuckle);
+  }
+
+  // 3. Sculpted solid-walled arched gallery reflector shade hood (antique brass exterior + gleaming inner reflector & chrome end-caps!)
+  const hoodGrp = new THREE.Group();
+  hoodGrp.position.set(0, shadeY, shadeZ);
+  hoodGrp.rotation.x = 0.34; // Angles light beam cleanly back (-Z) onto the wall sculpture!
+
+  // Extruded thick C-crescent hood in YZ plane so BOTH exterior & interior have true outward FrontSide normals!
+  const hoodShape = new THREE.Shape();
+  const rOutH = 0.021;
+  const rInH = 0.0175;
+  const aStart = -Math.PI * 0.16;
+  const aEnd = Math.PI * 1.16;
+  const hSegs = 20;
+  for (let s = 0; s <= hSegs; s++) {
+    const a = aStart + (aEnd - aStart) * (s / hSegs);
+    const px = Math.cos(a) * rOutH;
+    const py = Math.sin(a) * rOutH;
+    if (s === 0) hoodShape.moveTo(px, py);
+    else hoodShape.lineTo(px, py);
+  }
+  for (let s = hSegs; s >= 0; s--) {
+    const a = aStart + (aEnd - aStart) * (s / hSegs);
+    hoodShape.lineTo(Math.cos(a) * rInH, Math.sin(a) * rInH);
+  }
+  hoodShape.closePath();
+  const hoodGeo = applyBoxUVs(
+    new THREE.ExtrudeGeometry(hoodShape, {
+      depth: shadeW,
+      bevelEnabled: true,
+      bevelThickness: 0.0018,
+      bevelSize: 0.0015,
+      bevelSegments: 1,
+      curveSegments: 1,
+    }),
+    2.5
+  );
+  hoodGeo.center();
+  hoodGeo.rotateY(Math.PI / 2); // Extrusion along X (width), C-arch opening cleanly downward (-Y)!
+  const hoodShell = new THREE.Mesh(hoodGeo, mats.antiqueGoldTrim);
+  hoodGrp.add(hoodShell);
+
+  // Turned stepped chrome & brass end-caps sealing both ends of the reflector hood
+  for (const dir of [-1, 1]) {
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.0215, 0.0215, 0.008, 18), mats.polishedChromeLight);
+    cap.rotation.z = Math.PI / 2;
+    cap.position.set(dir * (shadeW * 0.5 + 0.003), 0.001, 0);
+    const finial = new THREE.Mesh(new THREE.SphereGeometry(0.007, 12, 10), mats.antiqueGoldTrim);
+    finial.position.set(dir * (shadeW * 0.5 + 0.010), 0.001, 0);
+    hoodGrp.add(cap, finial);
+  }
+
+  // Warm recessed linear halogen emitter tucked inside the hood behind a frosted optical glass diffuser
+  const emitter = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, shadeW - 0.026, 12), mats.bulbEmitter);
+  emitter.rotation.z = Math.PI / 2;
+  emitter.position.set(0, -0.002, 0);
+  hoodGrp.add(emitter);
+
+  const diffuser = new THREE.Mesh(new THREE.BoxGeometry(shadeW - 0.018, 0.004, 0.030), mats.opticLensGlass);
+  diffuser.position.set(0, -0.014, 0);
+  hoodGrp.add(diffuser);
+  grp.add(hoodGrp);
+
+  // 4. Soft warm wall-wash scallop glow illuminating the lime-plaster wall just below the picture light
+  const wash = new THREE.Mesh(new THREE.PlaneGeometry(shadeW + 0.34, 0.62), mats.wallWashScallop);
+  wash.position.set(0, -0.28, 0.0024);
+  grp.add(wash);
+
+  return { group: grp, pickMeshes: [backplate, hoodShell] };
 }
 
 /** Build a Round / Oval Satin-Chrome, Antique-Brass & Beveled Tempered-Glass Boutique Display Table (ref1.jpg!). */
@@ -3729,10 +4197,8 @@ export function buildGalleryRoom({
     }
     addSkirtSeg(curX, wallLen * 0.5);
 
-    // Wall-mounted satin-chrome gallery track-light rail cleanly above every sandstone arch & keystone (ref1.jpg!)
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(wallLen - 0.5, 0.026, 0.032), mats.brushedChrome);
-    rail.position.set(0, 2.63, 0.065);
-    wg.add(rail);
+    // Wall-mounted extruded gallery track-light rail with real wall standoff brackets & brass rosettes (ref1.jpg!)
+    wg.add(buildWallTrackRail(mats, wallLen, 2.615, 0.092));
 
     root.add(wg);
   };
@@ -3846,17 +4312,19 @@ export function buildGalleryRoom({
   southTymp.rotation.y = Math.PI;
   root.add(southTymp);
 
-  // Sculpted transverse whitewashed plaster vault ribs dividing the ceiling into intimate Old Jaffa bays (ref1.jpg!)
+  // Sculpted transverse whitewashed plaster vault ribs dividing the ceiling into intimate Old Jaffa bays
+  // Curve start/end points cleanly into the plaster walls above the 2.615 m track rail (zero rail clipping & zero cut tube ends!)
   for (let b = 1; b < nVaultBays; b++) {
     const rz = -depth * 0.5 + (b / nVaultBays) * depth;
-    const ribPts = [];
+    const ribPts = [new THREE.Vector3(-width * 0.5 - 0.04, WALL_SPRING_H + 0.14, 0)];
     for (let xi = 0; xi <= 20; xi++) {
-      const ang = Math.PI * (1 - xi / 20);
-      ribPts.push(new THREE.Vector3(Math.cos(ang) * (width * 0.5 - 0.02), WALL_SPRING_H + Math.sin(ang) * (vaultRise - 0.05), 0));
+      const ang = 0.14 + (Math.PI - 0.28) * (1 - xi / 20);
+      ribPts.push(new THREE.Vector3(Math.cos(ang) * (width * 0.5 - 0.01), WALL_SPRING_H + Math.sin(ang) * (vaultRise - 0.04), 0));
     }
+    ribPts.push(new THREE.Vector3(width * 0.5 + 0.04, WALL_SPRING_H + 0.14, 0));
     const curve = new THREE.CatmullRomCurve3(ribPts);
-    const ribMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.085, 8, false), mats.creamTrim);
-    ribMesh.scale.set(1, 1, 1.45);
+    const ribMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 26, 0.075, 10, false), mats.creamTrim);
+    ribMesh.scale.set(1, 1, 1.38);
     ribMesh.position.z = rz;
     root.add(ribMesh);
   }
@@ -4611,18 +5079,13 @@ export function buildGalleryRoom({
     }
     mountGroup.add(sculpture);
 
-    // Slim satin-chrome boutique picture light bar above wall work
-    const barW = Math.min(wM * 0.72, 0.40);
-    const picBar = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.010, barW, 12), mats.brushedChrome);
-    picBar.rotation.z = Math.PI / 2;
-    picBar.position.set(0, hM * 0.5 + 0.12, 0.14);
-    mountGroup.add(picBar);
-    const picBulb = new THREE.Mesh(new THREE.BoxGeometry(barW * 0.84, 0.005, 0.008), mats.bulbEmitter);
-    picBulb.position.set(0, hM * 0.5 + 0.110, 0.135);
-    mountGroup.add(picBulb);
-    const picArm = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.014, 0.14), mats.brushedChrome);
-    picArm.position.set(0, hM * 0.5 + 0.12, 0.07);
-    mountGroup.add(picArm);
+    // Sculpted gallery brass & chrome swan-neck picture light sconce above wall work
+    const barW = Math.min(wM * 0.72, 0.42);
+    const builtPicLight = buildGalleryPictureLight(mats, barW);
+    builtPicLight.group.position.set(0, hM * 0.5 + 0.11, 0);
+    mountGroup.add(builtPicLight.group);
+    const picBar = builtPicLight.pickMeshes[1];
+    const picArm = builtPicLight.pickMeshes[0];
 
     const labelMat = getSharedLabelMaterial(product);
     const wallLabelGroup = new THREE.Group();
@@ -4674,48 +5137,89 @@ export function buildGalleryRoom({
     interactables.push(entry);
   }
 
-  // 11. Instanced Satin-Chrome Gallery Track Spotlights along the Perimeter Track Rails (ref1.jpg!)
-  const spotCoords = [];
+  // 11. Instanced Articulated Museum Track Spotlights along the Perimeter Track Rails + Warm Plaster Wall-Wash Scallops (ref1.jpg!)
+  const spotDefs = []; // { x, y, z, yaw, washPos: [wx, wy, wz] | null }
+  const railY = 2.602; // Exact underside of wall track rail (y=2.615 - 0.013)
+  const railOff = 0.092; // Exact railZ standoff from wall -> 100% locked onto track channel!
   const wallSpotsZ = Math.max(4, Math.round(depth / 1.35));
   for (let i = 0; i < wallSpotsZ; i++) {
     const sz = -depth * 0.5 + 0.8 + (i / Math.max(1, wallSpotsZ - 1)) * (depth - 1.6);
-    // Keep West spotlights clear of sandstone storefront arch keystones so carved stone rosettes stay 100% visible!
-    if (westWindows.every((w) => Math.abs(sz - w.z) > 0.42)) {
-      spotCoords.push([-width * 0.5 + 0.14, 2.61, sz, 0.55, 0]);
+    // West wall (yaw = +PI/2, local +Z -> +X into room): keep clear of sandstone arch keystones!
+    if (westWindows.every((w) => Math.abs(sz - w.z) > 0.48)) {
+      const clearForWash = westWindows.every((w) => Math.abs(sz - w.z) > w.archW * 0.5 + 0.36);
+      spotDefs.push({
+        x: -width * 0.5 + railOff,
+        y: railY,
+        z: sz,
+        yaw: Math.PI / 2,
+        washPos: clearForWash ? [-width * 0.5 + 0.0028, 1.98, sz] : null,
+      });
     }
-    spotCoords.push([width * 0.5 - 0.14, 2.61, sz, -0.55, 0]);
+    // East wall (yaw = -PI/2, local +Z -> -X into room): check alcove arch cutouts before placing wall-wash scallop!
+    const clearEastWash = eastAlcoves.every((a) => Math.abs(sz - a.z) > a.alcoveW * 0.5 + 0.28);
+    spotDefs.push({
+      x: width * 0.5 - railOff,
+      y: railY,
+      z: sz,
+      yaw: -Math.PI / 2,
+      washPos: clearEastWash ? [width * 0.5 - 0.0028, 1.98, sz] : null,
+    });
   }
   const wallSpotsX = Math.max(3, Math.round(width / 1.45));
   for (let i = 0; i < wallSpotsX; i++) {
     const sx = -width * 0.5 + 0.85 + (i / Math.max(1, wallSpotsX - 1)) * (width - 1.7);
-    spotCoords.push([sx, 2.61, -depth * 0.5 + 0.14, 0, -0.50]);
-  }
-  if (spotCoords.length > 0) {
-    const canGeo = new THREE.CylinderGeometry(0.032, 0.044, 0.11, 12);
-    const cobGeo = new THREE.CircleGeometry(0.032, 12);
-    const imCan = new THREE.InstancedMesh(canGeo, mats.brushedChrome, spotCoords.length);
-    const imCob = new THREE.InstancedMesh(cobGeo, mats.bulbEmitter, spotCoords.length);
-    imCan.frustumCulled = false;
-    imCob.frustumCulled = false;
-    const euler = new THREE.Euler();
-    const sOne = new THREE.Vector3(1, 1, 1);
-    spotCoords.forEach(([sx, sy, sz, rz, rx], idx) => {
-      euler.set(rx, 0, rz);
-      tmpQuat.setFromEuler(euler);
-      tmpPos.set(sx, sy - 0.06, sz);
-      tmpMat.compose(tmpPos, tmpQuat, sOne);
-      imCan.setMatrixAt(idx, tmpMat);
-
-      euler.set(rx + Math.PI / 2, 0, rz);
-      tmpQuat.setFromEuler(euler);
-      tmpPos.set(sx - Math.sin(rz) * 0.056, sy - 0.112, sz + Math.sin(rx) * 0.056);
-      tmpMat.compose(tmpPos, tmpQuat, sOne);
-      imCob.setMatrixAt(idx, tmpMat);
+    // Keep North-wall spotlights cleanly clear of the North doorway room nameplate so text is never obstructed!
+    if (nextRoomMeta && Math.abs(sx - doorCenterX) <= 0.80) continue;
+    const clearNorthWash = !nextRoomMeta || Math.abs(sx - doorCenterX) > DOOR_W * 0.5 + 0.44;
+    spotDefs.push({
+      x: sx,
+      y: railY,
+      z: -depth * 0.5 + railOff,
+      yaw: 0,
+      washPos: clearNorthWash ? [sx, 1.98, -depth * 0.5 + 0.0028] : null,
     });
-    imCan.instanceMatrix.needsUpdate = true;
-    imCob.instanceMatrix.needsUpdate = true;
-    instancedMeshes.push(imCan, imCob);
-    root.add(imCan, imCob);
+  }
+  if (spotDefs.length > 0) {
+    const sg = createGalleryTrackSpotlightGeos();
+    const n = spotDefs.length;
+    const imDark = new THREE.InstancedMesh(sg.darkGeo, mats.satinBronzeHardware, n);
+    const imChrome = new THREE.InstancedMesh(sg.chromeGeo, mats.polishedChromeLight, n);
+    const imBrass = new THREE.InstancedMesh(sg.brassGeo, mats.antiqueGoldTrim, n);
+    const imBulb = new THREE.InstancedMesh(sg.bulbGeo, mats.bulbEmitter, n);
+    const imLens = new THREE.InstancedMesh(sg.lensGeo, mats.opticLensGlass, n);
+    const spotBatches = [imDark, imChrome, imBrass, imBulb, imLens];
+    for (const im of spotBatches) {
+      im.frustumCulled = false;
+      instancedMeshes.push(im);
+      root.add(im);
+    }
+
+    const sOne = new THREE.Vector3(1, 1, 1);
+    const washList = [];
+    spotDefs.forEach((sp, idx) => {
+      tmpQuat.setFromAxisAngle(yAxis, sp.yaw);
+      tmpPos.set(sp.x, sp.y, sp.z);
+      tmpMat.compose(tmpPos, tmpQuat, sOne);
+      for (const im of spotBatches) im.setMatrixAt(idx, tmpMat);
+      if (sp.washPos) washList.push({ pos: sp.washPos, yaw: sp.yaw });
+    });
+    for (const im of spotBatches) im.instanceMatrix.needsUpdate = true;
+
+    // Warm parabolic light-cone wall-wash scallops on solid lime-plaster wall bays (exact ref1.jpg feel!)
+    if (washList.length > 0) {
+      const washGeo = new THREE.PlaneGeometry(0.92, 1.24);
+      const imWash = new THREE.InstancedMesh(washGeo, mats.wallWashScallop, washList.length);
+      imWash.frustumCulled = false;
+      washList.forEach((wItem, idx) => {
+        tmpQuat.setFromAxisAngle(yAxis, wItem.yaw);
+        tmpPos.set(wItem.pos[0], wItem.pos[1], wItem.pos[2]);
+        tmpMat.compose(tmpPos, tmpQuat, sOne);
+        imWash.setMatrixAt(idx, tmpMat);
+      });
+      imWash.instanceMatrix.needsUpdate = true;
+      instancedMeshes.push(imWash);
+      root.add(imWash);
+    }
   }
 
   // 12. Room Lighting Layout Descriptor (driven by constant-count scene-level lightRig in main.js -> ZERO shader recompiles & seamless threshold lighting!)
