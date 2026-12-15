@@ -1,24 +1,5 @@
 [
  {
-  "id": 177112,
-  "name": "DEDICATION PLAQUE",
-  "slug": "dedication-plaque",
-  "url": "https://frank-meisler.com/product/dedication-plaque/",
-  "price_usd": "220",
-  "in_stock": true,
-  "categories": [],
-  "images": [],
-  "description": "",
-  "dimensions_cm": {
-   "height": 4.0,
-   "width": 8.0,
-   "length": 0.8
-  },
-  "sku": "Z",
-  "dimensions_source": "estimated",
-  "dimensions_raw": ""
- },
- {
   "id": 177017,
   "name": "MINI JERUSALEM SPHERE – BRONZE",
   "slug": "mini-jerusalem-sphere-bronze",
@@ -2015,29 +1996,6 @@
   "sku": "D522",
   "dimensions_source": "page",
   "dimensions_raw": "H30 x W15 x D15 cm (12″ x 6″ x 6″)"
- },
- {
-  "id": 172224,
-  "name": "Glass insert set",
-  "slug": "glass-insert-set",
-  "url": "https://frank-meisler.com/product/glass-insert-set/",
-  "price_usd": "220",
-  "in_stock": true,
-  "categories": [
-   "Candlesticks",
-   "Judaica",
-   "Judaica ALL"
-  ],
-  "images": [],
-  "description": "Fitting must be done before purchasing.",
-  "dimensions_cm": {
-   "height": 5.0,
-   "width": 3.5,
-   "length": 3.5
-  },
-  "sku": "G1",
-  "dimensions_source": "estimated",
-  "dimensions_raw": ""
  },
  {
   "id": 172174,
@@ -5669,25 +5627,6 @@
   "sku": "A095",
   "dimensions_source": "page",
   "dimensions_raw": "| H22 x W36 x L14 cm (8.5″x 14″x 5.5″) – 6.5kg (14.5 lb)"
- },
- {
-  "id": 4483,
-  "name": "PORTRAIT OF AN EXECUTIVE LADY (Copy)",
-  "slug": "portrait-of-an-executive-lady-copy-2",
-  "url": "https://frank-meisler.com/product/portrait-of-an-executive-lady-copy-2/",
-  "price_usd": "0",
-  "in_stock": false,
-  "categories": [],
-  "images": [],
-  "description": "The sculpture is of a busy executive lady at her desk surrounded by her work. This sculpture can be created for a specific person by sculpting the head and adding other personal details. Please contact us if you would like it customized. Handmade. Limited Edition. Official Frank Meisler Gallery brand exclusive certificate of authenticity. Metal Alloys with silver/gold plated elements. Rotating marble base.",
-  "dimensions_cm": {
-   "height": 40.0,
-   "width": 28.0,
-   "length": 23.0
-  },
-  "sku": "B495-2",
-  "dimensions_source": "estimated",
-  "dimensions_raw": "–"
  },
  {
   "id": 164203,

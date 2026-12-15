@@ -2,8 +2,8 @@
  * Catalog Loader & frank-meisler.com Wing / Room Taxonomy (18 Curated Rooms across 5 Wings)
  *
  * Deduplicates the 599 raw bilingual (English + Russian) entries in data/catalog.json
- * down to strictly 1 canonical display per unique SKU (310 unique Frank Meisler sculptures,
- * 1-to-1 with the 310 Blender .glb models — zero duplicate models anywhere in the store):
+ * down to strictly 1 canonical display per unique SKU (307 unique Frank Meisler sculptures,
+ * 1-to-1 with the 307 Blender .glb models — zero duplicate models anywhere in the store):
  *   JUDAICA (6): Jerusalem, Mezuzahs, Jewish Figures, Jewish Artifact, Candlesticks, Klezmers
  *   ANIMALS (5): Big Cats & Safari, Horses/Bulls & Desert, Dogs/Cats & Primates, Birds & Winged, Marine/Frogs & Mythic
  *   UNIVERSAL (3): Professions & Hobbies, Universal Sculptures, Jewellery

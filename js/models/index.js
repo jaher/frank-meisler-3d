@@ -1,6 +1,6 @@
 /**
  * Unified Sculpture Dispatcher — Loads real Blender-built .glb models for ALL 18 rooms
- * (310 unique SKUs / 1 model of each type — ZERO procedural geometry anywhere in the gallery).
+ * (307 unique SKUs / 1 model of each type — ZERO procedural geometry anywhere in the gallery).
  */
 
 import {
@@ -26,7 +26,7 @@ import {
   getGlbMemoryStats,
   getMemoryProfile,
   setModelAnisotropy,
-} from './glb-loader.js?v=20261215-02';
+} from './glb-loader.js?v=20261215-03';
 
 export {
   buildNeighborGlbSculpture,

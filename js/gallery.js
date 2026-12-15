@@ -16,21 +16,20 @@
  */
 
 import * as THREE from 'three';
-import { formatPrice, formatDims } from './catalog.js?v=20261215-02';
+import { formatPrice, formatDims } from './catalog.js?v=20261215-03';
 import {
   getPhotoPBRTextures,
   areArchPbrTexturesLoaded,
-  getCreamLacquerTextures,
   getBrushedChromeTextures,
   getJaffaAlleyBackdropTexture,
   getHangingGallerySignTexture,
   createAtelierFrameTexture,
   getHonedBasaltTextures,
-  getBrushedBrassTextures,
   getPatinatedBronzeTextures,
+  getEbonizedWalnutTextures,
   getTextureAnisotropy,
-} from './pbr-textures.js?v=20261215-02';
-import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261215-02';
+} from './pbr-textures.js?v=20261215-03';
+import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261215-03';
 
 export { areArchPbrTexturesLoaded };
 
@@ -41,6 +40,272 @@ const WALL_SPRING_H = 2.62;
 const DOOR_W = 1.24;
 const DOOR_H = 2.20;
 const DOOR_SPRING_Y = DOOR_H - DOOR_W * 0.5;
+
+/** Generate a soft radial or rounded-rectangle ambient-occlusion contact shadow alpha texture (128x128). */
+function createContactShadowAlphaTexture(isCircle = true) {
+  const size = 128;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, size, size);
+
+  if (isCircle) {
+    const g = ctx.createRadialGradient(size * 0.5, size * 0.5, size * 0.16, size * 0.5, size * 0.5, size * 0.5);
+    g.addColorStop(0.0, 'rgba(255,255,255,0.92)');
+    g.addColorStop(0.55, 'rgba(255,255,255,0.62)');
+    g.addColorStop(0.80, 'rgba(255,255,255,0.22)');
+    g.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+  } else {
+    const img = ctx.createImageData(size, size);
+    const d = img.data;
+    for (let y = 0; y < size; y++) {
+      const ny = Math.abs((y + 0.5) / size * 2 - 1);
+      for (let x = 0; x < size; x++) {
+        const nx = Math.abs((x + 0.5) / size * 2 - 1);
+        // Rounded-square SDF falloff
+        const qx = Math.max(0, nx - 0.62);
+        const qy = Math.max(0, ny - 0.62);
+        const dist = Math.hypot(qx, qy) / 0.38;
+        const t = Math.max(0, Math.min(1, 1 - dist));
+        const val = Math.round(t * t * (3 - 2 * t) * 235);
+        const o = (y * size + x) * 4;
+        d[o] = val;
+        d[o + 1] = val;
+        d[o + 2] = val;
+        d[o + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Apply clean triplanar box-projected UVs in meters so PBR stone/wood/brass textures never stretch on bevels. */
+function applyBoxUVs(geo, uvScale = 1.6) {
+  const g = geo.index ? geo.toNonIndexed() : geo;
+  if (!g.attributes.normal) g.computeVertexNormals();
+  const pos = g.attributes.position;
+  const norm = g.attributes.normal;
+  const uvs = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const ax = Math.abs(norm.getX(i));
+    const ay = Math.abs(norm.getY(i));
+    const az = Math.abs(norm.getZ(i));
+    if (ay >= ax && ay >= az) {
+      uvs[i * 2] = (x + 0.5) * uvScale;
+      uvs[i * 2 + 1] = (z + 0.5) * uvScale;
+    } else if (ax >= ay && ax >= az) {
+      uvs[i * 2] = (z + 0.5) * uvScale;
+      uvs[i * 2 + 1] = (y + 0.5) * uvScale;
+    } else {
+      uvs[i * 2] = (x + 0.5) * uvScale;
+      uvs[i * 2 + 1] = (y + 0.5) * uvScale;
+    }
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  if (g !== geo) geo.dispose();
+  return g;
+}
+
+/** Merge an array of BufferGeometries into a single clean non-indexed BufferGeometry (disposes inputs). */
+function mergeNormalizedGeos(geos) {
+  const parts = [];
+  let totalVerts = 0;
+  for (const raw of geos) {
+    const g = raw.index ? raw.toNonIndexed() : raw;
+    if (!g.attributes.normal) g.computeVertexNormals();
+    if (!g.attributes.uv) {
+      g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    }
+    parts.push(g);
+    totalVerts += g.attributes.position.count;
+    if (g !== raw) raw.dispose();
+  }
+  const pos = new Float32Array(totalVerts * 3);
+  const norm = new Float32Array(totalVerts * 3);
+  const uv = new Float32Array(totalVerts * 2);
+  let off = 0;
+  for (const g of parts) {
+    const c = g.attributes.position.count;
+    pos.set(g.attributes.position.array, off * 3);
+    norm.set(g.attributes.normal.array, off * 3);
+    uv.set(g.attributes.uv.array, off * 2);
+    off += c;
+    g.dispose();
+  }
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  merged.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+  merged.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return merged;
+}
+
+/** Build a precision chamfered/beveled box centered at (0,0,0) with exact outer dimensions (w, h, d) and clean UVs. */
+function createBeveledBoxGeometry(w, h, d, bevel = 0.004, segs = 2, uvScale = 1.6) {
+  const b = Math.min(bevel, w * 0.22, h * 0.32, d * 0.22);
+  const iw = Math.max(0.0005, w - 2 * b);
+  const id = Math.max(0.0005, d - 2 * b);
+  const depth = Math.max(0.0005, h - 2 * b);
+  const hw = iw * 0.5;
+  const hd = id * 0.5;
+  const shape = new THREE.Shape();
+  shape.moveTo(-hw, -hd);
+  shape.lineTo(hw, -hd);
+  shape.lineTo(hw, hd);
+  shape.lineTo(-hw, hd);
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: b > 0.0002,
+    bevelThickness: b,
+    bevelSize: b,
+    bevelSegments: segs,
+    curveSegments: 1,
+  });
+  geo.center();
+  geo.rotateX(-Math.PI / 2);
+  return applyBoxUVs(geo, uvScale);
+}
+
+/** Build classical architectural lathe geometries for round cream boutique columns (normalized y in [-0.5..+0.5]). */
+function createClassicalRoundColumnGeos() {
+  // 1. Stepped classical double-torus + scotia base plinth (rMax = 0.50)
+  const basePts = [
+    new THREE.Vector2(0.001, -0.50),
+    new THREE.Vector2(0.50, -0.50),
+    new THREE.Vector2(0.50, -0.24),
+    new THREE.Vector2(0.478, -0.18),
+    new THREE.Vector2(0.462, -0.14),
+    new THREE.Vector2(0.486, -0.05),
+    new THREE.Vector2(0.486, 0.05),
+    new THREE.Vector2(0.448, 0.14),
+    new THREE.Vector2(0.415, 0.23),
+    new THREE.Vector2(0.436, 0.33),
+    new THREE.Vector2(0.422, 0.41),
+    new THREE.Vector2(0.388, 0.46),
+    new THREE.Vector2(0.380, 0.50),
+    new THREE.Vector2(0.001, 0.50),
+  ];
+  const baseGeo = new THREE.LatheGeometry(basePts, 32);
+
+  // 2. Smooth classical turned shaft with subtle top/bottom astragal necking rings (r = 0.485)
+  const shaftPts = [
+    new THREE.Vector2(0.488, -0.50),
+    new THREE.Vector2(0.500, -0.485),
+    new THREE.Vector2(0.500, -0.468),
+    new THREE.Vector2(0.480, -0.455),
+    new THREE.Vector2(0.478, 0.455),
+    new THREE.Vector2(0.500, 0.468),
+    new THREE.Vector2(0.500, 0.485),
+    new THREE.Vector2(0.488, 0.50),
+  ];
+  const shaftGeo = new THREE.LatheGeometry(shaftPts, 32);
+
+  // 3. Classical flared scotia/echinus + stepped abacus capital (rMax = 0.50)
+  const capPts = [
+    new THREE.Vector2(0.001, -0.50),
+    new THREE.Vector2(0.382, -0.50),
+    new THREE.Vector2(0.405, -0.45),
+    new THREE.Vector2(0.392, -0.37),
+    new THREE.Vector2(0.428, -0.22),
+    new THREE.Vector2(0.468, -0.04),
+    new THREE.Vector2(0.488, 0.10),
+    new THREE.Vector2(0.476, 0.15),
+    new THREE.Vector2(0.500, 0.21),
+    new THREE.Vector2(0.500, 0.43),
+    new THREE.Vector2(0.482, 0.50),
+    new THREE.Vector2(0.001, 0.50),
+  ];
+  const capGeo = new THREE.LatheGeometry(capPts, 32);
+
+  // 4. Recessed beveled brushed-brass necking collar ring
+  const brassPts = [
+    new THREE.Vector2(0.470, -0.50),
+    new THREE.Vector2(0.500, -0.32),
+    new THREE.Vector2(0.500, 0.32),
+    new THREE.Vector2(0.470, 0.50),
+  ];
+  const brassCollarGeo = new THREE.LatheGeometry(brassPts, 32);
+
+  // 5. Beveled circular marble/granite top slab with crisp 45-degree chamfered upper & lower rim
+  const topPts = [
+    new THREE.Vector2(0.001, -0.50),
+    new THREE.Vector2(0.478, -0.50),
+    new THREE.Vector2(0.500, -0.34),
+    new THREE.Vector2(0.500, 0.30),
+    new THREE.Vector2(0.476, 0.50),
+    new THREE.Vector2(0.001, 0.50),
+  ];
+  const topGeo = applyBoxUVs(new THREE.LatheGeometry(topPts, 36), 1.6);
+
+  const shadowGeo = new THREE.CircleGeometry(0.5, 24);
+  shadowGeo.rotateX(-Math.PI / 2);
+
+  return { baseGeo, shaftGeo, capGeo, brassCollarGeo, topGeo, shadowGeo };
+}
+
+/** Build classical architectural square pedestal geometries with recessed panel shaft & stepped moldings. */
+function createClassicalSquarePedestalGeos() {
+  // 1. 3-tier stepped chamfered classical plinth base (y in [-0.5..+0.5])
+  const b1 = createBeveledBoxGeometry(1.00, 0.44, 1.00, 0.024, 2, 1.4);
+  b1.translate(0, -0.28, 0);
+  const b2 = createBeveledBoxGeometry(0.89, 0.30, 0.89, 0.022, 2, 1.4);
+  b2.translate(0, 0.09, 0);
+  const b3 = createBeveledBoxGeometry(0.79, 0.26, 0.79, 0.020, 2, 1.4);
+  b3.translate(0, 0.37, 0);
+  const baseGeo = mergeNormalizedGeos([b1, b2, b3]);
+
+  // 2. Architectural recessed-panel shaft (core + 4 proud beveled corner stiles + top/bottom molding rails)
+  const shaftParts = [];
+  shaftParts.push(createBeveledBoxGeometry(0.92, 1.00, 0.92, 0.012, 1, 1.6));
+  const stileW = 0.14;
+  const stileOff = 0.50 - stileW * 0.5;
+  for (const sx of [-stileOff, stileOff]) {
+    for (const sz of [-stileOff, stileOff]) {
+      const st = createBeveledBoxGeometry(stileW, 1.00, stileW, 0.014, 1, 1.6);
+      st.translate(sx, 0, sz);
+      shaftParts.push(st);
+    }
+  }
+  for (const sy of [-0.46, 0.46]) {
+    const railX = createBeveledBoxGeometry(0.99, 0.075, 0.99, 0.014, 1, 1.6);
+    railX.translate(0, sy, 0);
+    shaftParts.push(railX);
+  }
+  const shaftGeo = mergeNormalizedGeos(shaftParts);
+
+  // 3. 3-tier flared classical capital (astragal + cove step + beveled abacus crown)
+  const c1 = createBeveledBoxGeometry(0.80, 0.22, 0.80, 0.020, 2, 1.4);
+  c1.translate(0, -0.39, 0);
+  const c2 = createBeveledBoxGeometry(0.91, 0.34, 0.91, 0.022, 2, 1.4);
+  c2.translate(0, -0.11, 0);
+  const c3 = createBeveledBoxGeometry(1.00, 0.44, 1.00, 0.024, 2, 1.4);
+  c3.translate(0, 0.28, 0);
+  const capGeo = mergeNormalizedGeos([c1, c2, c3]);
+
+  // 4. Recessed brushed-brass inlay reveal collar
+  const brassCollarGeo = createBeveledBoxGeometry(1.0, 1.0, 1.0, 0.05, 1, 2.0);
+
+  // 5. Beveled overhanging marble/granite top slab
+  const topGeo = createBeveledBoxGeometry(1.0, 1.0, 1.0, 0.06, 2, 1.6);
+
+  const shadowGeo = new THREE.PlaneGeometry(1, 1);
+  shadowGeo.rotateX(-Math.PI / 2);
+
+  return { baseGeo, shaftGeo, capGeo, brassCollarGeo, topGeo, shadowGeo };
+}
 
 // Shared photorealistic 1024px/512px WebP + calibrated PBR boutique materials (compiled ONCE, shared cleanly across all 18 rooms!)
 let ARCH_MATS = null;
@@ -58,12 +323,15 @@ function getArchMaterials(assetVersion = '', onTextureReady = null) {
   const carrara = getPhotoPBRTextures('carrara_marble', assetVersion, { onLoaded: onTextureReady });
   const granite = getPhotoPBRTextures('nero_granite', assetVersion, { onLoaded: onTextureReady });
   const rosette = getPhotoPBRTextures('jaffa_rosette', assetVersion, { clamp: true, onLoaded: onTextureReady });
+  const creamWood = getPhotoPBRTextures('cream_cabinet_wood', assetVersion, { onLoaded: onTextureReady });
+  const antiqueBrass = getPhotoPBRTextures('antique_brass', assetVersion, { onLoaded: onTextureReady });
 
-  const cream = getCreamLacquerTextures(1.2, 1.4);
   const chrome = getBrushedChromeTextures(2.0, 2.0);
-  const brass = getBrushedBrassTextures(2.0, 2.0);
   const bronze = getPatinatedBronzeTextures(1.8, 1.8);
   const basalt = getHonedBasaltTextures(1.2, 1.2);
+  const ebonized = getEbonizedWalnutTextures(1.5, 1.5);
+  const shadowCircleAlpha = createContactShadowAlphaTexture(true);
+  const shadowRectAlpha = createContactShadowAlphaTexture(false);
 
   ARCH_MATS = {
     // 1. Hand-Troweled Old Jaffa Whitewashed Lime Plaster (1024px photographic PBR + velvety lime sheen!)
@@ -131,37 +399,37 @@ function getArchMaterials(assetVersion = '', onTextureReady = null) {
       clearcoatRoughnessMap: floorTile.ormMap, // G=0.21 on glazed tile face (satin sheen), G=0.93 in cement grout (dead matte!)
       envMapIntensity: 0.54,
     }),
-    // 3. Satin-Lacquered Warm-White Classical Boutique Columns & Drawer Counters (ref1.jpg & ref2.jpg!)
+    // 3. Satin-Lacquered Warm-Ivory Fine-Grained Cabinetry Wood & Classical Columns (1024px photographic PBR!)
     creamLacquer: new THREE.MeshPhysicalMaterial({
-      map: cream.map,
-      normalMap: cream.normalMap,
-      normalScale: new THREE.Vector2(0.26, 0.26),
-      roughnessMap: cream.roughnessMap,
-      aoMap: cream.aoMap,
-      aoMapIntensity: 0.62,
-      color: 0xf5f1e9,
+      map: creamWood.map,
+      normalMap: creamWood.normalMap,
+      normalScale: new THREE.Vector2(0.68, 0.68),
+      roughnessMap: creamWood.ormMap,
+      aoMap: creamWood.ormMap,
+      aoMapIntensity: 0.74,
+      color: 0xf8f3ea,
       metalness: 0.0,
-      roughness: 0.92, // cream.roughnessMap sits in 0.28..0.40 -> authentic satin gallery lacquer!
+      roughness: 1.0,
       ior: 1.48,
-      clearcoat: 0.52,
-      clearcoatRoughness: 0.16,
-      envMapIntensity: 0.52,
+      clearcoat: 0.42,
+      clearcoatRoughness: 0.24,
+      envMapIntensity: 0.56,
     }),
-    // Slightly warmer satin-lacquered moldings, column bases, cabinet kicks & baseboards
+    // Slightly warmer satin-lacquered moldings, column bases, cabinet stiles & shelf brackets (photographic PBR wood!)
     creamMolding: new THREE.MeshPhysicalMaterial({
-      map: cream.map,
-      normalMap: cream.normalMap,
-      normalScale: new THREE.Vector2(0.24, 0.24),
-      roughnessMap: cream.roughnessMap,
-      aoMap: cream.aoMap,
-      aoMapIntensity: 0.66,
-      color: 0xede7dc,
+      map: creamWood.map,
+      normalMap: creamWood.normalMap,
+      normalScale: new THREE.Vector2(0.62, 0.62),
+      roughnessMap: creamWood.ormMap,
+      aoMap: creamWood.ormMap,
+      aoMapIntensity: 0.80,
+      color: 0xeee6d8,
       metalness: 0.0,
-      roughness: 0.96,
+      roughness: 1.0,
       ior: 1.48,
-      clearcoat: 0.36,
-      clearcoatRoughness: 0.22,
-      envMapIntensity: 0.44,
+      clearcoat: 0.34,
+      clearcoatRoughness: 0.28,
+      envMapIntensity: 0.48,
     }),
     // 4. Mirror-Polished Italian Bianco Carrara Marble Slabs (1024px photographic PBR + physical clearcoat!)
     carraraTop: new THREE.MeshPhysicalMaterial({
@@ -250,15 +518,81 @@ function getArchMaterials(assetVersion = '', onTextureReady = null) {
       envMapIntensity: 1.25,
     }),
     brushedBrass: new THREE.MeshStandardMaterial({
-      map: brass.map,
-      normalMap: brass.normalMap,
-      normalScale: new THREE.Vector2(0.45, 0.45),
-      roughnessMap: brass.roughnessMap,
-      aoMap: brass.aoMap,
-      aoMapIntensity: 0.55,
+      map: antiqueBrass.map,
+      normalMap: antiqueBrass.normalMap,
+      normalScale: new THREE.Vector2(0.68, 0.68),
+      roughnessMap: antiqueBrass.ormMap,
+      aoMap: antiqueBrass.ormMap,
+      aoMapIntensity: 0.68,
+      color: 0xf4e3b8,
       metalness: 0.94,
-      roughness: 0.90,
-      envMapIntensity: 1.42,
+      roughness: 1.0,
+      envMapIntensity: 1.55,
+    }),
+    antiqueGoldTrim: new THREE.MeshPhysicalMaterial({
+      map: antiqueBrass.map,
+      normalMap: antiqueBrass.normalMap,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughnessMap: antiqueBrass.ormMap,
+      aoMap: antiqueBrass.ormMap,
+      aoMapIntensity: 0.60,
+      color: 0xf7e1a4,
+      metalness: 0.96,
+      roughness: 0.78,
+      clearcoat: 0.32,
+      clearcoatRoughness: 0.14,
+      envMapIntensity: 1.70,
+    }),
+    darkPlinthBase: new THREE.MeshPhysicalMaterial({
+      map: granite.map,
+      normalMap: granite.normalMap,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughnessMap: granite.ormMap,
+      aoMap: granite.ormMap,
+      aoMapIntensity: 0.78,
+      color: 0x22252b,
+      metalness: 0.08,
+      roughness: 0.85,
+      ior: 1.50,
+      clearcoat: 0.34,
+      clearcoatRoughness: 0.16,
+      envMapIntensity: 0.42,
+    }),
+    glassEdge: new THREE.MeshPhysicalMaterial({
+      color: 0x82bfb0,
+      metalness: 0.04,
+      roughness: 0.05,
+      transparent: true,
+      opacity: 0.58,
+      ior: 1.52,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.02,
+      reflectivity: 0.98,
+      envMapIntensity: 1.85,
+    }),
+    contactShadowCircle: new THREE.MeshStandardMaterial({
+      color: 0x18130d,
+      alphaMap: shadowCircleAlpha,
+      roughness: 1.0,
+      metalness: 0.0,
+      transparent: true,
+      opacity: 0.36,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      envMapIntensity: 0.0,
+    }),
+    contactShadowRect: new THREE.MeshStandardMaterial({
+      color: 0x18130d,
+      alphaMap: shadowRectAlpha,
+      roughness: 1.0,
+      metalness: 0.0,
+      transparent: true,
+      opacity: 0.34,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      envMapIntensity: 0.0,
     }),
     patinatedBronze: new THREE.MeshStandardMaterial({
       map: bronze.map,
@@ -354,10 +688,16 @@ function getArchMaterials(assetVersion = '', onTextureReady = null) {
       envMapIntensity: 0.35,
     }),
     drawerSeam: new THREE.MeshStandardMaterial({
-      color: 0x8d8476,
-      metalness: 0.04,
-      roughness: 0.82,
-      envMapIntensity: 0.35,
+      map: ebonized.map,
+      normalMap: ebonized.normalMap,
+      normalScale: new THREE.Vector2(0.18, 0.18),
+      roughnessMap: ebonized.roughnessMap,
+      aoMap: ebonized.aoMap,
+      aoMapIntensity: 0.90,
+      color: 0x1e1915,
+      metalness: 0.0,
+      roughness: 1.0,
+      envMapIntensity: 0.06,
     }),
     hangingSign: new THREE.MeshStandardMaterial({
       map: getHangingGallerySignTexture(),
@@ -1146,28 +1486,93 @@ function buildSandstoneStorefrontArch(mats, archW = 1.54, sillY = 0.86, springY 
     }
   }
 
-  // 5. Lower Carrara Marble Window Display Plinth & Sill (y = sillY, ref2.jpg!)
-  const sillTop = new THREE.Mesh(new THREE.BoxGeometry(archW + 0.10, 0.042, recessD + 0.14), mats.carraraTop);
-  sillTop.position.set(0, sillY - 0.021, -recessD * 0.5 + 0.06);
+  // 5. Lower Beveled Carrara Marble Window Display Plinth & Sill (y = sillY, ref2.jpg!)
+  const sillTop = new THREE.Mesh(
+    createBeveledBoxGeometry(archW + 0.12, 0.042, recessD + 0.15, 0.006, 2, 1.4),
+    mats.carraraTop
+  );
+  sillTop.position.set(0, sillY - 0.021, -recessD * 0.5 + 0.065);
+  sillTop.castShadow = true;
   sillTop.receiveShadow = true;
   grp.add(sillTop);
 
-  // Cream plastered lower window apron down to floor
-  const apron = new THREE.Mesh(new THREE.BoxGeometry(archW + 0.04, sillY - 0.042, recessD + 0.08), mats.creamLacquer);
-  apron.position.set(0, (sillY - 0.042) * 0.5, -recessD * 0.5 + 0.03);
+  // Slim recessed brushed-brass accent & beveled cream cove molding tucked cleanly under the marble sill
+  const sillBrass = new THREE.Mesh(
+    new THREE.BoxGeometry(archW + 0.06, 0.007, recessD + 0.10),
+    mats.antiqueGoldTrim
+  );
+  sillBrass.position.set(0, sillY - 0.0455, -recessD * 0.5 + 0.042);
+  grp.add(sillBrass);
+
+  const sillCove = new THREE.Mesh(
+    createBeveledBoxGeometry(archW + 0.08, 0.022, recessD + 0.11, 0.004, 2, 1.5),
+    mats.creamMolding
+  );
+  sillCove.position.set(0, sillY - 0.060, -recessD * 0.5 + 0.046);
+  sillCove.receiveShadow = true;
+  grp.add(sillCove);
+
+  // Cream painted-wood lower window apron down to floor with recessed twin shaker wainscot panels & baseboard
+  const apronH = sillY - 0.071;
+  const apronD = recessD + 0.08;
+  const apronZ = -recessD * 0.5 + 0.03;
+  const apron = new THREE.Mesh(new THREE.BoxGeometry(archW + 0.04, apronH, apronD), mats.creamLacquer);
+  apron.position.set(0, apronH * 0.5, apronZ);
   apron.receiveShadow = true;
   grp.add(apron);
 
-  // 6. Upper Floating Tempered-Glass Window Display Shelf (ref1.jpg left window!)
+  const apronFrontZ = apronZ + apronD * 0.5;
+  const apronBase = new THREE.Mesh(
+    createBeveledBoxGeometry(archW + 0.06, 0.085, 0.018, 0.003, 1, 1.5),
+    mats.creamMolding
+  );
+  apronBase.position.set(0, 0.0425, apronFrontZ + 0.006);
+  apronBase.receiveShadow = true;
+  grp.add(apronBase);
+
+  // Twin molded wainscot panel frames on the window apron front face
+  const panelTopY = apronH - 0.055;
+  const panelBotY = 0.125;
+  const panelH = Math.max(0.24, panelTopY - panelBotY);
+  const panelMidY = (panelTopY + panelBotY) * 0.5;
+  const panelSpanW = (archW - 0.18) * 0.5;
+  for (const dir of [-1, 1]) {
+    const px = dir * (panelSpanW * 0.5 + 0.045);
+    const frameW = panelSpanW;
+    const railT = 0.026;
+    const frameD = 0.010;
+    const topR = new THREE.Mesh(createBeveledBoxGeometry(frameW, railT, frameD, 0.002, 1, 1.6), mats.creamMolding);
+    topR.position.set(px, panelTopY - railT * 0.5, apronFrontZ + frameD * 0.5);
+    const botR = new THREE.Mesh(createBeveledBoxGeometry(frameW, railT, frameD, 0.002, 1, 1.6), mats.creamMolding);
+    botR.position.set(px, panelBotY + railT * 0.5, apronFrontZ + frameD * 0.5);
+    const leftR = new THREE.Mesh(createBeveledBoxGeometry(railT, panelH - railT * 2, frameD, 0.002, 1, 1.6), mats.creamMolding);
+    leftR.position.set(px - frameW * 0.5 + railT * 0.5, panelMidY, apronFrontZ + frameD * 0.5);
+    const rightR = new THREE.Mesh(createBeveledBoxGeometry(railT, panelH - railT * 2, frameD, 0.002, 1, 1.6), mats.creamMolding);
+    rightR.position.set(px + frameW * 0.5 - railT * 0.5, panelMidY, apronFrontZ + frameD * 0.5);
+    grp.add(topR, botR, leftR, rightR);
+  }
+
+  // 6. Upper Floating Tempered-Glass Window Display Shelf with Emerald Beveled Rim & Brushed-Brass Clamps
   const upperShelfY = 1.54;
   const upperShelfGroup = new THREE.Group();
-  const glassShelf = new THREE.Mesh(new THREE.BoxGeometry(archW - 0.04, 0.014, 0.28), mats.shelfGlass);
-  glassShelf.position.set(0, upperShelfY - 0.007, -0.14);
+  const glassW = archW - 0.03;
+  const glassShelf = new THREE.Mesh(new THREE.BoxGeometry(glassW, 0.012, 0.28), mats.shelfGlass);
+  glassShelf.position.set(0, upperShelfY - 0.006, -0.14);
   upperShelfGroup.add(glassShelf);
-  for (const sx of [-r + 0.04, r - 0.04]) {
-    const clip = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.026, 0.24), mats.brushedChrome);
-    clip.position.set(sx, upperShelfY - 0.014, -0.14);
-    upperShelfGroup.add(clip);
+  const glassFrontEdge = new THREE.Mesh(new THREE.BoxGeometry(glassW, 0.012, 0.005), mats.glassEdge);
+  glassFrontEdge.position.set(0, upperShelfY - 0.006, 0.0015);
+  upperShelfGroup.add(glassFrontEdge);
+  for (const dir of [-1, 1]) {
+    const sx = dir * (r - 0.014);
+    for (const cz of [-0.055, -0.225]) {
+      const clampBody = new THREE.Mesh(createBeveledBoxGeometry(0.028, 0.028, 0.044, 0.003, 1, 2.5), mats.brushedBrass);
+      clampBody.position.set(sx, upperShelfY - 0.006, cz);
+      const clampJaw = new THREE.Mesh(createBeveledBoxGeometry(0.036, 0.006, 0.040, 0.0015, 1, 2.5), mats.antiqueGoldTrim);
+      clampJaw.position.set(sx - dir * 0.012, upperShelfY - 0.016, cz);
+      const setScrew = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.009, 10), mats.antiqueGoldTrim);
+      setScrew.position.set(sx - dir * 0.012, upperShelfY - 0.022, cz);
+      upperShelfGroup.add(clampBody, clampJaw, setScrew);
+    }
   }
   grp.add(upperShelfGroup);
 
@@ -1216,25 +1621,56 @@ function buildMirroredArchedAlcove(mats, alcoveW = 1.24, sillY = 1.18, springY =
   soffit.position.z = -0.002;
   grp.add(soffit);
 
-  // 2. Lower Carrara marble alcove sill ledge (protrudes slightly for crisp boutique edge)
-  const sill = new THREE.Mesh(new THREE.BoxGeometry(alcoveW + 0.10, 0.032, depth + 0.08), mats.carraraTop);
-  sill.position.set(0, sillY - 0.016, -depth * 0.5 + 0.04);
+  // 2. Lower Beveled Carrara Marble Alcove Sill Ledge + Brass Reveal & Cove Trim
+  const sill = new THREE.Mesh(
+    createBeveledBoxGeometry(alcoveW + 0.12, 0.034, depth + 0.09, 0.005, 2, 1.5),
+    mats.carraraTop
+  );
+  sill.position.set(0, sillY - 0.017, -depth * 0.5 + 0.045);
+  sill.castShadow = true;
   sill.receiveShadow = true;
   grp.add(sill);
 
-  // 3. Floating Tempered-Glass Shelf Tier(s) inside the arched alcove (auto-hides if empty under price filter!)
+  const sillTrimBrass = new THREE.Mesh(
+    new THREE.BoxGeometry(alcoveW + 0.06, 0.006, depth + 0.055),
+    mats.antiqueGoldTrim
+  );
+  sillTrimBrass.position.set(0, sillY - 0.037, -depth * 0.5 + 0.028);
+  grp.add(sillTrimBrass);
+
+  const sillApron = new THREE.Mesh(
+    createBeveledBoxGeometry(alcoveW + 0.08, 0.020, depth + 0.062, 0.003, 1, 1.6),
+    mats.creamMolding
+  );
+  sillApron.position.set(0, sillY - 0.050, -depth * 0.5 + 0.031);
+  sillApron.receiveShadow = true;
+  grp.add(sillApron);
+
+  // 3. Floating Tempered-Glass Shelf Tier(s) inside the arched alcove with Emerald Beveled Rim & Brushed-Brass Clamps
   const glassShelfGroups = [];
   for (const sy of shelfYs) {
     const sg = new THREE.Group();
     const spanRatio = sy > springY ? Math.sqrt(Math.max(0.25, 1 - ((sy - springY) / r) ** 2)) : 1.0;
-    const sw = alcoveW * spanRatio - 0.04;
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(sw, 0.012, depth - 0.04), mats.shelfGlass);
-    glass.position.set(0, sy - 0.006, -depth * 0.5 + 0.01);
+    const sw = alcoveW * spanRatio - 0.03;
+    const sd = depth - 0.04;
+    const szCenter = -depth * 0.5 + 0.01;
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(sw, 0.011, sd), mats.shelfGlass);
+    glass.position.set(0, sy - 0.0055, szCenter);
     sg.add(glass);
-    for (const sx of [-sw * 0.46, sw * 0.46]) {
-      const clip = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.022, 0.18), mats.brushedChrome);
-      clip.position.set(sx, sy - 0.014, -depth * 0.5 + 0.01);
-      sg.add(clip);
+    const frontRim = new THREE.Mesh(new THREE.BoxGeometry(sw, 0.011, 0.0045), mats.glassEdge);
+    frontRim.position.set(0, sy - 0.0055, szCenter + sd * 0.5 + 0.0015);
+    sg.add(frontRim);
+    for (const dir of [-1, 1]) {
+      const sx = dir * (sw * 0.5 - 0.008);
+      for (const cz of [szCenter + sd * 0.28, szCenter - sd * 0.28]) {
+        const clamp = new THREE.Mesh(createBeveledBoxGeometry(0.024, 0.024, 0.038, 0.0025, 1, 2.5), mats.brushedBrass);
+        clamp.position.set(sx, sy - 0.006, cz);
+        const jaw = new THREE.Mesh(createBeveledBoxGeometry(0.030, 0.005, 0.034, 0.0015, 1, 2.5), mats.antiqueGoldTrim);
+        jaw.position.set(sx - dir * 0.010, sy - 0.014, cz);
+        const screw = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.008, 8), mats.antiqueGoldTrim);
+        screw.position.set(sx - dir * 0.010, sy - 0.0195, cz);
+        sg.add(clamp, jaw, screw);
+      }
     }
     grp.add(sg);
     glassShelfGroups.push(sg);
@@ -1552,87 +1988,350 @@ function createCoplanarAlcoveMirror({
   };
 }
 
-/** Build a Wall-Mounted Cream Floating Boutique Shelf with Carved Corbel Brackets (ref1.jpg & ref2.jpg!). */
+/** Build a Wall-Mounted Cream Floating Boutique Shelf with Molded Edge, Brass Inlay & Carved Beveled S-Scroll Corbels (ref1/ref2!). */
 function buildCorbelWallShelf(mats, shelfW, shelfD) {
   const grp = new THREE.Group();
-  const board = new THREE.Mesh(new THREE.BoxGeometry(shelfW, 0.036, shelfD), mats.creamLacquer);
-  board.position.set(0, -0.018, shelfD * 0.5);
-  board.castShadow = true;
-  board.receiveShadow = true;
-  grp.add(board);
 
-  // Twin triangular corbel brackets underneath. The profile is drawn in
-  // the (depth, height) plane and extruded thin across the shelf width, so
-  // every point stays in front of the wall (z >= 0.012) and below the board
-  // underside (y <= -0.036): the old rotated brace box poked its corners
-  // through both the wall and the board.
+  // 1. Upper beveled painted-wood shelf plank (top strictly at y = 0, wall at z = 0)
+  const topBoard = new THREE.Mesh(
+    createBeveledBoxGeometry(shelfW, 0.026, shelfD, 0.004, 2, 1.8),
+    mats.creamLacquer
+  );
+  topBoard.position.set(0, -0.013, shelfD * 0.5);
+  topBoard.castShadow = true;
+  topBoard.receiveShadow = true;
+  grp.add(topBoard);
+
+  // 2. Stepped lower cove molding apron underneath for classic gallery millwork profile
+  const lowerStep = new THREE.Mesh(
+    createBeveledBoxGeometry(shelfW - 0.024, 0.014, Math.max(0.08, shelfD - 0.018), 0.003, 2, 1.8),
+    mats.creamMolding
+  );
+  lowerStep.position.set(0, -0.033, Math.max(0.08, shelfD - 0.018) * 0.5);
+  lowerStep.castShadow = true;
+  lowerStep.receiveShadow = true;
+  grp.add(lowerStep);
+
+  // 3. Subtle brushed-brass inlay hairline along the front edge of the shelf
+  const brassTrim = new THREE.Mesh(
+    new THREE.BoxGeometry(shelfW - 0.014, 0.004, 0.0025),
+    mats.antiqueGoldTrim
+  );
+  brassTrim.position.set(0, -0.013, shelfD + 0.0005);
+  grp.add(brassTrim);
+
+  // 4. Twin sculpted beveled S-scroll (cyma reversa) corbel brackets strictly in front of wall (z >= 0.013)
+  //    and strictly below lowerStep underside (y <= -0.040) -> mathematically zero wall/board poke-through!
   const corbelOff = Math.max(0.10, shelfW * 0.34);
   const corbelShape = new THREE.Shape();
-  corbelShape.moveTo(0.012, -0.036);
-  corbelShape.lineTo(shelfD * 0.74, -0.036);
-  corbelShape.quadraticCurveTo(shelfD * 0.30, -0.085, 0.012, -0.20);
+  corbelShape.moveTo(0.016, -0.040);
+  corbelShape.lineTo(shelfD * 0.78, -0.040);
+  corbelShape.lineTo(shelfD * 0.78, -0.056);
+  corbelShape.bezierCurveTo(
+    shelfD * 0.56, -0.058,
+    shelfD * 0.42, -0.105,
+    shelfD * 0.28, -0.140
+  );
+  corbelShape.bezierCurveTo(
+    shelfD * 0.19, -0.162,
+    shelfD * 0.14, -0.196,
+    0.016, -0.202
+  );
   corbelShape.closePath();
-  const corbelGeo = new THREE.ExtrudeGeometry(corbelShape, {
-    depth: 0.028, bevelEnabled: false,
-  });
-  // Shape X (depth) -> +Z out from the wall; extrusion -> -X across width.
+  const corbelGeo = applyBoxUVs(
+    new THREE.ExtrudeGeometry(corbelShape, {
+      depth: 0.024,
+      bevelEnabled: true,
+      bevelThickness: 0.003,
+      bevelSize: 0.003,
+      bevelSegments: 2,
+      curveSegments: 14,
+    }),
+    2.2
+  );
+  // Shape X (depth) -> +Z out from the wall; extrusion depth -> -X across width.
   corbelGeo.rotateY(-Math.PI / 2);
+
   for (const cx of [-corbelOff, corbelOff]) {
-    const backBar = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.14, 0.026), mats.creamLacquer);
-    backBar.position.set(cx, -0.105, 0.013);
-    grp.add(backBar);
+    // Beveled vertical wall backplate with twin brushed-brass mounting pin rosettes
+    const backPlate = new THREE.Mesh(
+      createBeveledBoxGeometry(0.044, 0.168, 0.016, 0.003, 1, 2.0),
+      mats.creamMolding
+    );
+    backPlate.position.set(cx, -0.124, 0.008);
+    backPlate.castShadow = true;
+    backPlate.receiveShadow = true;
+    grp.add(backPlate);
+
+    for (const py of [-0.056, -0.190]) {
+      const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0065, 0.006, 12), mats.antiqueGoldTrim);
+      pin.rotation.x = Math.PI / 2;
+      pin.position.set(cx, py, 0.017);
+      grp.add(pin);
+    }
+
     const corbel = new THREE.Mesh(corbelGeo, mats.creamLacquer);
-    corbel.position.set(cx + 0.014, 0, 0);
+    corbel.position.set(cx + 0.012, 0, 0);
     corbel.castShadow = true;
+    corbel.receiveShadow = true;
     grp.add(corbel);
   }
   return grp;
 }
 
-/** Build a Cream Lacquered 3-Drawer Boutique Showcase Counter (ref1.jpg center foreground & back-left!). */
+/** Build a Sculpted Turned Antique-Brass Drawer Pull (Stepped Rosette Backplate + Turned Knob). */
+function createTurnedBrassKnobGeo() {
+  const pts = [
+    new THREE.Vector2(0.0001, 0.000),
+    new THREE.Vector2(0.0065, 0.000),
+    new THREE.Vector2(0.0052, 0.006),
+    new THREE.Vector2(0.0046, 0.011),
+    new THREE.Vector2(0.0115, 0.016),
+    new THREE.Vector2(0.0155, 0.021),
+    new THREE.Vector2(0.0148, 0.026),
+    new THREE.Vector2(0.0095, 0.029),
+    new THREE.Vector2(0.0035, 0.0305),
+    new THREE.Vector2(0.0001, 0.031),
+  ];
+  const g = new THREE.LatheGeometry(pts, 18);
+  g.rotateX(Math.PI / 2); // stem points along +Z
+  return g;
+}
+
+/** Build a Crafted Cream Lacquered 3-Drawer Boutique Showcase Counter (ref1.jpg center & back-left!). */
 function buildDrawerShowcaseCounter(mats, w, h, d, useCarrara = false) {
   const grp = new THREE.Group();
-  const topH = 0.032;
-  const bodyH = h - topH;
+  const topH = 0.034;
+  const revealH = 0.008;
+  const bodyH = h - topH - revealH;
+  const baseH = 0.074;
 
-  // Recessed cream kick base
-  const kick = new THREE.Mesh(new THREE.BoxGeometry(w - 0.04, 0.07, d - 0.04), mats.creamMolding);
-  kick.position.set(0, 0.035, 0);
-  kick.castShadow = true;
-  kick.receiveShadow = true;
-  grp.add(kick);
+  // 1. Soft floor contact shadow grounded beneath cabinet
+  const floorShadow = new THREE.Mesh(new THREE.PlaneGeometry(w + 0.14, d + 0.14), mats.contactShadowRect);
+  floorShadow.rotation.x = -Math.PI / 2;
+  floorShadow.position.set(0, 0.0025, 0);
+  grp.add(floorShadow);
 
-  // Main lacquered cream cabinet body
-  const body = new THREE.Mesh(new THREE.BoxGeometry(w, bodyH - 0.07, d), mats.creamLacquer);
-  body.position.set(0, 0.07 + (bodyH - 0.07) * 0.5, 0);
-  body.castShadow = true;
-  body.receiveShadow = true;
-  grp.add(body);
+  // 2. Architectural recessed obsidian-granite toe-kick & 4 sculpted cream corner bracket feet (ref1.jpg!)
+  const toeKick = new THREE.Mesh(
+    new THREE.BoxGeometry(Math.max(0.12, w - 0.072), baseH - 0.006, Math.max(0.12, d - 0.072)),
+    mats.darkPlinthBase
+  );
+  toeKick.position.set(0, (baseH - 0.006) * 0.5, 0);
+  toeKick.castShadow = true;
+  toeKick.receiveShadow = true;
+  grp.add(toeKick);
 
-  // 3 clean horizontal boutique drawer reveals + satin-chrome knobs on front & back faces (ref1.jpg!)
-  const drawerCount = 3;
-  const drawerZoneH = bodyH - 0.12;
-  const stepH = drawerZoneH / drawerCount;
-  for (let k = 0; k < drawerCount; k++) {
-    const dy = 0.09 + (k + 0.5) * stepH;
-    // Recessed shadow seam line between drawers
-    if (k > 0) {
-      const seamY = 0.09 + k * stepH;
-      const seam = new THREE.Mesh(new THREE.BoxGeometry(w + 0.004, 0.006, d + 0.004), mats.drawerSeam);
-      seam.position.set(0, seamY, 0);
-      grp.add(seam);
-    }
-    // Polished chrome boutique drawer knobs (front + back)
-    for (const faceZ of [d * 0.5 + 0.014, -d * 0.5 - 0.014]) {
-      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.015, 10, 8), mats.brushedChrome);
-      knob.position.set(0, dy, faceZ);
-      grp.add(knob);
+  const footGeo = createBeveledBoxGeometry(0.056, baseH, 0.056, 0.004, 1, 1.8);
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const foot = new THREE.Mesh(footGeo, mats.creamMolding);
+      foot.position.set(sx * (w * 0.5 - 0.028), baseH * 0.5, sz * (d * 0.5 - 0.028));
+      foot.castShadow = true;
+      foot.receiveShadow = true;
+      grp.add(foot);
     }
   }
 
-  // Polished jet-black granite OR white Carrara marble countertop slab
+  // Beveled stepped base molding collar bridging feet to main cabinet body
+  const baseCollar = new THREE.Mesh(
+    createBeveledBoxGeometry(w + 0.012, 0.022, d + 0.012, 0.004, 2, 1.6),
+    mats.creamMolding
+  );
+  baseCollar.position.set(0, baseH + 0.006, 0);
+  baseCollar.castShadow = true;
+  baseCollar.receiveShadow = true;
+  grp.add(baseCollar);
+
+  // 3. Main cabinet carcass: dark ebonized wood shadow backing core + 4 proud beveled corner pilasters
+  const carcassY0 = baseH + 0.016;
+  const carcassH = Math.max(0.16, bodyH - carcassY0);
+  const carcassMidY = carcassY0 + carcassH * 0.5;
+
+  // Recessed dark ebonized shadow backing gives authentic physical shadow depth between drawer fronts (receiveShadow=false prevents crevice shadow acne!)
+  const darkCore = new THREE.Mesh(
+    new THREE.BoxGeometry(w - 0.022, carcassH, d - 0.018),
+    mats.drawerSeam
+  );
+  darkCore.position.set(0, carcassMidY, 0);
+  darkCore.castShadow = true;
+  darkCore.receiveShadow = false;
+  grp.add(darkCore);
+
+  // Solid cream lacquered side wall slabs inset inside the corner pilasters
+  const sidePanelW = Math.max(0.10, d - 0.072);
+  const sideCoreGeo = new THREE.BoxGeometry(0.016, carcassH, sidePanelW);
+  for (const sx of [-1, 1]) {
+    const sideWall = new THREE.Mesh(sideCoreGeo, mats.creamLacquer);
+    sideWall.position.set(sx * (w * 0.5 - 0.012), carcassMidY, 0);
+    sideWall.receiveShadow = true;
+    grp.add(sideWall);
+  }
+
+  // 4 proud beveled vertical corner pilasters framing drawer fronts & end panels
+  const pilW = 0.036;
+  const pilGeo = createBeveledBoxGeometry(pilW, carcassH + 0.004, pilW, 0.0035, 1, 1.8);
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const pil = new THREE.Mesh(pilGeo, mats.creamMolding);
+      pil.position.set(sx * (w * 0.5 - pilW * 0.5), carcassMidY, sz * (d * 0.5 - pilW * 0.5));
+      pil.castShadow = true;
+      pil.receiveShadow = true;
+      grp.add(pil);
+    }
+  }
+
+  // Upper molded crown rail framing top of drawer bank
+  const topRail = new THREE.Mesh(
+    createBeveledBoxGeometry(w + 0.006, 0.018, d + 0.006, 0.003, 1, 1.6),
+    mats.creamMolding
+  );
+  topRail.position.set(0, bodyH - 0.009, 0);
+  topRail.receiveShadow = true;
+  grp.add(topRail);
+
+  // 4. 3 Crafted Shaker-Beveled Drawer Fronts (Front +Z & Back -Z) with Turned Brass Pulls & Top Keyhole Escutcheon
+  const drawerCount = 3;
+  const drawerZoneY0 = carcassY0 + 0.006;
+  const drawerZoneH = Math.max(0.12, (bodyH - 0.020) - drawerZoneY0);
+  const stepH = drawerZoneH / drawerCount;
+  const drawerW = Math.max(0.14, w - pilW * 2 - 0.010);
+  const drawerH = Math.max(0.04, stepH - 0.006);
+  const borderT = Math.min(0.024, drawerH * 0.20, drawerW * 0.10);
+
+  // Shared drawer sub-geometries for this counter (cleanly disposed via root.traverse)
+  const innerPanelGeo = createBeveledBoxGeometry(
+    Math.max(0.04, drawerW - borderT * 1.6),
+    Math.max(0.02, drawerH - borderT * 1.6),
+    0.010,
+    0.002,
+    1,
+    1.8
+  );
+  const hRailGeo = createBeveledBoxGeometry(drawerW, borderT, 0.017, 0.0025, 1, 1.8);
+  const vStileGeo = createBeveledBoxGeometry(borderT, Math.max(0.02, drawerH - borderT * 2 + 0.002), 0.017, 0.0025, 1, 1.8);
+  const rosetteOuterGeo = new THREE.CylinderGeometry(0.0175, 0.0195, 0.005, 18);
+  rosetteOuterGeo.rotateX(Math.PI / 2);
+  const rosetteInnerGeo = new THREE.CylinderGeometry(0.0115, 0.0135, 0.007, 16);
+  rosetteInnerGeo.rotateX(Math.PI / 2);
+  const knobGeo = createTurnedBrassKnobGeo();
+  const keyholePlateGeo = createBeveledBoxGeometry(0.015, 0.032, 0.004, 0.0015, 1, 3.0);
+  const keyholePinGeo = new THREE.CylinderGeometry(0.0028, 0.0028, 0.005, 10);
+  keyholePinGeo.rotateX(Math.PI / 2);
+  const keyholeSlotGeo = new THREE.BoxGeometry(0.0026, 0.010, 0.005);
+
+  const useTwinPulls = w >= 0.78;
+  const pullXs = useTwinPulls ? [-drawerW * 0.28, drawerW * 0.28] : [0];
+
+  for (let k = 0; k < drawerCount; k++) {
+    const dy = drawerZoneY0 + (k + 0.5) * stepH;
+    const isTopDrawer = k === drawerCount - 1;
+    for (const dir of [1, -1]) {
+      const faceZ = dir * (d * 0.5 - 0.007);
+      const dg = new THREE.Group();
+      dg.position.set(0, dy, faceZ);
+      if (dir < 0) dg.rotation.y = Math.PI;
+
+      // Recessed inner wood panel
+      const inner = new THREE.Mesh(innerPanelGeo, mats.creamLacquer);
+      inner.position.set(0, 0, -0.002);
+      inner.receiveShadow = true;
+      dg.add(inner);
+
+      // Proud beveled 4-sided shaker frame rails
+      const topR = new THREE.Mesh(hRailGeo, mats.creamLacquer);
+      topR.position.set(0, drawerH * 0.5 - borderT * 0.5, 0.0015);
+      const botR = new THREE.Mesh(hRailGeo, mats.creamLacquer);
+      botR.position.set(0, -drawerH * 0.5 + borderT * 0.5, 0.0015);
+      const leftS = new THREE.Mesh(vStileGeo, mats.creamLacquer);
+      leftS.position.set(-drawerW * 0.5 + borderT * 0.5, 0, 0.0015);
+      const rightS = new THREE.Mesh(vStileGeo, mats.creamLacquer);
+      rightS.position.set(drawerW * 0.5 - borderT * 0.5, 0, 0.0015);
+      dg.add(topR, botR, leftS, rightS);
+
+      // Sculpted antique-brass rosette backplates + turned knobs
+      for (const px of pullXs) {
+        const ros1 = new THREE.Mesh(rosetteOuterGeo, mats.brushedBrass);
+        ros1.position.set(px, 0, 0.0055);
+        const ros2 = new THREE.Mesh(rosetteInnerGeo, mats.antiqueGoldTrim);
+        ros2.position.set(px, 0, 0.007);
+        const knob = new THREE.Mesh(knobGeo, mats.antiqueGoldTrim);
+        knob.position.set(px, 0, 0.007);
+        dg.add(ros1, ros2, knob);
+      }
+
+      // Authentic antique-brass keyhole escutcheon plate with recessed dark keyhole on the top drawer
+      if (isTopDrawer) {
+        const keyY = useTwinPulls ? 0 : Math.min(drawerH * 0.28, 0.036);
+        const khPlate = new THREE.Mesh(keyholePlateGeo, mats.brushedBrass);
+        khPlate.position.set(0, keyY, 0.005);
+        const khHole = new THREE.Mesh(keyholePinGeo, mats.drawerSeam);
+        khHole.position.set(0, keyY + 0.0045, 0.0058);
+        const khSlot = new THREE.Mesh(keyholeSlotGeo, mats.drawerSeam);
+        khSlot.position.set(0, keyY - 0.0025, 0.0058);
+        dg.add(khPlate, khHole, khSlot);
+      }
+
+      grp.add(dg);
+    }
+  }
+
+  // 5. Recessed Side Shaker Panels & Ornate Antique-Brass Side Bail Handles (ref1.jpg center cabinet!)
+  const sideFrameH = Math.max(0.14, carcassH - 0.044);
+  const sideFrameW = Math.max(0.14, d - pilW * 2 - 0.024);
+  const sRailT = 0.026;
+  const sideHRailGeo = createBeveledBoxGeometry(sideFrameW, sRailT, 0.012, 0.002, 1, 1.8);
+  const sideVStileGeo = createBeveledBoxGeometry(sRailT, Math.max(0.06, sideFrameH - sRailT * 2), 0.012, 0.002, 1, 1.8);
+  const bailPlateGeo = createBeveledBoxGeometry(0.092, 0.034, 0.005, 0.002, 1, 2.5);
+  const bailLugGeo = new THREE.CylinderGeometry(0.006, 0.007, 0.012, 10);
+  bailLugGeo.rotateX(Math.PI / 2);
+  const bailLoopGeo = new THREE.TorusGeometry(0.026, 0.0048, 10, 20, Math.PI);
+
+  for (const sx of [-1, 1]) {
+    const sg = new THREE.Group();
+    sg.position.set(sx * (w * 0.5 - 0.004), carcassMidY, 0);
+    sg.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+
+    const st = new THREE.Mesh(sideHRailGeo, mats.creamMolding);
+    st.position.set(0, sideFrameH * 0.5 - sRailT * 0.5, 0.002);
+    const sb = new THREE.Mesh(sideHRailGeo, mats.creamMolding);
+    sb.position.set(0, -sideFrameH * 0.5 + sRailT * 0.5, 0.002);
+    const sl = new THREE.Mesh(sideVStileGeo, mats.creamMolding);
+    sl.position.set(-sideFrameW * 0.5 + sRailT * 0.5, 0, 0.002);
+    const sr = new THREE.Mesh(sideVStileGeo, mats.creamMolding);
+    sr.position.set(sideFrameW * 0.5 - sRailT * 0.5, 0, 0.002);
+    sg.add(st, sb, sl, sr);
+
+    // Antique-brass drop bail handle centered in upper third of side panel
+    const bailY = sideFrameH * 0.16;
+    const bPlate = new THREE.Mesh(bailPlateGeo, mats.brushedBrass);
+    bPlate.position.set(0, bailY, 0.004);
+    sg.add(bPlate);
+    for (const lx of [-0.026, 0.026]) {
+      const lug = new THREE.Mesh(bailLugGeo, mats.antiqueGoldTrim);
+      lug.position.set(lx, bailY, 0.009);
+      sg.add(lug);
+    }
+    const loop = new THREE.Mesh(bailLoopGeo, mats.antiqueGoldTrim);
+    loop.position.set(0, bailY, 0.013);
+    loop.rotation.z = Math.PI; // hangs cleanly downward
+    loop.rotation.x = 0.24; // slight realistic rest angle proud of plate
+    sg.add(loop);
+
+    grp.add(sg);
+  }
+
+  // 6. Recessed Brushed-Brass Reveal Band right beneath the overhanging stone countertop
+  const brassReveal = new THREE.Mesh(
+    new THREE.BoxGeometry(w - 0.012, revealH + 0.002, d - 0.012),
+    mats.antiqueGoldTrim
+  );
+  brassReveal.position.set(0, bodyH + revealH * 0.5, 0);
+  grp.add(brassReveal);
+
+  // 7. Mirror-Polished Beveled Jet-Black Granite OR Bianco Carrara Marble Countertop Slab (exact top at y = h!)
   const topSlab = new THREE.Mesh(
-    new THREE.BoxGeometry(w + 0.024, topH, d + 0.024),
+    createBeveledBoxGeometry(w + 0.036, topH, d + 0.036, 0.006, 2, 1.4),
     useCarrara ? mats.carraraTop : mats.blackGraniteTop
   );
   topSlab.position.set(0, h - topH * 0.5, 0);
@@ -1643,39 +2342,97 @@ function buildDrawerShowcaseCounter(mats, w, h, d, useCarrara = false) {
   return grp;
 }
 
-/** Build a Round / Oval Satin-Chrome & Tempered-Glass Boutique Display Table (ref1.jpg bottom-right!). */
+/** Build a Round / Oval Satin-Chrome, Antique-Brass & Beveled Tempered-Glass Boutique Display Table (ref1.jpg!). */
 function buildGlassConsoleTable(mats, w, h, d) {
   const grp = new THREE.Group();
   const topT = 0.016;
   const rx = w * 0.5;
   const rz = d * 0.5;
 
-  // Curved oval/round clear tempered-glass tabletop (matching ref1.jpg curved glass boutique counter!)
-  const topGlass = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, topT, 28), mats.shelfGlass);
+  // 1. Curved oval/round clear tempered-glass tabletop + polished emerald-tinted beveled glass rim
+  const topGlass = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, topT - 0.002, 36), mats.shelfGlass);
   topGlass.scale.set(rx, 1, rz);
   topGlass.position.set(0, h - topT * 0.5, 0);
   grp.add(topGlass);
 
-  // Brushed-chrome perimeter rim band under the curved glass edge
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(1, 0.011, 8, 28), mats.brushedChrome);
+  const glassRim = new THREE.Mesh(new THREE.TorusGeometry(1, 0.0075, 10, 40), mats.glassEdge);
+  glassRim.rotation.x = Math.PI / 2;
+  glassRim.scale.set(rx - 0.004, rz - 0.004, 1.0);
+  glassRim.position.set(0, h - topT * 0.5, 0);
+  grp.add(glassRim);
+
+  // 2. Sculpted satin-chrome upper apron ring passing cleanly through all 4 leg centers
+  const apronY = h - topT - 0.022;
+  const ringFrac = 0.82;
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(1, 0.012, 12, 36), mats.brushedChrome);
   rim.rotation.x = Math.PI / 2;
-  rim.scale.set(rx * 0.94, rz * 0.94, 1);
-  rim.position.set(0, h - topT - 0.012, 0);
+  rim.scale.set(rx * ringFrac, rz * ringFrac, 1);
+  rim.position.set(0, apronY, 0);
   grp.add(rim);
 
-  // 4 graceful slim satin-chrome tubular legs arranged around the oval/circle + lower stabilizer ring
+  // 3. 4 Tapered tubular legs with brushed-brass glass standoffs, joint collars, floor ferrules & contact shadows
+  const legH = apronY - 0.036;
+  const legGeo = new THREE.CylinderGeometry(0.0145, 0.0105, legH, 14);
+  const standoffGeo = new THREE.CylinderGeometry(0.017, 0.015, 0.018, 16);
+  const collarGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.020, 14);
+  const ferruleGeo = new THREE.CylinderGeometry(0.012, 0.017, 0.038, 16);
+  const footShadowGeo = new THREE.CircleGeometry(0.048, 16);
+  footShadowGeo.rotateX(-Math.PI / 2);
+
   for (let i = 0; i < 4; i++) {
     const ang = (i / 4) * Math.PI * 2 + Math.PI / 4;
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, h - topT, 10), mats.brushedChrome);
-    leg.position.set(Math.cos(ang) * rx * 0.80, (h - topT) * 0.5, Math.sin(ang) * rz * 0.80);
+    const lx = Math.cos(ang) * rx * ringFrac;
+    const lz = Math.sin(ang) * rz * ringFrac;
+
+    const leg = new THREE.Mesh(legGeo, mats.brushedChrome);
+    leg.position.set(lx, 0.036 + legH * 0.5, lz);
     leg.castShadow = true;
     grp.add(leg);
+
+    // Brushed-brass glass standoff puck bridging apron ring cleanly up to tempered glass underside
+    const puck = new THREE.Mesh(standoffGeo, mats.antiqueGoldTrim);
+    puck.position.set(lx, h - topT - 0.009, lz);
+    grp.add(puck);
+
+    // Decorative brass collars at upper apron & lower stabilizer joints
+    const upCollar = new THREE.Mesh(collarGeo, mats.brushedBrass);
+    upCollar.position.set(lx, apronY, lz);
+    const lowCollar = new THREE.Mesh(collarGeo, mats.brushedBrass);
+    lowCollar.position.set(lx, 0.16, lz);
+    grp.add(upCollar, lowCollar);
+
+    // Flared brass floor foot ferrule resting cleanly on floor tile (y = 0)
+    const ferrule = new THREE.Mesh(ferruleGeo, mats.antiqueGoldTrim);
+    ferrule.position.set(lx, 0.019, lz);
+    ferrule.castShadow = true;
+    grp.add(ferrule);
+
+    const fShadow = new THREE.Mesh(footShadowGeo, mats.contactShadowCircle);
+    fShadow.position.set(lx, 0.0025, lz);
+    grp.add(fShadow);
   }
-  const lowRing = new THREE.Mesh(new THREE.TorusGeometry(1, 0.008, 8, 28), mats.brushedChrome);
+
+  // 4. Lower stabilizer ring + exact leg-to-leg satin-chrome X-stretcher tie bars + central brass boss
+  const lowRing = new THREE.Mesh(new THREE.TorusGeometry(1, 0.0085, 10, 36), mats.brushedChrome);
   lowRing.rotation.x = Math.PI / 2;
-  lowRing.scale.set(rx * 0.78, rz * 0.78, 1);
+  lowRing.scale.set(rx * ringFrac, rz * ringFrac, 1);
   lowRing.position.set(0, 0.16, 0);
   grp.add(lowRing);
+
+  const legX = Math.SQRT1_2 * rx * ringFrac;
+  const legZ = Math.SQRT1_2 * rz * ringFrac;
+  const diagSpan = Math.hypot(legX, legZ) * 2 - 0.012;
+  const diagAng = Math.atan2(legZ, legX);
+  for (const sgn of [-1, 1]) {
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, diagSpan, 8), mats.brushedChrome);
+    bar.rotation.z = Math.PI / 2;
+    bar.rotation.y = sgn * diagAng;
+    bar.position.set(0, 0.16, 0);
+    grp.add(bar);
+  }
+  const centerBoss = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.024, 0.018, 18), mats.antiqueGoldTrim);
+  centerBoss.position.set(0, 0.16, 0);
+  grp.add(centerBoss);
 
   return grp;
 }
@@ -2804,9 +3561,17 @@ export function buildGalleryRoom({
 
   // 9. Place Every Sculpture on Its Curated Boutique Fixture (Batched Instanced Columns/Pedestals/Risers!)
   const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
-  const unitCylGeo = new THREE.CylinderGeometry(0.5, 0.5, 1, 20);
   const unitPlaneGeo = new THREE.PlaneGeometry(1, 1);
+  const bevelFrameGeo = createBeveledBoxGeometry(1, 1, 1, 0.08, 2, 2.5);
+  const bevelPadGeo = isJewellery ? createBeveledBoxGeometry(1, 1, 1, 0.09, 2, 2.0) : null;
+  const padShadowGeo = isJewellery ? new THREE.PlaneGeometry(1, 1) : null;
+  if (padShadowGeo) padShadowGeo.rotateX(-Math.PI / 2);
+  const plaqueShadowGeo = new THREE.PlaneGeometry(1, 1);
+  plaqueShadowGeo.rotateX(-Math.PI / 2);
 
+  const roomScratchGeos = [unitBoxGeo, unitPlaneGeo, bevelFrameGeo, plaqueShadowGeo];
+  if (bevelPadGeo) roomScratchGeos.push(bevelPadGeo);
+  if (padShadowGeo) roomScratchGeos.push(padShadowGeo);
   // Use room-scoped cached plaque materials (pre-baked during idle time -> ~0 ms plaque cost on room click!)
   const getSharedLabelMaterial = (product) => getOrCreateRoomLabelMaterial(roomMeta.id, product);
 
@@ -2842,26 +3607,29 @@ export function buildGalleryRoom({
   const tmpScale = new THREE.Vector3();
   const yAxis = new THREE.Vector3(0, 1, 0);
 
-  // Batch A: Round Classical Cream-White Columns (ref1.jpg right wall & ref2.jpg left!)
+  // Batch A: Architectural Classical Turned Cream Columns with Molded Base/Capital, Brass Necking & Beveled Stone Top (ref1/ref2!)
   if (roundCols.length > 0) {
     const n = roundCols.length;
-    const imBase = new THREE.InstancedMesh(unitCylGeo, mats.creamMolding, n);
-    const imBaseRing = new THREE.InstancedMesh(unitCylGeo, mats.creamLacquer, n);
-    const imShaft = new THREE.InstancedMesh(unitCylGeo, mats.creamLacquer, n);
-    const imCapMold = new THREE.InstancedMesh(unitCylGeo, mats.creamMolding, n);
-    const imTopBlk = new THREE.InstancedMesh(unitCylGeo, mats.blackGraniteTop, n);
-    const imTopCar = new THREE.InstancedMesh(unitCylGeo, mats.carraraTop, n);
+    const rc = createClassicalRoundColumnGeos();
+    const imBase = new THREE.InstancedMesh(rc.baseGeo, mats.creamMolding, n);
+    const imShaft = new THREE.InstancedMesh(rc.shaftGeo, mats.creamLacquer, n);
+    const imCap = new THREE.InstancedMesh(rc.capGeo, mats.creamMolding, n);
+    const imBrass = new THREE.InstancedMesh(rc.brassCollarGeo, mats.antiqueGoldTrim, n);
+    const imTopBlk = new THREE.InstancedMesh(rc.topGeo, mats.blackGraniteTop, n);
+    const imTopCar = new THREE.InstancedMesh(rc.topGeo, mats.carraraTop, n);
+    const imShadow = new THREE.InstancedMesh(rc.shadowGeo, mats.contactShadowCircle, n);
     imBase.castShadow = !isMegaRoom;
     imBase.receiveShadow = true;
     imShaft.castShadow = !isMegaRoom;
     imShaft.receiveShadow = true;
-    imCapMold.castShadow = !isMegaRoom;
+    imCap.castShadow = !isMegaRoom;
+    imCap.receiveShadow = true;
     imTopBlk.castShadow = !isMegaRoom;
     imTopCar.castShadow = !isMegaRoom;
     imTopBlk.receiveShadow = true;
     imTopCar.receiveShadow = true;
 
-    const grpBatches = [imBase, imBaseRing, imShaft, imCapMold, imTopBlk, imTopCar];
+    const grpBatches = [imBase, imShaft, imCap, imBrass, imTopBlk, imTopCar, imShadow];
     for (const im of grpBatches) {
       im.frustumCulled = false;
       instancedMeshes.push(im);
@@ -2871,6 +3639,11 @@ export function buildGalleryRoom({
     roundCols.forEach((pl, i) => {
       const { x, y: h, z, yaw, plinthW, useCarrara } = pl;
       const w = plinthW || 0.38;
+      const baseH = 0.095;
+      const topH = 0.028;
+      const brassH = 0.009;
+      const capH = 0.078;
+      const shaftH = Math.max(0.08, h - baseH - capH - brassH - topH);
       tmpQuat.setFromAxisAngle(yAxis, yaw);
       const put = (im, py, sx, sy, sz) => {
         tmpPos.set(x, py, z);
@@ -2879,41 +3652,45 @@ export function buildGalleryRoom({
         im.setMatrixAt(i, tmpMat);
         addInstRecord(pl, im, i, tmpMat);
       };
-      put(imBase, 0.03, w + 0.03, 0.06, w + 0.03);
-      put(imBaseRing, 0.075, w - 0.02, 0.03, w - 0.02);
-      put(imShaft, 0.09 + (h - 0.16) * 0.5, w - 0.09, h - 0.16, w - 0.09);
-      put(imCapMold, h - 0.048, w + 0.01, 0.044, w + 0.01);
+      put(imShadow, 0.0025, w + 0.14, 1, w + 0.14);
+      put(imBase, baseH * 0.5, w + 0.044, baseH, w + 0.044);
+      put(imShaft, baseH + shaftH * 0.5, w - 0.082, shaftH, w - 0.082);
+      put(imCap, h - topH - brassH - capH * 0.5, w + 0.028, capH, w + 0.028);
+      put(imBrass, h - topH - brassH * 0.5, w - 0.006, brassH, w - 0.006);
       if (useCarrara) {
-        put(imTopCar, h - 0.013, w + 0.03, 0.026, w + 0.03);
+        put(imTopCar, h - topH * 0.5, w + 0.044, topH, w + 0.044);
         imTopBlk.setMatrixAt(i, hiddenInstMatrix);
       } else {
-        put(imTopBlk, h - 0.013, w + 0.03, 0.026, w + 0.03);
+        put(imTopBlk, h - topH * 0.5, w + 0.044, topH, w + 0.044);
         imTopCar.setMatrixAt(i, hiddenInstMatrix);
       }
     });
     for (const im of grpBatches) im.instanceMatrix.needsUpdate = true;
   }
 
-  // Batch B: Tapered Square Cream Boutique Pedestals (ref1.jpg mid-left & ref2.jpg right!)
+  // Batch B: Classical Square Paneled Cream Pedestals with Stepped Base/Capital, Brass Reveal & Beveled Stone Top (ref1/ref2!)
   if (squareCols.length > 0) {
     const n = squareCols.length;
-    const imBase = new THREE.InstancedMesh(unitBoxGeo, mats.creamMolding, n);
-    const imStep = new THREE.InstancedMesh(unitBoxGeo, mats.creamLacquer, n);
-    const imShaft = new THREE.InstancedMesh(unitBoxGeo, mats.creamLacquer, n);
-    const imCrown = new THREE.InstancedMesh(unitBoxGeo, mats.creamMolding, n);
-    const imTopBlk = new THREE.InstancedMesh(unitBoxGeo, mats.blackGraniteTop, n);
-    const imTopCar = new THREE.InstancedMesh(unitBoxGeo, mats.carraraTop, n);
+    const sc = createClassicalSquarePedestalGeos();
+    const imBase = new THREE.InstancedMesh(sc.baseGeo, mats.creamMolding, n);
+    const imShaft = new THREE.InstancedMesh(sc.shaftGeo, mats.creamLacquer, n);
+    const imCap = new THREE.InstancedMesh(sc.capGeo, mats.creamMolding, n);
+    const imBrass = new THREE.InstancedMesh(sc.brassCollarGeo, mats.antiqueGoldTrim, n);
+    const imTopBlk = new THREE.InstancedMesh(sc.topGeo, mats.blackGraniteTop, n);
+    const imTopCar = new THREE.InstancedMesh(sc.topGeo, mats.carraraTop, n);
+    const imShadow = new THREE.InstancedMesh(sc.shadowGeo, mats.contactShadowRect, n);
     imBase.castShadow = !isMegaRoom;
     imBase.receiveShadow = true;
     imShaft.castShadow = !isMegaRoom;
     imShaft.receiveShadow = true;
-    imCrown.castShadow = !isMegaRoom;
+    imCap.castShadow = !isMegaRoom;
+    imCap.receiveShadow = true;
     imTopBlk.castShadow = !isMegaRoom;
     imTopCar.castShadow = !isMegaRoom;
     imTopBlk.receiveShadow = true;
     imTopCar.receiveShadow = true;
 
-    const grpBatches = [imBase, imStep, imShaft, imCrown, imTopBlk, imTopCar];
+    const grpBatches = [imBase, imShaft, imCap, imBrass, imTopBlk, imTopCar, imShadow];
     for (const im of grpBatches) {
       im.frustumCulled = false;
       instancedMeshes.push(im);
@@ -2923,6 +3700,11 @@ export function buildGalleryRoom({
     squareCols.forEach((pl, i) => {
       const { x, y: h, z, yaw, plinthW, useCarrara } = pl;
       const w = plinthW || 0.38;
+      const baseH = 0.095;
+      const topH = 0.028;
+      const brassH = 0.009;
+      const capH = 0.078;
+      const shaftH = Math.max(0.08, h - baseH - capH - brassH - topH);
       tmpQuat.setFromAxisAngle(yAxis, yaw);
       const put = (im, py, sx, sy, sz) => {
         tmpPos.set(x, py, z);
@@ -2931,15 +3713,16 @@ export function buildGalleryRoom({
         im.setMatrixAt(i, tmpMat);
         addInstRecord(pl, im, i, tmpMat);
       };
-      put(imBase, 0.028, w + 0.04, 0.056, w + 0.04);
-      put(imStep, 0.072, w - 0.01, 0.034, w - 0.01);
-      put(imShaft, 0.09 + (h - 0.17) * 0.5, w - 0.06, h - 0.17, w - 0.06);
-      put(imCrown, h - 0.052, w + 0.02, 0.052, w + 0.02);
+      put(imShadow, 0.0025, w + 0.15, 1, w + 0.15);
+      put(imBase, baseH * 0.5, w + 0.050, baseH, w + 0.050);
+      put(imShaft, baseH + shaftH * 0.5, w - 0.068, shaftH, w - 0.068);
+      put(imCap, h - topH - brassH - capH * 0.5, w + 0.032, capH, w + 0.032);
+      put(imBrass, h - topH - brassH * 0.5, w - 0.008, brassH, w - 0.008);
       if (useCarrara) {
-        put(imTopCar, h - 0.013, w + 0.045, 0.026, w + 0.045);
+        put(imTopCar, h - topH * 0.5, w + 0.048, topH, w + 0.048);
         imTopBlk.setMatrixAt(i, hiddenInstMatrix);
       } else {
-        put(imTopBlk, h - 0.013, w + 0.045, 0.026, w + 0.045);
+        put(imTopBlk, h - topH * 0.5, w + 0.048, topH, w + 0.048);
         imTopCar.setMatrixAt(i, hiddenInstMatrix);
       }
     });
@@ -2957,7 +3740,7 @@ export function buildGalleryRoom({
     drawerPlinthGroups.set(pl, dg);
   }
 
-  // Build every display sculpture + its boutique price card + individual display riser + focus pose
+  // Build every display sculpture + its museum-grade price lectern + beveled jewelry riser + focus pose
   for (let i = 0; i < displayPlacements.length; i++) {
     const pl = displayPlacements[i];
     const { product, x, y, z, yaw, kind, plinthW, isHero, fixtureKey } = pl;
@@ -2975,8 +3758,7 @@ export function buildGalleryRoom({
       plinthGroup.add(ownDrawer);
     }
 
-    // Sleek black-granite jewelry display pad strictly for miniature jewellery pieces on glass
-    // (sculptures already have their own Frank Meisler bases and sit directly on granite/marble/glass surfaces!)
+    // Beveled Nero Assoluto granite & brushed-brass jewelry display riser pad (strictly for miniature jewellery on glass/islands)
     let ySurface = y;
     let displayPad = null;
     const footW = Math.max((product.dimensions_cm?.width || 12) / 100, 0.07);
@@ -2985,11 +3767,28 @@ export function buildGalleryRoom({
     if (isJewellery && (kind === 'island-item' || kind === 'alcove-glass' || kind === 'window-upper')) {
       const padW = Math.min(0.14, Math.max(0.09, footW + 0.03));
       const padD = Math.min(0.13, Math.max(0.09, footL + 0.03));
-      const padH = 0.012;
-      displayPad = new THREE.Mesh(unitBoxGeo, mats.blackGraniteTop);
-      displayPad.scale.set(padW, padH, padD);
-      displayPad.position.set(0, y + padH * 0.5, 0);
-      displayPad.receiveShadow = true;
+      const padH = 0.014;
+      displayPad = new THREE.Group();
+      displayPad.position.set(0, y, 0);
+      displayPad.scale.set(padW, 1, padD);
+
+      const padShadow = new THREE.Mesh(padShadowGeo, mats.contactShadowRect);
+      padShadow.scale.set(1.16, 1, 1.16);
+      padShadow.position.y = 0.0008;
+      displayPad.add(padShadow);
+
+      const padBaseBrass = new THREE.Mesh(bevelPadGeo, mats.antiqueGoldTrim);
+      padBaseBrass.scale.set(0.96, 0.0035, 0.96);
+      padBaseBrass.position.y = 0.00175;
+      displayPad.add(padBaseBrass);
+
+      const padBody = new THREE.Mesh(bevelPadGeo, mats.blackGraniteTop);
+      padBody.scale.set(1.0, padH - 0.003, 1.0);
+      padBody.position.y = 0.003 + (padH - 0.003) * 0.5;
+      padBody.castShadow = true;
+      padBody.receiveShadow = true;
+      displayPad.add(padBody);
+
       plinthGroup.add(displayPad);
       ySurface = y + padH;
     }
@@ -3004,7 +3803,7 @@ export function buildGalleryRoom({
       plinthGroup.add(plinthOccluder);
     }
 
-    // Crisp PBR boutique price card with metallic brushed-brass backing bezel (hides cleanly with price filter!)
+    // Museum-grade beveled brushed-brass & obsidian price lectern (physically grounded, zero floating!)
     const labelMat = getSharedLabelMaterial(product);
     const labelGroup = new THREE.Group();
     let cardW = 0.155;
@@ -3015,31 +3814,102 @@ export function buildGalleryRoom({
     const baseCardZ = kind === 'island-item'
       ? Math.min(maxSurfaceHalfD - 0.025, footL * 0.5 + 0.065)
       : Math.min(maxSurfaceHalfD - 0.015, footL * 0.5 + 0.05);
+
     if (kind === 'column') {
       const pw = plinthW || 0.38;
-      cardW = Math.min(pw * 0.56, 0.20);
-      cardH = 0.062;
-      labelGroup.position.set(0, y - 0.105, pw * 0.5 + 0.011);
-      labelGroup.rotation.x = defaultTilt;
+      cardW = Math.min(pw * 0.54, 0.195);
+      cardH = 0.060;
     } else if (isJewellery) {
       cardW = 0.095;
       cardH = 0.030;
-      labelGroup.position.set(0, y + 0.016, 0.072);
-      labelGroup.rotation.x = defaultTilt;
-    } else {
-      cardW = 0.155;
-      cardH = 0.048;
-      labelGroup.position.set(0, y + 0.022, baseCardZ);
-      labelGroup.rotation.x = defaultTilt;
     }
-    const brassBezel = new THREE.Mesh(unitBoxGeo, mats.brushedBrass);
-    brassBezel.scale.set(cardW + 0.008, cardH + 0.008, 0.004);
-    brassBezel.position.set(0, 0, -0.003);
-    labelGroup.add(brassBezel);
+
+    const frameW = cardW + 0.010;
+    const frameH = cardH + 0.010;
+    const cardPivot = new THREE.Group();
+
+    const brassBezel = new THREE.Mesh(bevelFrameGeo, mats.brushedBrass);
+    brassBezel.scale.set(frameW, frameH, 0.006);
+    brassBezel.position.set(0, 0, -0.0028);
+    brassBezel.castShadow = false;
+    cardPivot.add(brassBezel);
+
+    const obsidianMatStep = new THREE.Mesh(unitBoxGeo, mats.darkPlinthBase);
+    obsidianMatStep.scale.set(cardW + 0.003, cardH + 0.003, 0.0014);
+    obsidianMatStep.position.set(0, 0, 0.0005);
+    cardPivot.add(obsidianMatStep);
+
     const labelMesh = new THREE.Mesh(unitPlaneGeo, labelMat);
     labelMesh.scale.set(cardW, cardH, 1);
-    labelMesh.position.set(0, 0, 0.0005);
-    labelGroup.add(labelMesh);
+    labelMesh.position.set(0, 0, 0.0015);
+    cardPivot.add(labelMesh);
+    labelGroup.add(cardPivot);
+
+    let lecternFoot = null;
+    let railClip = null;
+    const tabletopPivotY = (frameH * 0.5) * Math.cos(Math.abs(defaultTilt)) + 0.006;
+
+    if (kind === 'column') {
+      const pw = plinthW || 0.38;
+      if (pl.standStyle === 'drawer') {
+        // Mount cleanly on the upper drawer-cabinet front apron just under the stone overhang (leaves all 3 drawers unobstructed!)
+        labelGroup.position.set(0, y - 0.068, pw * 0.46 + 0.022);
+      } else if (pl.standStyle === 'round') {
+        // Mount cleanly on the upper turned shaft strictly below the flared classical capital (y - 0.115)
+        labelGroup.position.set(0, y - 0.155, (pw - 0.082) * 0.5 + 0.015);
+      } else {
+        // Mount cleanly on the upper paneled square shaft strictly below the flared capital (y - 0.115)
+        labelGroup.position.set(0, y - 0.155, (pw - 0.068) * 0.5 + 0.014);
+      }
+      cardPivot.rotation.x = defaultTilt;
+      // Twin brushed-brass rear mounting standoffs anchoring the plaque physically into the column shaft
+      const pinOff = cardW * 0.30;
+      for (const px of [-pinOff, pinOff]) {
+        const peg = new THREE.Mesh(unitBoxGeo, mats.antiqueGoldTrim);
+        peg.scale.set(0.007, 0.007, 0.024);
+        peg.position.set(px, 0, -0.015);
+        cardPivot.add(peg);
+      }
+    } else {
+      // Tabletop/counter/shelf/sill weighted obsidian & brass angled lectern stand resting flush on y!
+      const startZ = isJewellery ? 0.072 : baseCardZ;
+      labelGroup.position.set(0, y, startZ);
+      cardPivot.position.set(0, tabletopPivotY, 0);
+      cardPivot.rotation.x = defaultTilt;
+
+      lecternFoot = new THREE.Group();
+      const footD = isJewellery ? 0.022 : 0.032;
+      const footWCard = cardW * 0.88;
+      const lShadow = new THREE.Mesh(plaqueShadowGeo, mats.contactShadowRect);
+      lShadow.scale.set(footWCard + 0.018, 1, footD + 0.018);
+      lShadow.position.set(0, 0.0008, -footD * 0.08);
+      lecternFoot.add(lShadow);
+
+      const footBase = new THREE.Mesh(bevelFrameGeo, mats.darkPlinthBase);
+      footBase.scale.set(footWCard, 0.006, footD);
+      footBase.position.set(0, 0.003, -footD * 0.08);
+      lecternFoot.add(footBase);
+
+      const footBrassStep = new THREE.Mesh(bevelFrameGeo, mats.antiqueGoldTrim);
+      footBrassStep.scale.set(footWCard * 0.92, 0.0028, footD * 0.78);
+      footBrassStep.position.set(0, 0.0070, -footD * 0.08);
+      lecternFoot.add(footBrassStep);
+
+      const strutH = Math.max(0.014, tabletopPivotY * 0.95);
+      const easelStrut = new THREE.Mesh(unitBoxGeo, mats.brushedBrass);
+      easelStrut.scale.set(Math.min(0.022, cardW * 0.16), strutH, 0.004);
+      easelStrut.position.set(0, 0.006 + strutH * 0.45, -footD * 0.24);
+      easelStrut.rotation.x = 0.26;
+      lecternFoot.add(easelStrut);
+      labelGroup.add(lecternFoot);
+
+      // Rear brass lip-rail clip (shown ONLY when deep sculpture moves plaque onto front lip rail)
+      railClip = new THREE.Mesh(unitBoxGeo, mats.antiqueGoldTrim);
+      railClip.scale.set(cardW * 0.45, 0.007, 0.022);
+      railClip.position.set(0, frameH * 0.22, -0.014);
+      railClip.visible = false;
+      cardPivot.add(railClip);
+    }
     plinthGroup.add(labelGroup);
 
     // Dynamic post-load fitter: once actual GLB bounds attach, ensure zero plaque-to-sculpture clipping & zero jewelry-pad overhang!
@@ -3053,17 +3923,23 @@ export function buildGalleryRoom({
       }
       if (kind !== 'column') {
         const frontZ = Math.max(actualSize.z * 0.5, displayPad ? displayPad.scale.z * 0.5 : 0);
-        const plaqueBackClear = (cardH + 0.008) * 0.5 * Math.sin(Math.abs(defaultTilt)) + 0.012;
+        const plaqueBackClear = frameH * 0.5 * Math.sin(Math.abs(defaultTilt)) + 0.016;
         const desiredZ = frontZ + plaqueBackClear + (isJewellery ? 0.010 : 0.018);
         const maxTopLipZ = maxSurfaceHalfD - (isJewellery ? 0.010 : 0.020);
         if (desiredZ <= maxTopLipZ) {
-          labelGroup.position.set(0, y + (isJewellery ? 0.016 : 0.022), Math.max(baseCardZ, desiredZ));
-          labelGroup.rotation.x = defaultTilt;
+          labelGroup.position.set(0, y, Math.max(baseCardZ, desiredZ));
+          cardPivot.position.set(0, tabletopPivotY, 0);
+          cardPivot.rotation.x = defaultTilt;
+          if (lecternFoot) lecternFoot.visible = true;
+          if (railClip) railClip.visible = false;
         } else {
           // Deep sculpture near shelf/counter front edge: mount plaque cleanly on the front lip rail strictly below ySurface -> 0 clipping!
           const railZ = Math.max(maxSurfaceHalfD + 0.012, frontZ + 0.014);
-          labelGroup.position.set(0, y - (cardH * 0.5 + 0.006), Math.min(railZ, maxSurfaceHalfD + 0.024));
-          labelGroup.rotation.x = -0.16;
+          labelGroup.position.set(0, y - (frameH * 0.5 + 0.005), Math.min(railZ, maxSurfaceHalfD + 0.024));
+          cardPivot.position.set(0, 0, 0);
+          cardPivot.rotation.x = -0.16;
+          if (lecternFoot) lecternFoot.visible = false;
+          if (railClip) railClip.visible = true;
         }
       }
     };
@@ -3192,13 +4068,17 @@ export function buildGalleryRoom({
     const labelMat = getSharedLabelMaterial(product);
     const wallLabelGroup = new THREE.Group();
     wallLabelGroup.position.set(0, -hM * 0.5 - 0.11, 0.018);
-    const wallBrassBezel = new THREE.Mesh(unitBoxGeo, mats.brushedBrass);
-    wallBrassBezel.scale.set(0.210, 0.072, 0.005);
-    wallBrassBezel.position.set(0, 0, -0.0035);
+    const wallBrassBezel = new THREE.Mesh(bevelFrameGeo, mats.brushedBrass);
+    wallBrassBezel.scale.set(0.214, 0.074, 0.007);
+    wallBrassBezel.position.set(0, 0, -0.0032);
     wallLabelGroup.add(wallBrassBezel);
+    const wallObsidianStep = new THREE.Mesh(unitBoxGeo, mats.darkPlinthBase);
+    wallObsidianStep.scale.set(0.204, 0.066, 0.0015);
+    wallObsidianStep.position.set(0, 0, 0.0005);
+    wallLabelGroup.add(wallObsidianStep);
     const labelMesh = new THREE.Mesh(unitPlaneGeo, labelMat);
     labelMesh.scale.set(0.20, 0.062, 1);
-    labelMesh.position.set(0, 0, 0.0005);
+    labelMesh.position.set(0, 0, 0.0016);
     wallLabelGroup.add(labelMesh);
     mountGroup.add(wallLabelGroup);
 
@@ -3503,6 +4383,12 @@ export function buildGalleryRoom({
           obj.geometry.dispose();
         }
       });
+      for (const g of roomScratchGeos) {
+        if (g && !disposedGeos.has(g)) {
+          disposedGeos.add(g);
+          g.dispose();
+        }
+      }
       for (const im of instancedMeshes) {
         if (typeof im.dispose === 'function') im.dispose();
       }
