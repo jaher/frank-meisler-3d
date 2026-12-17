@@ -26,7 +26,12 @@ import {
   getGlbMemoryStats,
   getMemoryProfile,
   setModelAnisotropy,
-} from './glb-loader.js?v=20261215-08';
+  reviewSkuKey,
+  loadReviewFullResSculpture,
+  prefetchReviewSculpture,
+  pruneReviewCacheExcept,
+  disposeReviewAssets,
+} from './glb-loader.js?v=20261217-01';
 
 export {
   buildNeighborGlbSculpture,
@@ -50,6 +55,11 @@ export {
   getGlbMemoryStats,
   getMemoryProfile,
   setModelAnisotropy,
+  reviewSkuKey,
+  loadReviewFullResSculpture,
+  prefetchReviewSculpture,
+  pruneReviewCacheExcept,
+  disposeReviewAssets,
 };
 
 export function buildSculptureForProduct(roomId, product, assetVersion, opts) {

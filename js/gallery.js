@@ -16,7 +16,7 @@
  */
 
 import * as THREE from 'three';
-import { formatPrice, formatDims } from './catalog.js?v=20261215-08';
+import { formatPrice, formatDims } from './catalog.js?v=20261217-01';
 import {
   getPhotoPBRTextures,
   areArchPbrTexturesLoaded,
@@ -28,8 +28,8 @@ import {
   getPatinatedBronzeTextures,
   getEbonizedWalnutTextures,
   getTextureAnisotropy,
-} from './pbr-textures.js?v=20261215-08';
-import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261215-08';
+} from './pbr-textures.js?v=20261217-01';
+import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261217-01';
 
 export { areArchPbrTexturesLoaded };
 
@@ -236,7 +236,7 @@ function mergeNormalizedGeos(geos) {
 }
 
 /** Build a precision chamfered/beveled box centered at (0,0,0) with exact outer dimensions (w, h, d) and clean UVs. */
-function createBeveledBoxGeometry(w, h, d, bevel = 0.004, segs = 2, uvScale = 1.6) {
+export function createBeveledBoxGeometry(w, h, d, bevel = 0.004, segs = 2, uvScale = 1.6) {
   const b = Math.min(bevel, w * 0.22, h * 0.32, d * 0.22);
   const iw = Math.max(0.0005, w - 2 * b);
   const id = Math.max(0.0005, d - 2 * b);
@@ -263,7 +263,7 @@ function createBeveledBoxGeometry(w, h, d, bevel = 0.004, segs = 2, uvScale = 1.
 }
 
 /** Build classical architectural lathe geometries for round cream boutique columns (normalized y in [-0.5..+0.5]). */
-function createClassicalRoundColumnGeos() {
+export function createClassicalRoundColumnGeos() {
   // 1. Stepped classical double-torus + scotia base plinth (rMax = 0.50)
   const basePts = [
     new THREE.Vector2(0.001, -0.50),
@@ -392,7 +392,7 @@ function createClassicalSquarePedestalGeos() {
 
 // Shared photorealistic 1024px/512px WebP + calibrated PBR boutique materials (compiled ONCE, shared cleanly across all 18 rooms!)
 let ARCH_MATS = null;
-function getArchMaterials(assetVersion = '', onTextureReady = null) {
+export function getArchMaterials(assetVersion = '', onTextureReady = null) {
   if (ARCH_MATS) {
     if (onTextureReady && !areArchPbrTexturesLoaded()) {
       getPhotoPBRTextures('jaffa_plaster', assetVersion, { onLoaded: onTextureReady });

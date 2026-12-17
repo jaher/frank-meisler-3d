@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,300;0,400;0,700;1,300&family=Oranienbaum&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261215-08" />
+  <link rel="stylesheet" href="styles.css?v=20261217-01" />
   <script type="importmap">
     {
       "imports": {
@@ -60,6 +60,11 @@
       <nav class="wing-nav" id="wing-nav" aria-label="Gallery wings and rooms"></nav>
 
       <div class="header-actions">
+        <button id="btn-review-mode" class="hdr-btn hdr-btn-gold hidden" type="button" aria-pressed="false" aria-hidden="true" title="Inspect assets one by one on a museum stand — switch laterally &amp; flag feedback (V)">
+          <span class="hdr-btn-icon" aria-hidden="true">◈</span>
+          <span class="hdr-label-full">REVIEW STAND</span>
+          <span class="hdr-label-short">STAND</span>
+        </button>
         <div class="room-jump-wrap">
           <button id="btn-room-jump" class="hdr-btn" type="button" aria-haspopup="true" aria-expanded="false" title="Quick-travel to any gallery room (J)">
             <span>ROOMS ▾</span>
@@ -114,6 +119,86 @@
       <span id="price-empty-text">No sculptures in this room within selected price range.</span>
       <button id="price-empty-reset" class="price-reset-btn" type="button">SHOW ALL PRICES</button>
     </div>
+
+    <!-- Asset Review Stand Mode Overlay (single asset on museum pedestal + lateral Prev/Next switch) -->
+    <section id="review-hud" class="review-hud hidden" aria-label="Asset Review Stand" aria-hidden="true">
+      <div class="review-topbar">
+        <div class="review-topbar-left">
+          <span class="review-mode-kicker">ASSET REVIEW STAND</span>
+          <label class="sr-only" for="review-scope">Asset review scope</label>
+          <select id="review-scope" class="review-scope-select" aria-label="Choose room or all gallery assets"></select>
+          <span id="review-counter" class="review-counter">1 / 307</span>
+          <span id="review-lod-badge" class="review-lod-badge">FULL-RES LOD0</span>
+        </div>
+
+        <div class="review-topbar-actions">
+          <button id="review-spin" class="review-tool-btn" type="button" aria-pressed="false" title="Toggle turntable spin (Space)">SPIN</button>
+          <button id="review-reset" class="review-tool-btn" type="button" title="Reset camera angle &amp; zoom (R)">RESET</button>
+          <button id="review-photo" class="review-tool-btn review-tool-gold" type="button" title="Compare against real product photo &amp; specs (I or Enter)">PHOTO / SPECS</button>
+          <button id="review-flag" class="review-tool-btn review-flag-btn" type="button" aria-pressed="false" title="Mark this asset as needing more work (F)">
+            <span aria-hidden="true">⚐</span> FLAG NEEDS WORK
+          </button>
+          <button id="review-flagged-filter" class="review-tool-btn" type="button" disabled title="Review only flagged assets">FLAGGED (0)</button>
+          <button id="review-copy-flags" class="review-tool-btn" type="button" disabled title="Copy list of flagged assets for feedback">COPY LIST</button>
+          <button id="review-exit" class="review-tool-btn review-exit-btn" type="button" title="Return to gallery room (Esc)">✕ GALLERY</button>
+        </div>
+      </div>
+
+      <div class="review-stage-nav">
+        <button id="review-prev" class="review-arrow-btn review-arrow-prev" type="button" aria-label="Previous asset" title="Previous asset (← or A)">
+          <span class="review-arrow-glyph" aria-hidden="true">‹</span>
+          <span class="review-arrow-preview">
+            <span class="review-arrow-dir">PREVIOUS</span>
+            <span id="review-prev-label" class="review-arrow-name"></span>
+          </span>
+        </button>
+
+        <div id="review-empty" class="review-empty-notice hidden" role="status">
+          No flagged assets in this scope. Switch scope or turn off the Flagged filter.
+        </div>
+
+        <button id="review-next" class="review-arrow-btn review-arrow-next" type="button" aria-label="Next asset" title="Next asset (→ or D)">
+          <span class="review-arrow-preview">
+            <span class="review-arrow-dir">NEXT</span>
+            <span id="review-next-label" class="review-arrow-name"></span>
+          </span>
+          <span class="review-arrow-glyph" aria-hidden="true">›</span>
+        </button>
+      </div>
+
+      <div class="review-bottom-dock">
+        <div id="review-toast" class="review-toast hidden" role="status" aria-live="polite"></div>
+
+        <div id="review-caption" class="review-caption-card">
+          <div class="review-caption-meta">
+            <span id="review-room-badge" class="review-room-badge">JUDAICA · JEWISH ARTIFACT</span>
+            <span class="review-meta-sep" aria-hidden="true">·</span>
+            <span id="review-sku" class="review-sku-badge">SKU —</span>
+          </div>
+          <div class="review-caption-main">
+            <h2 id="review-title" class="review-asset-title">Loading…</h2>
+            <div class="review-caption-specs">
+              <span id="review-price" class="review-asset-price"></span>
+              <span class="review-meta-sep" aria-hidden="true">|</span>
+              <span id="review-dims" class="review-asset-dims"></span>
+            </div>
+          </div>
+          <div class="review-caption-hints" aria-hidden="true">
+            <span>← / → SWITCH</span>
+            <span class="hint-dot">·</span>
+            <span>DRAG ORBIT 360°</span>
+            <span class="hint-dot">·</span>
+            <span>SCROLL ZOOM</span>
+            <span class="hint-dot">·</span>
+            <span>F FLAG NEEDS WORK</span>
+            <span class="hint-dot">·</span>
+            <span>I REAL PHOTO</span>
+            <span class="hint-dot">·</span>
+            <span>ESC GALLERY</span>
+          </div>
+        </div>
+      </div>
+    </section>
 
     <!-- First-person Pointer-Lock Reticle & Hint (shown only while mouse is locked) -->
     <div id="fp-reticle" class="fp-reticle hidden" aria-hidden="true">
@@ -261,6 +346,6 @@
   <!-- Subtle warm gallery crossfade veil used ONLY for distant cross-wing HUD jumps -->
   <div id="room-transition-veil" class="room-transition-veil" aria-hidden="true"></div>
 
-  <script type="module" src="js/main.js?v=20261215-08"></script>
+  <script type="module" src="js/main.js?v=20261217-01"></script>
 </body>
 </html>

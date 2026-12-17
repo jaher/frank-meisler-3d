@@ -14,7 +14,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
-import { buildGalleryEnvironment } from './shaders.js?v=20261215-08';
+import { buildGalleryEnvironment } from './shaders.js?v=20261217-01';
 import {
   WINGS,
   ROOM_META_MAP,
@@ -23,15 +23,15 @@ import {
   isProductWithinMaxPrice,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261215-08';
-import { setTextureAnisotropy } from './pbr-textures.js?v=20261215-08';
+} from './catalog.js?v=20261217-01';
+import { setTextureAnisotropy } from './pbr-textures.js?v=20261217-01';
 import {
   buildGalleryRoom,
   WALL_THICK,
   prewarmRoomLabelMaterials,
   disposeLabelMaterialsExcept,
   areArchPbrTexturesLoaded,
-} from './gallery.js?v=20261215-08';
+} from './gallery.js?v=20261217-01';
 import {
   buildSculptureForProduct,
   buildNeighborSculptureForProduct,
@@ -54,19 +54,20 @@ import {
   getGlbMemoryStats,
   getMemoryProfile,
   setModelAnisotropy,
-} from './models/index.js?v=20261215-08';
-import { FirstPersonWalkthrough, PLAYER_EYE_HEIGHT } from './walkthrough.js?v=20261215-08';
-import { ProductFolioModal } from './product-folio.js?v=20261215-08';
-import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261215-08';
+} from './models/index.js?v=20261217-01';
+import { FirstPersonWalkthrough, PLAYER_EYE_HEIGHT } from './walkthrough.js?v=20261217-01';
+import { ProductFolioModal } from './product-folio.js?v=20261217-01';
+import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261217-01';
 import {
   configureProductImagePrefetch,
   prefetchRoomProductImages,
   prefetchProductImmediate,
   evictProductImagesExcept,
   getProductImagePrefetchStats,
-} from './product-image-prefetch.js?v=20261215-08';
+} from './product-image-prefetch.js?v=20261217-01';
+import { AssetReviewController } from './asset-review.js?v=20261217-01';
 
-export const ASSET_VERSION = '20261215-08';
+export const ASSET_VERSION = '20261217-01';
 
 const ORDERED_ROOM_IDS = Array.from(ROOM_META_MAP.keys());
 
@@ -142,6 +143,7 @@ class FrankMeislerGalleryApp {
 
     this.roomJumpBtn = document.getElementById('btn-room-jump');
     this.roomJumpMenu = document.getElementById('room-jump-menu');
+    this.reviewModeBtn = document.getElementById('btn-review-mode');
     this.pointerLockBtn = document.getElementById('btn-pointer-lock');
     this.mezzanineBtn = document.getElementById('btn-mezzanine');
     this.fpReticle = document.getElementById('fp-reticle');
@@ -170,6 +172,8 @@ class FrankMeislerGalleryApp {
     this.renderer = null;
     this.walkthrough = null;
     this.folio = null;
+    this.reviewMode = null;
+    this.isDebugMode = false;
     this.clock = new THREE.Clock();
 
     this.catalog = null;
@@ -222,6 +226,8 @@ class FrankMeislerGalleryApp {
       const params = new URLSearchParams(window.location.search);
       const urlRoom = resolveRoomAlias(params.get('room'));
       const urlView = params.get('view');
+      const debugParam = params.get('debug');
+      this.isDebugMode = params.has('debug') && debugParam !== '0' && debugParam !== 'false';
       const urlMaxPrice = params.get('maxPrice');
       if (urlMaxPrice !== null && urlMaxPrice !== '' && Number.isFinite(Number(urlMaxPrice)) && Number(urlMaxPrice) >= 0) {
         this.maxPrice = Number(urlMaxPrice);
@@ -235,6 +241,7 @@ class FrankMeislerGalleryApp {
 
       this.folio = new ProductFolioModal({
         onClose: () => {
+          if (this.reviewMode?.active) return;
           this.selectedEntry = null;
           this.focusedEntry = null;
           this.targetFov = this.defaultFov;
@@ -242,6 +249,14 @@ class FrankMeislerGalleryApp {
         },
         onStep: (delta) => this.stepFolio(delta),
       });
+      if (this.isDebugMode) {
+        document.body.classList.add('debug-mode');
+        if (this.reviewModeBtn) {
+          this.reviewModeBtn.classList.remove('hidden');
+          this.reviewModeBtn.removeAttribute('aria-hidden');
+        }
+        this.reviewMode = new AssetReviewController(this);
+      }
 
       this.setProgress(75, `Opening the ${initialMeta.label} Gallery…`, `${this.catalog.byRoom.get(initialRoom).length} pieces at true scale`);
       this.loadRoom(initialRoom);
@@ -258,6 +273,12 @@ class FrankMeislerGalleryApp {
 
       this.bindEvents();
       this.bindMobileJoystick();
+      if (this.isDebugMode && urlView !== 'gallery') {
+        this.enterReviewMode({
+          scopeRoomId: urlRoom || 'all',
+          startSku: params.get('sku') || null,
+        });
+      }
       this.setProgress(100, 'Welcome to the Frank Meisler Gallery', 'Ready');
 
       this.renderFrame();
@@ -360,13 +381,41 @@ class FrankMeislerGalleryApp {
     return areArchPbrTexturesLoaded();
   }
 
+  getAssetVersion() {
+    return ASSET_VERSION;
+  }
+
+  enterReviewMode(opts = {}) {
+    if (!this.isDebugMode || !this.reviewMode) return;
+    this.reviewMode.enter(opts);
+    if (this.reviewModeBtn) {
+      this.reviewModeBtn.classList.add('active');
+      this.reviewModeBtn.setAttribute('aria-pressed', 'true');
+    }
+  }
+
+  exitReviewMode() {
+    if (!this.reviewMode?.active) return;
+    this.reviewMode.exit();
+    if (this.reviewModeBtn) {
+      this.reviewModeBtn.classList.remove('active');
+      this.reviewModeBtn.setAttribute('aria-pressed', 'false');
+    }
+  }
+
+  getReviewModeStatus() {
+    return this.reviewMode ? this.reviewMode.getStatus() : null;
+  }
+
   renderFrame() {
     if (!this.renderer || !this.scene || !this.camera) return;
-    if (this.currentRoom?.renderMirrors) {
-      this.currentRoom.renderMirrors(this.renderer, this.scene, this.camera);
-    }
-    if (this.currentRoom?.updatePortals) {
-      this.currentRoom.updatePortals(this.camera);
+    if (!this.reviewMode?.active) {
+      if (this.currentRoom?.renderMirrors) {
+        this.currentRoom.renderMirrors(this.renderer, this.scene, this.camera);
+      }
+      if (this.currentRoom?.updatePortals) {
+        this.currentRoom.updatePortals(this.camera);
+      }
     }
     if (this.composer) {
       this.composer.render();
@@ -1027,6 +1076,10 @@ class FrankMeislerGalleryApp {
     const resolvedId = resolveRoomAlias(roomId) || roomId;
     if (!ROOM_META_MAP.has(resolvedId)) return;
 
+    if (this.reviewMode?.active) {
+      this.exitReviewMode();
+    }
+
     if (resolvedId === this.activeRoomId) {
       if (this.folio?.isOpen) this.folio.close();
       this.clearZoom();
@@ -1331,6 +1384,10 @@ class FrankMeislerGalleryApp {
     if (!roomMeta) return;
     roomId = resolvedId;
 
+    if (this.reviewMode?.active) {
+      this.exitReviewMode();
+    }
+
     const switchT0 = performance.now();
     if (this._preloadTimer) {
       clearTimeout(this._preloadTimer);
@@ -1571,6 +1628,10 @@ class FrankMeislerGalleryApp {
   }
 
   stepFolio(delta) {
+    if (this.reviewMode?.active) {
+      this.reviewMode.step(delta);
+      return;
+    }
     const list = this.getVisibleRoomEntries();
     if (!list.length) return;
     const idx = this.selectedEntry ? list.indexOf(this.selectedEntry) : -1;
@@ -1592,7 +1653,7 @@ class FrankMeislerGalleryApp {
   closeCatalogDrawer() {
     this.catalogDrawer.classList.add('hidden');
     this.catalogDrawer.setAttribute('aria-hidden', 'true');
-    if (!this.folio.isOpen) {
+    if (!this.folio.isOpen && !this.reviewMode?.active) {
       this.walkthrough.enabled = true;
     }
   }
@@ -1638,6 +1699,11 @@ class FrankMeislerGalleryApp {
       `;
       row.addEventListener('click', () => {
         this.closeCatalogDrawer();
+        if (this.reviewMode?.active) {
+          this.reviewMode.onlyFlagged = false;
+          this.reviewMode.setScope(this.reviewMode.scopeId === 'all' ? 'all' : p._roomId, p.sku);
+          return;
+        }
         if (p._roomId !== this.activeRoomId) {
           this.loadRoom(p._roomId);
           this.renderNavigation();
@@ -1710,6 +1776,7 @@ class FrankMeislerGalleryApp {
         this.composer.setPixelRatio(dpr);
         this.composer.setSize(window.innerWidth, window.innerHeight);
       }
+      this.reviewMode?.onResize();
       this.requestRender();
     });
 
@@ -1739,7 +1806,7 @@ class FrankMeislerGalleryApp {
     });
 
     this.canvas.addEventListener('pointermove', (e) => {
-      if (this.walkthrough.isPointerLocked || this.folio.isOpen) return;
+      if (this.reviewMode?.active || this.walkthrough.isPointerLocked || this.folio.isOpen) return;
       const rect = this.canvas.getBoundingClientRect();
       this.pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       this.pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -1779,7 +1846,7 @@ class FrankMeislerGalleryApp {
     });
 
     this.canvas.addEventListener('pointerup', (e) => {
-      if (this.folio.isOpen) return;
+      if (this.reviewMode?.active || this.folio.isOpen) return;
       if (this.walkthrough.isPointerLocked) {
         const hit = this.pickTarget(this.centerNdc);
         if (hit && hit.type === 'sculpture') {
@@ -1813,6 +1880,13 @@ class FrankMeislerGalleryApp {
     });
 
     this.roomJumpBtn.addEventListener('click', () => this.toggleRoomJumpMenu());
+
+    if (this.reviewModeBtn) {
+      this.reviewModeBtn.addEventListener('click', () => {
+        if (this.reviewMode?.active) this.exitReviewMode();
+        else this.enterReviewMode();
+      });
+    }
 
     this.pointerLockBtn.addEventListener('click', () => {
       if (this.walkthrough.isPointerLocked) this.walkthrough.exitPointerLock();
@@ -1861,6 +1935,18 @@ class FrankMeislerGalleryApp {
         if (e.key === 'Escape') this.closeCatalogDrawer();
         return;
       }
+      if (!this.catalogDrawer.classList.contains('hidden') && e.key === 'Escape') {
+        this.closeCatalogDrawer();
+        return;
+      }
+      if (this.reviewMode?.active) {
+        if (e.key === '/' || e.key === 'k') {
+          e.preventDefault();
+          this.openCatalogDrawer();
+          return;
+        }
+        if (this.reviewMode.handleKeyDown(e)) return;
+      }
       if (e.key === 'Escape') {
         if (this.folio.isOpen) {
           this.folio.close();
@@ -1881,6 +1967,8 @@ class FrankMeislerGalleryApp {
       } else if (e.key === '/' || e.key === 'k') {
         e.preventDefault();
         this.openCatalogDrawer();
+      } else if (this.isDebugMode && (e.key === 'v' || e.key === 'V')) {
+        this.enterReviewMode();
       } else if (e.key === 'j' || e.key === 'J') {
         this.toggleRoomJumpMenu();
       } else if (e.key === 'm' || e.key === 'M') {
@@ -2032,6 +2120,19 @@ class FrankMeislerGalleryApp {
 
     const dt = Math.min(this.clock.getDelta(), 0.05);
     const now = performance.now();
+
+    if (this.reviewMode?.active) {
+      const reviewMoving = this.reviewMode.update(dt);
+      const isActive =
+        this._needsRender ||
+        reviewMoving ||
+        (now - this._lastActivityAt) < 450;
+      if (!isActive) return;
+      this._needsRender = false;
+      updatePomPerfWatchdog(dt);
+      this.renderFrame();
+      return;
+    }
 
     this.walkthrough.update(dt);
 

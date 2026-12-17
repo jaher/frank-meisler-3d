@@ -18,7 +18,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261215-08';
+import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261217-01';
 
 const DRACO_DECODER_PATH = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 
@@ -2018,4 +2018,195 @@ export function buildGlbSculpture(roomId, product, assetVersion, { priority = 50
   }
 
   return container;
+}
+
+// ============================================================================
+// Isolated Full-Res LOD0 Loader & Bounded 3-Slot Cache for Asset Review Mode
+// (Never touches gallery room caches/epochs; disposes evicted & exited assets
+//  immediately so browsing all 307 assets stays well within memory budgets!)
+// ============================================================================
+const _reviewCache = new Map(); // skuKey -> { scene, heightTex, promise, epoch }
+let _reviewEpoch = 0;
+
+export function reviewSkuKey(roomId, product) {
+  return `${roomId}:${skuToFilename(product.sku)}`;
+}
+
+function loadReviewHeightTexture(url, repeatWrap, myEpoch) {
+  return new Promise((resolve) => {
+    if (myEpoch !== _reviewEpoch) {
+      resolve(null);
+      return;
+    }
+    const loader = new THREE.TextureLoader();
+    loader.load(
+      url,
+      (tex) => {
+        if (myEpoch !== _reviewEpoch) {
+          disposeTextureDeep(tex);
+          resolve(null);
+          return;
+        }
+        capTextureResolution(tex, 1024);
+        tex.colorSpace = THREE.NoColorSpace;
+        tex.flipY = false;
+        tex.wrapS = repeatWrap ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+        tex.wrapT = repeatWrap ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+        tex.anisotropy = getMemoryProfile().maxAnisoLod0;
+        tex.needsUpdate = true;
+        resolve(tex);
+      },
+      undefined,
+      () => resolve(null)
+    );
+  });
+}
+
+function ensureReviewMasterScene(roomId, product, assetVersion) {
+  const key = reviewSkuKey(roomId, product);
+  // 0 ms reuse if the active gallery room ALREADY holds this SKU's full-res LOD0 scene!
+  const galleryFull = _fullResCache.get(key);
+  if (galleryFull && galleryFull.scene && galleryFull.epoch === _roomEpoch) {
+    return Promise.resolve({ scene: galleryFull.scene, fromGallery: true });
+  }
+
+  const myEpoch = _reviewEpoch;
+  const existing = _reviewCache.get(key);
+  if (existing && existing.epoch === myEpoch) {
+    return existing.promise;
+  }
+
+  const fn = skuToFilename(product.sku);
+  const url = getGlbUrl(roomId, product, assetVersion);
+  const skuUpper = String(product.sku || '').toUpperCase();
+  const reg = POM_HEIGHT_REGISTRY[fn] || POM_HEIGHT_REGISTRY[skuUpper] || null;
+  const hUrl = reg ? `models/${reg.room}/${fn}-height.webp${assetVersion ? `?v=${assetVersion}` : ''}` : null;
+
+  const rec = { key, epoch: myEpoch, scene: null, heightTex: null, promise: null };
+
+  const gltfPromise = new Promise((resolve, reject) => {
+    if (myEpoch !== _reviewEpoch) {
+      resolve(null);
+      return;
+    }
+    getLoader().load(
+      url,
+      (gltf) => {
+        if (myEpoch !== _reviewEpoch || !_reviewCache.has(key)) {
+          disposeObject3DGpu(gltf.scene);
+          resolve(null);
+          return;
+        }
+        resolve(gltf.scene);
+      },
+      undefined,
+      (err) => reject(err)
+    );
+  });
+
+  const heightPromise = reg && hUrl
+    ? loadReviewHeightTexture(hUrl, reg.clampUv === false, myEpoch)
+        .then((texture) => {
+          if (!texture) return null;
+          if (myEpoch !== _reviewEpoch || !_reviewCache.has(key)) {
+            disposeTextureDeep(texture);
+            return null;
+          }
+          rec.heightTex = texture;
+          return { ...reg, texture };
+        })
+    : Promise.resolve(null);
+
+  rec.promise = Promise.all([gltfPromise, heightPromise])
+    .then(([scene, pomHeightInfo]) => {
+      if (!scene || myEpoch !== _reviewEpoch || !_reviewCache.has(key)) {
+        if (scene) disposeObject3DGpu(scene);
+        if (rec.heightTex) {
+          disposeTextureDeep(rec.heightTex);
+          rec.heightTex = null;
+        }
+        return null;
+      }
+      scene.traverse((obj) => {
+        if (!obj.isMesh) return;
+        obj.userData.sharedAsset = true;
+        obj.frustumCulled = false;
+        const hasVC = Boolean(obj.geometry?.attributes?.color);
+        if (Array.isArray(obj.material)) {
+          obj.material = obj.material.map((m) => calibratePbrMaterial(m, hasVC, product.sku, pomHeightInfo, { isLod1: false, isFocused: true }));
+        } else {
+          obj.material = calibratePbrMaterial(obj.material, hasVC, product.sku, pomHeightInfo, { isLod1: false, isFocused: true });
+        }
+      });
+      rec.scene = scene;
+      return { scene, fromGallery: false };
+    })
+    .catch((err) => {
+      if (_reviewCache.get(key) === rec) _reviewCache.delete(key);
+      if (rec.heightTex) {
+        disposeTextureDeep(rec.heightTex);
+        rec.heightTex = null;
+      }
+      throw err;
+    });
+
+  _reviewCache.set(key, rec);
+  return rec.promise;
+}
+
+/**
+ * Load a full-resolution LOD0 + POM sculpture normalized to exact true scale
+ * into a standalone THREE.Group for Asset Review Stand inspection.
+ */
+export async function loadReviewFullResSculpture(roomId, product, assetVersion) {
+  const container = new THREE.Group();
+  container.name = `review-${skuToFilename(product.sku)}`;
+  container.userData.roomId = roomId;
+  container.userData.product = product;
+  container.userData.skuKey = reviewSkuKey(roomId, product);
+  container.userData.castShadow = true;
+
+  const res = await ensureReviewMasterScene(roomId, product, assetVersion);
+  if (!res || !res.scene) return null;
+  fitCloneIntoContainer(container, res.scene, product, 0);
+  return container;
+}
+
+/** Warm full-res LOD0 of an adjacent prev/next asset in the background during Review Mode. */
+export function prefetchReviewSculpture(roomId, product, assetVersion) {
+  if (!roomId || !product) return Promise.resolve(null);
+  return ensureReviewMasterScene(roomId, product, assetVersion).catch(() => null);
+}
+
+/** Immediately GPU-dispose every cached review SKU not in `allowedKeys` (keeps RAM/VRAM bounded to 3 SKUs). */
+export function pruneReviewCacheExcept(allowedKeys) {
+  const keep = allowedKeys instanceof Set ? allowedKeys : new Set(allowedKeys || []);
+  for (const [k, rec] of Array.from(_reviewCache.entries())) {
+    if (keep.has(k)) continue;
+    _reviewCache.delete(k);
+    if (rec.scene) {
+      disposeObject3DGpu(rec.scene);
+      rec.scene = null;
+    }
+    if (rec.heightTex) {
+      disposeTextureDeep(rec.heightTex);
+      rec.heightTex = null;
+    }
+  }
+}
+
+/** Dispose ALL review-mode GPU assets immediately upon exiting Asset Review Mode. */
+export function disposeReviewAssets() {
+  _reviewEpoch++;
+  for (const [k, rec] of Array.from(_reviewCache.entries())) {
+    _reviewCache.delete(k);
+    if (rec.scene) {
+      disposeObject3DGpu(rec.scene);
+      rec.scene = null;
+    }
+    if (rec.heightTex) {
+      disposeTextureDeep(rec.heightTex);
+      rec.heightTex = null;
+    }
+  }
 }
