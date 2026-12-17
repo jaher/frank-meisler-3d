@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,300;0,400;0,700;1,300&family=Oranienbaum&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261217-01" />
+  <link rel="stylesheet" href="styles.css?v=20261217-02" />
   <script type="importmap">
     {
       "imports": {
@@ -60,9 +60,9 @@
       <nav class="wing-nav" id="wing-nav" aria-label="Gallery wings and rooms"></nav>
 
       <div class="header-actions">
-        <button id="btn-review-mode" class="hdr-btn hdr-btn-gold hidden" type="button" aria-pressed="false" aria-hidden="true" title="Inspect assets one by one on a museum stand — switch laterally &amp; flag feedback (V)">
+        <button id="btn-review-mode" class="hdr-btn hdr-btn-gold" type="button" aria-pressed="false" title="Toggle between 3D Store Gallery and Lateral Model Review Stand (V)">
           <span class="hdr-btn-icon" aria-hidden="true">◈</span>
-          <span class="hdr-label-full">REVIEW STAND</span>
+          <span class="hdr-label-full">MODEL STAND</span>
           <span class="hdr-label-short">STAND</span>
         </button>
         <div class="room-jump-wrap">
@@ -140,7 +140,7 @@
           </button>
           <button id="review-flagged-filter" class="review-tool-btn" type="button" disabled title="Review only flagged assets">FLAGGED (0)</button>
           <button id="review-copy-flags" class="review-tool-btn" type="button" disabled title="Copy list of flagged assets for feedback">COPY LIST</button>
-          <button id="review-exit" class="review-tool-btn review-exit-btn" type="button" title="Return to gallery room (Esc)">✕ GALLERY</button>
+          <button id="review-exit" class="review-tool-btn review-exit-btn" type="button" title="Return to 3D Store Gallery (Esc or V)">✕ STORE</button>
         </div>
       </div>
 
@@ -194,7 +194,7 @@
             <span class="hint-dot">·</span>
             <span>I REAL PHOTO</span>
             <span class="hint-dot">·</span>
-            <span>ESC GALLERY</span>
+            <span>ESC / V STORE</span>
           </div>
         </div>
       </div>
@@ -346,6 +346,6 @@
   <!-- Subtle warm gallery crossfade veil used ONLY for distant cross-wing HUD jumps -->
   <div id="room-transition-veil" class="room-transition-veil" aria-hidden="true"></div>
 
-  <script type="module" src="js/main.js?v=20261217-01"></script>
+  <script type="module" src="js/main.js?v=20261217-02"></script>
 </body>
 </html>

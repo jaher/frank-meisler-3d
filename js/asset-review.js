@@ -17,20 +17,20 @@ import {
   ROOM_META_MAP,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261217-01';
+} from './catalog.js?v=20261217-02';
 import {
   getArchMaterials,
   createClassicalRoundColumnGeos,
   createBeveledBoxGeometry,
-} from './gallery.js?v=20261217-01';
+} from './gallery.js?v=20261217-02';
 import {
   reviewSkuKey,
   loadReviewFullResSculpture,
   prefetchReviewSculpture,
   pruneReviewCacheExcept,
   disposeReviewAssets,
-} from './models/index.js?v=20261217-01';
-import { prefetchProductImmediate } from './product-image-prefetch.js?v=20261217-01';
+} from './models/index.js?v=20261217-02';
+import { prefetchProductImmediate } from './product-image-prefetch.js?v=20261217-02';
 
 const STAND_Y = 0.92;
 const DEFAULT_AZIMUTH = 0.24;
@@ -555,8 +555,9 @@ export class AssetReviewController {
     this.hud?.classList.remove('hidden');
     this.hud?.setAttribute('aria-hidden', 'false');
 
-    const initialScope = scopeRoomId || this.app.activeRoomId || 'all';
-    const initialSku = startSku || this.app.focusedEntry?.product?.sku || null;
+    const initialScope = scopeRoomId || 'all';
+    const roomFirstSku = !scopeRoomId ? (this.app.currentRoom?.interactables?.[0]?.product?.sku || null) : null;
+    const initialSku = startSku || this.app.focusedEntry?.product?.sku || roomFirstSku;
     this.onlyFlagged = false;
     this.setScope(initialScope, initialSku);
     this.app.requestRender({ updateShadows: true });

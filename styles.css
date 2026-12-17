@@ -1563,13 +1563,14 @@ a {
   }
 
   .header-actions {
-    gap: 6px;
+    gap: 5px;
+    flex-wrap: wrap;
   }
 
   .hdr-btn {
-    padding: 6px 9px;
-    font-size: 9.5px;
-    letter-spacing: 0.14em;
+    padding: 5px 7px;
+    font-size: 9px;
+    letter-spacing: 0.1em;
   }
 
   .room-subbar {
@@ -1654,11 +1655,6 @@ a {
 
 .hdr-label-short {
   display: none;
-}
-
-body:not(.debug-mode) #btn-review-mode,
-body:not(.debug-mode) #review-hud {
-  display: none !important;
 }
 
 .hdr-btn-gold {

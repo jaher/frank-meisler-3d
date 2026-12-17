@@ -14,7 +14,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
-import { buildGalleryEnvironment } from './shaders.js?v=20261217-01';
+import { buildGalleryEnvironment } from './shaders.js?v=20261217-02';
 import {
   WINGS,
   ROOM_META_MAP,
@@ -23,15 +23,15 @@ import {
   isProductWithinMaxPrice,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261217-01';
-import { setTextureAnisotropy } from './pbr-textures.js?v=20261217-01';
+} from './catalog.js?v=20261217-02';
+import { setTextureAnisotropy } from './pbr-textures.js?v=20261217-02';
 import {
   buildGalleryRoom,
   WALL_THICK,
   prewarmRoomLabelMaterials,
   disposeLabelMaterialsExcept,
   areArchPbrTexturesLoaded,
-} from './gallery.js?v=20261217-01';
+} from './gallery.js?v=20261217-02';
 import {
   buildSculptureForProduct,
   buildNeighborSculptureForProduct,
@@ -54,20 +54,20 @@ import {
   getGlbMemoryStats,
   getMemoryProfile,
   setModelAnisotropy,
-} from './models/index.js?v=20261217-01';
-import { FirstPersonWalkthrough, PLAYER_EYE_HEIGHT } from './walkthrough.js?v=20261217-01';
-import { ProductFolioModal } from './product-folio.js?v=20261217-01';
-import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261217-01';
+} from './models/index.js?v=20261217-02';
+import { FirstPersonWalkthrough, PLAYER_EYE_HEIGHT } from './walkthrough.js?v=20261217-02';
+import { ProductFolioModal } from './product-folio.js?v=20261217-02';
+import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261217-02';
 import {
   configureProductImagePrefetch,
   prefetchRoomProductImages,
   prefetchProductImmediate,
   evictProductImagesExcept,
   getProductImagePrefetchStats,
-} from './product-image-prefetch.js?v=20261217-01';
-import { AssetReviewController } from './asset-review.js?v=20261217-01';
+} from './product-image-prefetch.js?v=20261217-02';
+import { AssetReviewController } from './asset-review.js?v=20261217-02';
 
-export const ASSET_VERSION = '20261217-01';
+export const ASSET_VERSION = '20261217-02';
 
 const ORDERED_ROOM_IDS = Array.from(ROOM_META_MAP.keys());
 
@@ -173,7 +173,6 @@ class FrankMeislerGalleryApp {
     this.walkthrough = null;
     this.folio = null;
     this.reviewMode = null;
-    this.isDebugMode = false;
     this.clock = new THREE.Clock();
 
     this.catalog = null;
@@ -227,7 +226,9 @@ class FrankMeislerGalleryApp {
       const urlRoom = resolveRoomAlias(params.get('room'));
       const urlView = params.get('view');
       const debugParam = params.get('debug');
-      this.isDebugMode = params.has('debug') && debugParam !== '0' && debugParam !== 'false';
+      const urlAutoReview =
+        urlView === 'review' ||
+        (params.has('debug') && debugParam !== '0' && debugParam !== 'false' && urlView !== 'gallery');
       const urlMaxPrice = params.get('maxPrice');
       if (urlMaxPrice !== null && urlMaxPrice !== '' && Number.isFinite(Number(urlMaxPrice)) && Number(urlMaxPrice) >= 0) {
         this.maxPrice = Number(urlMaxPrice);
@@ -249,14 +250,8 @@ class FrankMeislerGalleryApp {
         },
         onStep: (delta) => this.stepFolio(delta),
       });
-      if (this.isDebugMode) {
-        document.body.classList.add('debug-mode');
-        if (this.reviewModeBtn) {
-          this.reviewModeBtn.classList.remove('hidden');
-          this.reviewModeBtn.removeAttribute('aria-hidden');
-        }
-        this.reviewMode = new AssetReviewController(this);
-      }
+      this.reviewMode = new AssetReviewController(this);
+      this.syncReviewToggleButton(false);
 
       this.setProgress(75, `Opening the ${initialMeta.label} Gallery…`, `${this.catalog.byRoom.get(initialRoom).length} pieces at true scale`);
       this.loadRoom(initialRoom);
@@ -273,7 +268,7 @@ class FrankMeislerGalleryApp {
 
       this.bindEvents();
       this.bindMobileJoystick();
-      if (this.isDebugMode && urlView !== 'gallery') {
+      if (urlAutoReview) {
         this.enterReviewMode({
           scopeRoomId: urlRoom || 'all',
           startSku: params.get('sku') || null,
@@ -385,22 +380,29 @@ class FrankMeislerGalleryApp {
     return ASSET_VERSION;
   }
 
+  syncReviewToggleButton(isActive) {
+    if (!this.reviewModeBtn) return;
+    this.reviewModeBtn.classList.toggle('active', Boolean(isActive));
+    this.reviewModeBtn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+    this.reviewModeBtn.title = isActive
+      ? 'Return to 3D Store Gallery (V or Esc)'
+      : 'Switch to Lateral Model Review Stand (V)';
+    const fullEl = this.reviewModeBtn.querySelector('.hdr-label-full');
+    const shortEl = this.reviewModeBtn.querySelector('.hdr-label-short');
+    if (fullEl) fullEl.textContent = isActive ? 'STORE VIEW' : 'MODEL STAND';
+    if (shortEl) shortEl.textContent = isActive ? 'STORE' : 'STAND';
+  }
+
   enterReviewMode(opts = {}) {
-    if (!this.isDebugMode || !this.reviewMode) return;
+    if (!this.reviewMode) return;
     this.reviewMode.enter(opts);
-    if (this.reviewModeBtn) {
-      this.reviewModeBtn.classList.add('active');
-      this.reviewModeBtn.setAttribute('aria-pressed', 'true');
-    }
+    this.syncReviewToggleButton(true);
   }
 
   exitReviewMode() {
     if (!this.reviewMode?.active) return;
     this.reviewMode.exit();
-    if (this.reviewModeBtn) {
-      this.reviewModeBtn.classList.remove('active');
-      this.reviewModeBtn.setAttribute('aria-pressed', 'false');
-    }
+    this.syncReviewToggleButton(false);
   }
 
   getReviewModeStatus() {
@@ -1967,7 +1969,7 @@ class FrankMeislerGalleryApp {
       } else if (e.key === '/' || e.key === 'k') {
         e.preventDefault();
         this.openCatalogDrawer();
-      } else if (this.isDebugMode && (e.key === 'v' || e.key === 'V')) {
+      } else if (e.key === 'v' || e.key === 'V') {
         this.enterReviewMode();
       } else if (e.key === 'j' || e.key === 'J') {
         this.toggleRoomJumpMenu();
