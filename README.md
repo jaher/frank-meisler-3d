@@ -13,7 +13,7 @@ Live site: https://jaher.github.io/frank-meisler-3d/
 
 The gallery is modeled on the real Frank Meisler store in Old Jaffa: small
 vaulted rooms with whitewashed plaster, kurkar stone archways, arched niches,
-pedestals and drawer counters. The 310 unique models are spread across 18
+pedestals and drawer counters. The 307 unique models are spread across 18
 topic rooms, connected by real adjoining archways you walk through — the next
 room is preloaded, so there is no loading wait at the threshold. Windows on
 the left look out on Old Jaffa; the panels on the right are accurate mirrors.
@@ -42,7 +42,7 @@ above the chosen price.*
 
 ## Data
 
-`data/catalog.json` — the full product catalog (599 catalog rows, 310 unique
+`data/catalog.json` — the full product catalog (596 catalog rows, 307 unique
 models after de-duplicating the Russian-language listings) pulled from the
 site's WooCommerce Store API: name, price, categories, images and product URL.
 `dimensions_cm` is filled in by scraping each product page for its published
