@@ -62,7 +62,7 @@ jobs:
           # only "failed" never fires and the poll spins the full timeout
           # instead of failing fast.
           for attempt in 1 2 3 4 5; do
-            ID_TOKEN=$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=actions" | jq -r '.value // empty')
+            ID_TOKEN=$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=https://github.com/${GITHUB_REPOSITORY_OWNER}" | jq -r '.value // empty')
             if [ -z "${ID_TOKEN}" ] || [ "${ID_TOKEN}" = "null" ]; then
               echo "ERROR: failed to obtain OIDC id_token"
               exit 1
