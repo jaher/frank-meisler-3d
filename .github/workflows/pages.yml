@@ -55,29 +55,37 @@ jobs:
           fi
 
           # Create the Pages deployment, retrying transient backend failures
-          # (status "deployment_failed" right after creation, seen 2026-12-19).
-          # Note the API status vocabulary: deployment_in_progress / succeed /
-          # deployment_failed -- matching only "failed" never fires and the
-          # poll spins the full timeout instead of failing fast.
-          for attempt in 1 2 3; do
+          # (status "deployment_failed" right after creation, and HTTP 400 on
+          # creation while a previous deployment is still settling; both seen
+          # 2026-12-19). Note the API status vocabulary:
+          # deployment_in_progress / succeed / deployment_failed -- matching
+          # only "failed" never fires and the poll spins the full timeout
+          # instead of failing fast.
+          for attempt in 1 2 3 4 5; do
             ID_TOKEN=$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=actions" | jq -r '.value // empty')
             if [ -z "${ID_TOKEN}" ] || [ "${ID_TOKEN}" = "null" ]; then
               echo "ERROR: failed to obtain OIDC id_token"
               exit 1
             fi
 
-            DEPLOY_JSON=$(curl -fsS -X POST \
+            HTTP_CODE=$(curl -sS -o /tmp/deploy.json -w '%{http_code}' -X POST \
               -H "Authorization: Bearer ${GH_TOKEN}" \
               -H "Accept: application/vnd.github+json" \
               "https://api.github.com/repos/${GITHUB_REPOSITORY}/pages/deployments" \
               -d "{\"artifact_id\": ${ARTIFACT_ID}, \"pages_build_version\": \"${GITHUB_SHA}\", \"oidc_token\": \"${ID_TOKEN}\"}")
-            echo "${DEPLOY_JSON}"
+            DEPLOY_JSON=$(cat /tmp/deploy.json)
+            echo "attempt ${attempt}: create deployment HTTP ${HTTP_CODE}: ${DEPLOY_JSON}"
+            if [ "${HTTP_CODE}" -lt 200 ] || [ "${HTTP_CODE}" -ge 300 ]; then
+              sleep 20
+              continue
+            fi
             DEPLOY_ID=$(echo "${DEPLOY_JSON}" | jq -r '.id // ((.status_url // "") | split("/") | last) // empty')
             if [ -z "${DEPLOY_ID}" ] || [ "${DEPLOY_ID}" = "null" ]; then
               echo "ERROR: failed to parse deployment id from response"
               exit 1
             fi
 
+            DEPLOY_FAILED=0
             for i in $(seq 1 30); do
               STATUS_JSON=$(curl -fsS -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${GITHUB_REPOSITORY}/pages/deployments/${DEPLOY_ID}")
               STATUS=$(echo "${STATUS_JSON}" | jq -r '.status // empty')
@@ -91,16 +99,16 @@ jobs:
                   ;;
                 error|failed|deployment_failed)
                   echo "${STATUS_JSON}"
-                  DEPLOY_FAILED=1; break
+                  DEPLOY_FAILED=1
+                  break
                   ;;
               esac
               sleep 10
             done
-            if [ "${DEPLOY_FAILED:-0}" != "1" ]; then
+            if [ "${DEPLOY_FAILED}" != "1" ]; then
               echo "attempt ${attempt}: deployment did not finish within 5 minutes"
             fi
-            DEPLOY_FAILED=0
-            if [ "${attempt}" != "3" ]; then sleep 15; fi
+            sleep 15
           done
           echo "ERROR: Pages deployment failed after retries"
           exit 1
