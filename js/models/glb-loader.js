@@ -18,7 +18,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261217-02';
+import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261219-01';
+import { BASE_CENTER_OFFSETS } from './base-centers.js?v=20261219-01';
 
 const DRACO_DECODER_PATH = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 
@@ -1702,11 +1703,24 @@ function fitCloneIntoContainer(container, masterScene, product, lodLevel) {
     }
     const center = new THREE.Vector3();
     box.getCenter(center);
+    const finalSize = new THREE.Vector3();
+    box.getSize(finalSize);
+    // Center base-plate sculptures by their BASE footprint, not the full
+    // bbox: figure overhang (lion head/tail, frog cigar) otherwise pushes
+    // the marble base visibly off-center on the stand. Offsets are
+    // precomputed from LOD0 geometry (scripts/audit_base_centering.py),
+    // normalized by height, and absent for baseless/wall pieces.
+    const baseOff = BASE_CENTER_OFFSETS[skuToFilename(product?.sku)];
+    if (baseOff) {
+      center.x += baseOff[0] * finalSize.y;
+      center.z += baseOff[1] * finalSize.y;
+    }
+    container.userData.baseCenterOffset = baseOff
+      ? [baseOff[0] * finalSize.y, baseOff[1] * finalSize.y]
+      : null;
     clone.position.x -= center.x;
     clone.position.z -= center.z;
     clone.position.y -= box.min.y;
-    const finalSize = new THREE.Vector3();
-    box.getSize(finalSize);
     container.userData.actualSize = finalSize;
   }
 

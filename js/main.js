@@ -14,7 +14,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
-import { buildGalleryEnvironment } from './shaders.js?v=20261217-02';
+import { buildGalleryEnvironment } from './shaders.js?v=20261219-01';
 import {
   WINGS,
   ROOM_META_MAP,
@@ -23,15 +23,15 @@ import {
   isProductWithinMaxPrice,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261217-02';
-import { setTextureAnisotropy } from './pbr-textures.js?v=20261217-02';
+} from './catalog.js?v=20261219-01';
+import { setTextureAnisotropy } from './pbr-textures.js?v=20261219-01';
 import {
   buildGalleryRoom,
   WALL_THICK,
   prewarmRoomLabelMaterials,
   disposeLabelMaterialsExcept,
   areArchPbrTexturesLoaded,
-} from './gallery.js?v=20261217-02';
+} from './gallery.js?v=20261219-01';
 import {
   buildSculptureForProduct,
   buildNeighborSculptureForProduct,
@@ -54,20 +54,20 @@ import {
   getGlbMemoryStats,
   getMemoryProfile,
   setModelAnisotropy,
-} from './models/index.js?v=20261217-02';
-import { FirstPersonWalkthrough, PLAYER_EYE_HEIGHT } from './walkthrough.js?v=20261217-02';
-import { ProductFolioModal } from './product-folio.js?v=20261217-02';
-import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261217-02';
+} from './models/index.js?v=20261219-01';
+import { FirstPersonWalkthrough, PLAYER_EYE_HEIGHT } from './walkthrough.js?v=20261219-01';
+import { ProductFolioModal } from './product-folio.js?v=20261219-01';
+import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261219-01';
 import {
   configureProductImagePrefetch,
   prefetchRoomProductImages,
   prefetchProductImmediate,
   evictProductImagesExcept,
   getProductImagePrefetchStats,
-} from './product-image-prefetch.js?v=20261217-02';
-import { AssetReviewController } from './asset-review.js?v=20261217-02';
+} from './product-image-prefetch.js?v=20261219-01';
+import { AssetReviewController } from './asset-review.js?v=20261219-01';
 
-export const ASSET_VERSION = '20261217-02';
+export const ASSET_VERSION = '20261219-01';
 
 const ORDERED_ROOM_IDS = Array.from(ROOM_META_MAP.keys());
 
