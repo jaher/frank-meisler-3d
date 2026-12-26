@@ -18,8 +18,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261226-08';
-import { BASE_CENTER_OFFSETS } from './base-centers.js?v=20261226-08';
+import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261226-09';
+import { BASE_CENTER_OFFSETS } from './base-centers.js?v=20261226-09';
 
 const DRACO_DECODER_PATH = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 
@@ -158,6 +158,10 @@ function enforceFullResBudget(pinnedKeys = new Set(), reserveBytes = 0, reserveC
   const evictable = [];
   for (const [k, rec] of _fullResCache.entries()) {
     if (pinnedKeys.has(k) || (_focusedSkuKey && k === _focusedSkuKey)) continue;
+    // Pin only for the duration of an active fade, even if the camera
+    // turns away. A background request retries after the last frame.
+    const peers = _skuContainers.get(k);
+    if (peers && Array.from(peers).some(c => c.userData.detailBlendActive)) continue;
     // The reservation of a pending request counts against the same
     // budget as a resident asset. Its completion checks record identity.
     if (rec.scene || rec.promise) {

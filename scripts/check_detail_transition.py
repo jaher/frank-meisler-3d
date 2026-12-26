@@ -145,7 +145,7 @@ CAPTURE = """async sku => {
 }"""
 
 
-def run(args, p):
+def open_gallery(args, p):
     errors = []
     flags = ["--ignore-gpu-blocklist", "--enable-gpu", "--disable-dev-shm-usage"]
     if os.environ.get("VK_ICD_FILENAMES"):
@@ -197,6 +197,11 @@ def run(args, p):
     )
     page.wait_for_function("window.galleryApp?.isLoaded")
 
+    return browser, page, errors
+
+
+def run(args, p):
+    browser, page, errors = open_gallery(args, p)
     info = page.evaluate("""async()=>{
         const a=galleryApp;
         await a.currentRoom.readyPromise;

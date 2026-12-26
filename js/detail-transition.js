@@ -24,9 +24,13 @@ export class DetailTransition {
     this.mix.enabled=false;
     composer.addPass(this.mix);
   }
+  releaseActive() {
+    for (const c of this.active.keys()) delete c.userData.detailBlendActive;
+    this.active.clear();
+  }
   reset(room) {
     this.room=room;
-    this.active.clear();
+    this.releaseActive();
     this.waiting.clear();
     this.seen = new WeakMap();
     this.target?.dispose();
@@ -47,12 +51,12 @@ export class DetailTransition {
       const old=this.seen.get(c);
       const mesh=c.children[0];
       if(!mesh || entry.priceHidden || !c.visible || !data.glbLoaded) {
-        this.seen.delete(c); this.active.delete(c); this.waiting.delete(c);
+        this.seen.delete(c); if (this.active.delete(c)) delete data.detailBlendActive; this.waiting.delete(c);
         continue;
       }
       if(old?.mesh===mesh) continue;
       this.seen.set(c,{mesh,level:data.lodLevel,rot:data.revolveTarget});
-      this.active.delete(c);this.waiting.delete(c);
+      if (this.active.delete(c)) delete data.detailBlendActive;this.waiting.delete(c);
       // Reduced meshes remain in the room cache for its entire lifetime.
       // Demoted full-detail meshes can already be GPU-disposed.
       if(old?.level!==1 || data.lodLevel!==0) continue;
@@ -65,6 +69,9 @@ export class DetailTransition {
     const now=performance.now();
     if(!this.active.size && this.waiting.size) {
       [this.active,this.waiting]=[this.waiting,this.active];
+      // Eviction must not discard the new mesh midway through the blend.
+      // Waiting items still display only their cached low-detail mesh.
+      for (const c of this.active.keys()) c.userData.detailBlendActive=true;
       this.start=now;this.phase=0;
     } else if (this.active.size) {
       this.phase=Math.min(this.phase+.067,(now-this.start)/320,1);
@@ -117,7 +124,7 @@ export class DetailTransition {
       this.mix.enabled=false;
       swap(this.waiting,false);
     }
-    if(this.phase>=1) this.active.clear();
+    if(this.phase>=1) this.releaseActive();
     app.requestRender();
   }
 }
