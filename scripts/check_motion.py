@@ -56,7 +56,10 @@ RECORD = """async ({sku, steps, kind}) => {
         } else {
           cam.position.copy(arm).applyAxisAngle(up,(t-.5)*.32).add(entry.focusTarget);
           cam.lookAt(entry.focusTarget);
-          cam.fov = fov+(54-fov)*(1-t)**2;
+          // The gallery walking lens is already too tight for some displays.
+          // Start at least 8% wider than the measured focus lens.
+          const start = Math.max(54, 1.08*fov);
+          cam.fov = fov+(start-fov)*(1-t)**2;
           app.updateFocusOffset();
         }
         app.targetFov = cam.fov;
@@ -89,7 +92,12 @@ RECORD = """async ({sku, steps, kind}) => {
           levels:items.map(i=>i.sculpture.userData.lodLevel).join(''),
           data:app.canvas.toDataURL('image/png').split(',')[1]
         });
-        if (quiet === 4 || frames.length === steps + 102) {
+        // A fast phone viewport can use up 102 extra frames before
+        // the first decode returns. Allow up to eight seconds on those
+        // runs, still bounding the PNG buffer and requiring a quiet tail.
+        const expired = frames.length >= steps + 102 &&
+          (frames.length >= steps + 350 || performance.now() - started >= 8000);
+        if (quiet === 4 || expired) {
           app.renderFrame = original;
           resolve();
         } else app.requestRender();
@@ -110,7 +118,7 @@ def check_image(rgb):
 def check_sequence(rows, steps, count):
     """Check the camera sweep and the full tail of visible detail transitions."""
 
-    if not steps + 7 <= len(rows) <= steps + 102:
+    if not steps + 7 <= len(rows) <= steps + 350:
         raise ValueError("incomplete capture")
     last_busy_tick = None
     for index, row in enumerate(rows):
@@ -200,6 +208,15 @@ def check_sequence(rows, steps, count):
     }
 
 
+def check_zoom(rows):
+    """Check effective zoom from the vertical projection scale."""
+    scales = np.asarray([row["camera"][21] for row in rows])
+    if not np.all(np.isfinite(scales)) or np.any(scales <= 0):
+        raise ValueError("invalid projection scale")
+    if scales[-1] <= scales[0] or np.min(np.diff(scales)) < -1e-8:
+        raise ValueError("orbit must approach the fitted lens without overzoom")
+
+
 def record(page, args, sku, kind, count):
     dest = args.output / kind
     dest.mkdir()
@@ -225,6 +242,8 @@ def record(page, args, sku, kind, count):
     page.evaluate("delete window.motionFrames")
     (dest / "frames.json").write_text(json.dumps(rows, indent=2))
     boundary = check_sequence(rows, args.steps, count)
+    if kind == "orbit":
+        check_zoom(rows)
     (dest / "boundary.json").write_text(json.dumps(boundary, indent=2))
     print(args.room, sku, kind, len(rows), sum(r["bytes"] for r in rows), flush=True)
 

@@ -1,4 +1,4 @@
-import { loadDoorwayDisplays } from './models/glb-loader.js?v=20261226-11';
+import { loadDoorwayDisplays } from './models/glb-loader.js?v=20261226-12';
 /**
  * Frank Meisler 3D Fine Art Gallery — Main Interactive Application (100% PBR + Mezzanine)
  *
@@ -11,12 +11,12 @@ import { loadDoorwayDisplays } from './models/glb-loader.js?v=20261226-11';
  */
 
 import * as THREE from 'three';
-import { DetailTransition } from './detail-transition.js?v=20261226-11';
+import { DetailTransition } from './detail-transition.js?v=20261226-12';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
-import { buildGalleryEnvironment } from './shaders.js?v=20261226-11';
+import { buildGalleryEnvironment } from './shaders.js?v=20261226-12';
 import {
   WINGS,
   ROOM_META_MAP,
@@ -25,15 +25,15 @@ import {
   isProductWithinMaxPrice,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261226-11';
-import { setTextureAnisotropy } from './pbr-textures.js?v=20261226-11';
+} from './catalog.js?v=20261226-12';
+import { setTextureAnisotropy } from './pbr-textures.js?v=20261226-12';
 import {
   buildGalleryRoom,
   WALL_THICK,
   prewarmRoomLabelMaterials,
   disposeLabelMaterialsExcept,
   areArchPbrTexturesLoaded,
-} from './gallery.js?v=20261226-11';
+} from './gallery.js?v=20261226-12';
 import {
   buildSculptureForProduct,
   buildNeighborSculptureForProduct,
@@ -56,20 +56,20 @@ import {
   getGlbMemoryStats,
   getMemoryProfile,
   setModelAnisotropy,
-} from './models/index.js?v=20261226-11';
-import { FirstPersonWalkthrough, PLAYER_EYE_HEIGHT } from './walkthrough.js?v=20261226-11';
-import { ProductFolioModal } from './product-folio.js?v=20261226-11';
-import { initPomSystem, getPomStatus, setPomMode } from './pom-shader.js?v=20261226-11';
+} from './models/index.js?v=20261226-12';
+import { FirstPersonWalkthrough, PLAYER_EYE_HEIGHT } from './walkthrough.js?v=20261226-12';
+import { ProductFolioModal } from './product-folio.js?v=20261226-12';
+import { initPomSystem, getPomStatus, setPomMode } from './pom-shader.js?v=20261226-12';
 import {
   configureProductImagePrefetch,
   prefetchRoomProductImages,
   prefetchProductImmediate,
   evictProductImagesExcept,
   getProductImagePrefetchStats,
-} from './product-image-prefetch.js?v=20261226-11';
-import { AssetReviewController } from './asset-review.js?v=20261226-11';
+} from './product-image-prefetch.js?v=20261226-12';
+import { AssetReviewController } from './asset-review.js?v=20261226-12';
 
-export const ASSET_VERSION = '20261226-11';
+export const ASSET_VERSION = '20261226-12';
 
 const ORDERED_ROOM_IDS = Array.from(ROOM_META_MAP.keys());
 
@@ -1627,9 +1627,21 @@ class FrankMeislerGalleryApp {
       reach = 0;
     const plaque = entry.labelMesh?.parent;
     const ends = [];
+    const centered = eyes.length;
+    // A short side view can put a hand outside the viewport, or a
+    // head under the controls. Fit the same inspection arc as check_motion.
+    for (let i = 0; i < centered; i++) {
+      for (const angle of [-0.16, 0.16]) {
+        eyes.push(
+          eyes[i].clone().sub(entry.focusTarget).applyAxisAngle(THREE.Object3D.DEFAULT_UP, angle).add(entry.focusTarget)
+        );
+      }
+    }
+    const cards = [];
+    const sweep = { left: Infinity, right: -Infinity, bottom: Infinity, top: -Infinity };
     plaque?.updateWorldMatrix(true, true);
     sculpture.updateWorldMatrix(true, true);
-    for (const eye of eyes) {
+    for (const [index, eye] of eyes.entries()) {
       const view = new THREE.Matrix4()
         .lookAt(eye, entry.focusTarget, THREE.Object3D.DEFAULT_UP)
         .setPosition(eye)
@@ -1642,11 +1654,17 @@ class FrankMeislerGalleryApp {
         if (!mesh.isMesh) return;
         localToView.multiplyMatrices(view, mesh.matrixWorld);
         const positions = mesh.geometry.attributes.position;
+        // Affine model-to-view transform, then perspective divide. Read
+        // through BufferAttribute for both normalized and interleaved data.
+        const a = localToView.elements;
         for (let i = 0; i < positions.count; i++) {
-          point.fromBufferAttribute(positions, i).applyMatrix4(localToView);
-          if (point.z >= 0) continue;
-          const x = point.x / (-point.z * aspect);
-          const y = point.y / -point.z;
+          const u = positions.getX(i),
+            v = positions.getY(i),
+            w = positions.getZ(i);
+          const depth = -(a[2] * u + a[6] * v + a[10] * w + a[14]);
+          if (depth <= 0) continue;
+          const x = (a[0] * u + a[4] * v + a[8] * w + a[12]) / (depth * aspect);
+          const y = (a[1] * u + a[5] * v + a[9] * w + a[13]) / depth;
           left = Math.min(left, x);
           right = Math.max(right, x);
           bottom = Math.min(bottom, y);
@@ -1672,15 +1690,25 @@ class FrankMeislerGalleryApp {
             back = Math.max(back, y);
           }
         }
-        if (Number.isFinite(front) && front > 0 && back > 0)
-          ends.push({
-            front,
-            leftX,
-            rightX,
-            x: Math.max(rightX, -leftX),
-            inner: Math.max(leftX, -rightX),
-            back,
-          });
+        if (Number.isFinite(front) && front > 0 && back > 0) {
+          cards.push({ leftX, rightX, front, back });
+          if (index < centered)
+            ends.push({
+              front,
+              leftX,
+              rightX,
+              x: Math.max(rightX, -leftX),
+              inner: Math.max(leftX, -rightX),
+              back,
+            });
+        }
+      }
+      if (index >= centered) {
+        sweep.left = Math.min(sweep.left, left);
+        sweep.right = Math.max(sweep.right, right);
+        sweep.bottom = Math.min(sweep.bottom, bottom);
+        sweep.top = Math.max(sweep.top, top);
+        continue;
       }
       if (right > left || top > bottom) {
         minX = Math.min(minX, left);
@@ -1698,8 +1726,30 @@ class FrankMeislerGalleryApp {
     const focusFill =
       entry.product.sku === 'C021' ? 0.77 : ['C100A', 'C100B', 'F140'].includes(entry.product.sku) ? 0.78 : 1;
     const original = Math.max(3, toDegrees(tangent), Math.min(fov * focusFill, toDegrees(minSpan * focusFill)));
+    // Preserve optical magnification. Each projected edge bounds a
+    // feasible lens shift. Meet all of them with the smallest displacement
+    // while keeping the focused card either entirely in or entirely below.
+    const inspect = fov => {
+      if (cards.length !== eyes.length) return fov;
+      const t = Math.tan(THREE.MathUtils.degToRad(fov / 2));
+      const x0 = Math.max(-0.18, -0.9 - minX / t, -0.965 - sweep.left / t);
+      const x1 = Math.min(0.18, 0.9 - maxX / t, 0.965 - sweep.right / t);
+      const y0 = Math.max(-0.28, -0.9 - minY / t, -0.965 - sweep.bottom / t);
+      const y1 = Math.min(0.28, topLimit - Math.max(maxY, sweep.top) / t);
+      const include = ends.some(e => e.front / t - this.focusRise < 1 && e.inner < t);
+      const left = include ? Math.max(x0, -0.982 - Math.min(...cards.map(c => c.leftX)) / t) : x0;
+      const right = include ? Math.min(x1, 0.982 - Math.max(...cards.map(c => c.rightX)) / t) : x1;
+      const low = include ? Math.max(y0, Math.max(...cards.map(c => c.back)) / t - 0.982) : y0;
+      const high = include ? y1 : Math.min(y1, Math.min(...cards.map(c => c.front)) / t - 1.009);
+      if (left <= right + 1e-8 && low <= high + 1e-8) {
+        this.focusPan = THREE.MathUtils.clamp(this.focusPan, left, right);
+        this.focusRise = THREE.MathUtils.clamp(this.focusRise, low, high);
+      }
+      return fov;
+    };
     const current = Math.tan(THREE.MathUtils.degToRad(original / 2));
-    if (!ends.some(e => Math.max(e.front, e.inner) < current && Math.max(e.back, e.x) > current)) return original;
+    if (!ends.some(e => Math.max(e.front, e.inner) < current && Math.max(e.back, e.x) > current))
+      return inspect(original);
     // Try the least change to the lens that fits the product above its label.
     // For a given shift the product edges give a lower bound on tan(fov/2).
     let best = Infinity,
@@ -1751,7 +1801,7 @@ class FrankMeislerGalleryApp {
         }
       }
     }
-    return toDegrees(fit);
+    return inspect(toDegrees(fit));
   }
 
   zoomToEntry(entry) {

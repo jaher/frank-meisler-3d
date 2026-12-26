@@ -3,7 +3,7 @@
 import unittest
 
 import numpy as np
-from check_motion import check_image, check_sequence
+from check_motion import check_image, check_sequence, check_zoom
 
 
 class ClipTest(unittest.TestCase):
@@ -32,6 +32,37 @@ class ClipTest(unittest.TestCase):
     def test_continuity(self):
         self.assertEqual(check_sequence(self.rows, 20, 2)["final_active"], [])
         self.assertEqual(check_sequence(self.rows, 20, 2)["extra_frames"], 1)
+
+    def test_orbit_zoom(self):
+        def rows(*angles):
+            return [
+                {"camera": [0] * 21 + [1 / np.tan(np.deg2rad(a / 2))] + [0] * 10}
+                for a in angles
+            ]
+
+        check_zoom(rows(92, 92, 87, 85, 85))
+        check_zoom(rows(54, 37, 9, 7))
+        for angles in [(54, 71, 85), (91, 84, 85), (85, 85), (90, np.nan)]:
+            with self.subTest(angles=angles), self.assertRaises(ValueError):
+                check_zoom(rows(*angles))
+
+    def test_fast_capture_waits_for_deferred_load(self):
+        rows = self.rows[:23]
+        for i in range(23, 190):
+            rows.append(
+                dict(
+                    self.rows[-1],
+                    index=i,
+                    elapsed=990 + (i - 22) * 30,
+                    streamTick=990 + (i - 22) * 30,
+                    pending=int(i < 186),
+                )
+            )
+        with self.assertRaisesRegex(ValueError, "final hold"):
+            check_sequence(rows[:122], 20, 2)
+        self.assertEqual(check_sequence(rows, 20, 2)["extra_frames"], 164)
+        with self.assertRaisesRegex(ValueError, "incomplete capture"):
+            check_sequence(rows * 2, 20, 2)
 
     def test_quiet_hold(self):
         for key, value in [("pending", 1), ("waiting", ["y"]), ("levels", "10")]:
