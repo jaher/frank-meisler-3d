@@ -16,7 +16,7 @@
  */
 
 import * as THREE from 'three';
-import { formatPrice, formatDims } from './catalog.js?v=20261226-04';
+import { formatPrice, formatDims } from './catalog.js?v=20261226-05';
 import {
   getPhotoPBRTextures,
   areArchPbrTexturesLoaded,
@@ -28,8 +28,8 @@ import {
   getPatinatedBronzeTextures,
   getEbonizedWalnutTextures,
   getTextureAnisotropy,
-} from './pbr-textures.js?v=20261226-04';
-import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261226-04';
+} from './pbr-textures.js?v=20261226-05';
+import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261226-05';
 
 export { areArchPbrTexturesLoaded };
 
@@ -4471,20 +4471,238 @@ export function buildGalleryRoom({
     root.add(ribMesh);
   }
 
-  // Charming convex boutique corner mirror tucked high in the North-East vault corner (ref1.jpg upper center, clear of doorway sign!)
+  // Ref 1 shows the plaster springing curving into the wall immediately
+  // under the convex mirror. Leave space for both rails and the door trim.
+  const spring = new THREE.Shape();
+  spring.moveTo(.014,1.772);
+  spring.bezierCurveTo(-.092,1.792,-.094,1.932,-.094,2.115);
+  spring.lineTo(-.094,2.606);
+  spring.lineTo(.014,2.606);
+  spring.closePath();
+  const corbelGeo = new THREE.ExtrudeGeometry(spring,{
+    depth:.238,curveSegments:20,bevelThickness:.014,bevelSize:.014,bevelSegments:6,
+  });
+  const shoulder=new THREE.Mesh(applyBoxUVs(corbelGeo,1/1.65),sharedPlasterMat);
+  shoulder.name='corner-plaster-spring';
+  shoulder.receiveShadow=true;
+  shoulder.position.set(width/2,0,-depth/2-.001);
+  root.add(shoulder);
+
+  // Follow the short painted conduit and wall box at left of the mirror
+  // in ref1. Only visible hardware is represented.
+  const service=new THREE.Group();
+  service.position.set(width/2,0,-depth/2);
+  const casing=(x,y,z,w,h,d,r,mat)=>{
+    const part=new THREE.Mesh(createBeveledBoxGeometry(w,h,d,r,2,1.5),mat);
+    part.position.set(x,y,z);
+    service.add(part);
+  };
+  casing(-.346,2.345,.017,.046,.097,.035,.002,mats.creamLacquer);
+  casing(-.346,2.359,.035,.037,.013,.002,.0007,mats.satinBronzeHardware);
+  casing(-.346,2.320,.035,.039,.031,.003,.001,mats.creamMolding);
+  casing(-.346,2.501,.006,.017,.221,.014,.001,mats.creamMolding);
+  casing(-.233,2.610,.006,.252,.016,.014,.001,mats.creamMolding);
+  casing(-.113,2.610,.082,.014,.016,.155,.001,mats.creamMolding);
+  casing(-.113,2.577,.151,.014,.063,.016,.001,mats.creamMolding);
+  root.add(service);
+
+  // The Jaffa corner mirror (ref1) is a shallow convex disc with a dark
+  // rolled rim. Sample the actual room, not the unrelated studio HDR.
   const mirrorGrp = new THREE.Group();
-  mirrorGrp.position.set(width * 0.5 - 0.30, 2.74, -depth * 0.5 + 0.30);
-  mirrorGrp.lookAt(0, 1.35, 0);
-  const convexMirror = new THREE.Mesh(
-    new THREE.SphereGeometry(0.19, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.36),
-    mats.alcoveMirror
-  );
-  convexMirror.rotateX(Math.PI / 2);
-  mirrorGrp.add(convexMirror);
-  const mirrorRim = new THREE.Mesh(new THREE.TorusGeometry(0.172, 0.011, 8, 24), mats.wroughtIron);
-  mirrorRim.position.z = 0.075;
-  mirrorGrp.add(mirrorRim);
+  mirrorGrp.name = 'corner-security-mirror';
+  mirrorGrp.position.set(width / 2 - .262, 2.362, -depth / 2 + .274);
+  mirrorGrp.lookAt(0,.47,.38);
+  const aperture = .157;
+  const radius = .256;
+  const center = Math.sqrt(radius*radius - aperture*aperture);
+  const dome = new THREE.SphereGeometry(radius,64,16,0,Math.PI*2,0,Math.asin(aperture/radius));
+  dome.rotateX(Math.PI/2).translate(0,0,-center);
+  const face = new THREE.Mesh(dome, mats.alcoveMirror);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(aperture,.009,10,56), mats.wroughtIron);
+  const back = new THREE.Mesh(new THREE.CylinderGeometry(aperture,aperture-.01,.016,56), mats.satinBronzeHardware);
+  back.rotateX(Math.PI/2);
+  back.position.z = -.009;
+  mirrorGrp.add(face,rim,back);
+  // Back stay and service cable seen under the small camera in ref1.
+  const mount = new THREE.Group();
+  const link=(start,end,r,mat)=>{
+    const a=new THREE.Vector3(...start),b=new THREE.Vector3(...end);
+    const p=new THREE.Mesh(new THREE.CylinderGeometry(r,r,a.distanceTo(b),r>.013 ? 32:12),mat);
+    p.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),b.clone().sub(a).normalize());
+    p.position.lerpVectors(a,b,.5);
+    mount.add(p);
+  };
+  const seat = d => mirrorGrp.worldToLocal(new THREE.Vector3(width/2-.108-d,2.512,-depth/2+.151)).toArray();
+  link(seat(0),seat(.016),.034,mats.satinBronzeHardware);
+  link(seat(.015),[0,.095,-.135],.013,mats.satinBronzeHardware);
+  link([0,.095,-.135],[0,0,-.01],.014,mats.satinBronzeHardware);
+  link([0,0,-.036],[0,0,-.011],.034,mats.satinBronzeHardware);
+  link([0,.095,-.135],[0,.245,-.104],.011,mats.creamLacquer);
+  const cable=new THREE.CatmullRomCurve3([[0,.244,-.097],[-.05,.21,-.12],[-.038,.196,-.133],[.011,.185,-.151],[0,.175,-.14],seat(.011)].map(p=>new THREE.Vector3(...p)));
+  mount.add(new THREE.Mesh(new THREE.TubeGeometry(cable,18,.003,8,false),mats.wroughtIron));
+  link([0,.242,-.116],[0,.242,-.058],.04,mats.creamLacquer);
+  const hood = new THREE.Mesh(new THREE.SphereGeometry(.04,32,12,0,Math.PI*2,0,1.29),mats.creamLacquer);
+  hood.rotateX(Math.PI/2);
+  hood.position.set(0,.242,-.068);
+  mount.add(hood);
+  link([0,.242,-.047],[0,.242,-.033],.026,mats.creamLacquer);
+  link([0,.242,-.034],[0,.242,-.024],.018,mats.wroughtIron);
+  const lens = new THREE.Mesh(new THREE.SphereGeometry(.013,24,12),mats.alcoveMirror);
+  lens.position.set(0,.242,-.033);
+  mount.add(lens);
+  mirrorGrp.add(mount);
   root.add(mirrorGrp);
+
+  const probeMat = new THREE.ShaderMaterial({
+    name: 'JaffaConvexSilver',
+    uniforms: {roomProbe:{value:null}},
+    vertexShader: `
+      varying vec3 worldPos;
+      varying vec3 worldNormal;
+      void main() {
+        worldPos=(modelMatrix*vec4(position,1.)).xyz;
+        worldNormal=mat3(modelMatrix)*normal;
+        gl_Position=projectionMatrix*viewMatrix*vec4(worldPos,1.);
+      }`,
+    fragmentShader: `
+      uniform highp samplerCube roomProbe;
+      varying vec3 worldPos;
+      varying vec3 worldNormal;
+      void main() {
+        vec3 n=normalize(worldNormal);
+        vec3 incident=normalize(worldPos-cameraPosition);
+        vec3 reflected=reflect(incident,n);
+        vec3 reflectedRoom=textureCube(roomProbe,reflected).rgb;
+        float grazing=pow(1.-clamp(dot(-incident,n),0.,1.),5.);
+        gl_FragColor=vec4(reflectedRoom*mix(vec3(.90,.91,.88),vec3(.99),grazing),1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  ownedMaterials.push(probeMat);
+  let roomProbe, probeDirty=true, captures=0, cost=0;
+  let filterTimer=null, lastFilter=null;
+  // On desktop only, retain the original all-visible capture while the
+  // price slider hides items. The extra target is freed upon restoration.
+  const canRetainFull = !isMobile && (!navigator.deviceMemory || navigator.deviceMemory>4);
+  let fullProbe=null, restores=0;
+  const discardFull = () => {
+    fullProbe?.dispose();
+    fullProbe=null;
+  };
+  const visibilityKey = entries => entries.map(e=>e.priceHidden?'0':'1').join('');
+  const filterKey = () => [visibilityKey(interactables),
+    ...portals.map(p=>visibilityKey(p.neighborRoom?.interactables || []))].join('/');
+  const requestFilterCapture = () => {
+    // Do not block every pointer event with six scene renders. The
+    // gallery applies the filter synchronously to the active room, then
+    // its neighbors. Check all three masks when the slider has settled.
+    if(!roomProbe || !isActiveRoom)return;
+    if(!onTextureReady){probeDirty=true;return;}
+    clearTimeout(filterTimer);
+    filterTimer=setTimeout(()=>{
+      filterTimer=null;
+      if(lastFilter!==filterKey()) {
+        probeDirty=true;
+        onTextureReady();
+      }
+    },120);
+  };
+  const releaseProbe = () => {
+    clearTimeout(filterTimer);
+    filterTimer=null;
+    lastFilter=null;
+    discardFull();
+    face.material=mats.alcoveMirror;
+    probeMat.uniforms.roomProbe.value=null;
+    roomProbe?.dispose();
+    roomProbe=null;
+    probeDirty=true;
+  };
+  // The room is fixed in world space. Refresh the six faces when the room
+  // is mounted and when filter visibility changes. Motion of the viewer
+  // changes the reflected ray in the shader without another scene pass.
+  const captureProbe = (renderer,scene,camera) => {
+    if(!probeDirty || !isActiveRoom || !scene.environment || !areArchPbrTexturesLoaded())return;
+    face.updateWorldMatrix(true,false);
+    _pProj.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    if(!_pFrustum.setFromProjectionMatrix(_pProj).intersectsObject(face))return;
+    const mask = filterKey();
+    if (canRetainFull && mask.includes('0') && lastFilter && !lastFilter.includes('0')) {
+      fullProbe=roomProbe;
+      roomProbe=null;
+    } else if (fullProbe && !mask.includes('0')) {
+      probeMat.uniforms.roomProbe.value=fullProbe.texture;
+      roomProbe?.dispose();
+      roomProbe=fullProbe;
+      fullProbe=null;
+      lastFilter=mask;
+      probeDirty=false;
+      cost=0;
+      restores++;
+      return;
+    }
+    roomProbe ??= new THREE.WebGLCubeRenderTarget(512,{
+      type:isWebGL2 ? THREE.HalfFloatType : THREE.UnsignedByteType,
+      minFilter:THREE.LinearMipmapLinearFilter,generateMipmaps:true,
+    });
+    const camera360=new THREE.CubeCamera(.025,22,roomProbe);
+    camera360.position.set(0,0,(radius-center)*.5).applyMatrix4(face.matrixWorld);
+    const hidden = new Map();
+    const setVisible=(o,v)=>{if(o){hidden.set(o,o.visible);o.visible=v;}};
+    const shadows=renderer.shadowMap.needsUpdate;
+    const previousTarget=renderer.getRenderTarget();
+    const activeFace=renderer.getActiveCubeFace();
+    const mipLevel=renderer.getActiveMipmapLevel();
+    const xr=renderer.xr.enabled;
+    try {
+      setVisible(mirrorGrp,false);
+      setVisible(eastAlcoveMirror?.mesh,false);
+      setVisible(alcoveFallbackMesh,true);
+      for(const portal of portals){
+        setVisible(portal.neighborRoom?.root || portal.previewGroup,true);
+      }
+      // A pending update belongs to the current room. Let the first
+      // cube face build the shadow map, then restore the flag for the
+      // main view, whose portal visibility can differ.
+      const begin=performance.now();
+      // In Three r170 the transmission prepass restores its framebuffer
+      // without the face index. That redirects every face containing glass
+      // to +X. Keep the explicit face from CubeCamera for those restores
+      // only, while retaining the full refractive pass for each face.
+      const bindTarget = renderer.setRenderTarget;
+      const generateMipmaps = roomProbe.texture.generateMipmaps;
+      let probeFace = 0;
+      renderer.setRenderTarget = function (target, index, level) {
+        if (target === roomProbe) {
+          if (index === undefined) index = probeFace;
+          else probeFace = index;
+        }
+        return bindTarget.call(this, target, index, level);
+      };
+      try {
+        camera360.update(renderer,scene);
+      } finally {
+        renderer.setRenderTarget = bindTarget;
+        roomProbe.texture.generateMipmaps = generateMipmaps;
+      }
+      cost=performance.now()-begin;
+      probeMat.uniforms.roomProbe.value=roomProbe.texture;
+      face.material=probeMat;
+      lastFilter=mask;
+      probeDirty=false;
+      captures++;
+    } finally {
+      renderer.xr.enabled=xr;
+      if (renderer.getRenderTarget() !== previousTarget ||
+          renderer.getActiveCubeFace() !== activeFace ||
+          renderer.getActiveMipmapLevel() !== mipLevel) {
+        renderer.setRenderTarget(previousTarget,activeFace,mipLevel);
+      }
+      hidden.forEach((v,o)=>o.visible=v);
+      renderer.shadowMap.needsUpdate=shadows;
+    }
+  };
 
   // 4. Mount Iconic Honey-Sandstone Storefront Window Arches + Portal-Culled Photorealistic Old Jaffa Outside Views!
   westWindows.forEach((win, wi) => {
@@ -5730,6 +5948,9 @@ export function buildGalleryRoom({
     if (!p) return;
     p.neighborRoom = neighborRoom || null;
     p.sharedWallMounted = Boolean(neighborRoom);
+    discardFull();
+    lastFilter=null;
+    probeDirty=true;
     if (p.farCap) p.farCap.visible = !neighborRoom;
   };
 
@@ -5793,6 +6014,7 @@ export function buildGalleryRoom({
   const setActiveMode = (active) => {
     isActiveRoom = Boolean(active);
     ensurePlanarMirror(isActiveRoom);
+    if (!isActiveRoom) releaseProbe();
     // Active room casts clean shadows from columns/counters; neighbor rooms skip shadow-casting to save shadow pass cost
     const allowColShadow = isActiveRoom && !isMegaRoom;
     for (const im of instancedMeshes) {
@@ -5835,7 +6057,13 @@ export function buildGalleryRoom({
     setActiveMode,
     get isActiveRoom() { return isActiveRoom; },
     getPortalStats,
-    renderMirrors: (renderer, scene, camera) => (eastAlcoveMirror ? eastAlcoveMirror.render(renderer, scene, camera) : false),
+    renderMirrors(renderer,scene,camera) {
+      // Neighbor promotion replaces readyPromise. Use the current load
+      // state so an early crossing cannot capture empty plinths.
+      if (this.modelsLoaded) captureProbe(renderer,scene,camera);
+      return eastAlcoveMirror ? eastAlcoveMirror.render(renderer,scene,camera) : false;
+    },
+    getProbeStats() { return {probeReady:!!this.modelsLoaded,probeDirty,captures,cost,restores,saved:!!fullProbe}; },
     // A sculpture behind the camera can still be visible through one of
     // the mirrored arch openings. Test the virtual image, then the ray's
     // intersection with the actual aperture, before discarding detail.
@@ -5887,9 +6115,11 @@ export function buildGalleryRoom({
         if (fx.group) fx.group.visible = anyVisible;
         if (fx.collider) fx.collider.disabled = !anyVisible;
       }
+      requestFilterCapture();
       return { visibleCount, totalCount: interactables.length };
     },
     dispose() {
+      releaseProbe();
       if (northPortal) northPortal.neighborRoom = null;
       if (southPortal) southPortal.neighborRoom = null;
       if (eastAlcoveMirror) {
