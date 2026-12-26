@@ -17,20 +17,20 @@ import {
   ROOM_META_MAP,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261226-01';
+} from './catalog.js?v=20261226-02';
 import {
   getArchMaterials,
   createClassicalRoundColumnGeos,
   createBeveledBoxGeometry,
-} from './gallery.js?v=20261226-01';
+} from './gallery.js?v=20261226-02';
 import {
   reviewSkuKey,
   loadReviewFullResSculpture,
   prefetchReviewSculpture,
   pruneReviewCacheExcept,
   disposeReviewAssets,
-} from './models/index.js?v=20261226-01';
-import { prefetchProductImmediate } from './product-image-prefetch.js?v=20261226-01';
+} from './models/index.js?v=20261226-02';
+import { prefetchProductImmediate } from './product-image-prefetch.js?v=20261226-02';
 
 const STAND_Y = 0.92;
 const DEFAULT_AZIMUTH = 0.24;
@@ -612,9 +612,12 @@ export class AssetReviewController {
     this.app.syncLightRig();
 
     if (this._savedCamState) {
-      this.app.camera.fov = this._savedCamState.fov || this.app.defaultFov;
+      // The device may have rotated in the studio.
+      const entry = this.app.focusedEntry;
+      const focusedFov = entry && this.app.getZoomFovForEntry(entry);
+      this.app.camera.fov = focusedFov || this._savedCamState.fov || this.app.defaultFov;
       this.app.camera.updateProjectionMatrix();
-      this.app.targetFov = this._savedCamState.targetFov || this.app.defaultFov;
+      this.app.targetFov = focusedFov || this._savedCamState.targetFov || this.app.defaultFov;
       this.app.walkthrough.pos.copy(this._savedCamState.pos);
       this.app.walkthrough.yaw = this._savedCamState.yaw;
       this.app.walkthrough.pitch = this._savedCamState.pitch;

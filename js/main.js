@@ -14,7 +14,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
-import { buildGalleryEnvironment } from './shaders.js?v=20261226-01';
+import { buildGalleryEnvironment } from './shaders.js?v=20261226-02';
 import {
   WINGS,
   ROOM_META_MAP,
@@ -23,15 +23,15 @@ import {
   isProductWithinMaxPrice,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261226-01';
-import { setTextureAnisotropy } from './pbr-textures.js?v=20261226-01';
+} from './catalog.js?v=20261226-02';
+import { setTextureAnisotropy } from './pbr-textures.js?v=20261226-02';
 import {
   buildGalleryRoom,
   WALL_THICK,
   prewarmRoomLabelMaterials,
   disposeLabelMaterialsExcept,
   areArchPbrTexturesLoaded,
-} from './gallery.js?v=20261226-01';
+} from './gallery.js?v=20261226-02';
 import {
   buildSculptureForProduct,
   buildNeighborSculptureForProduct,
@@ -54,20 +54,20 @@ import {
   getGlbMemoryStats,
   getMemoryProfile,
   setModelAnisotropy,
-} from './models/index.js?v=20261226-01';
-import { FirstPersonWalkthrough, PLAYER_EYE_HEIGHT } from './walkthrough.js?v=20261226-01';
-import { ProductFolioModal } from './product-folio.js?v=20261226-01';
-import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261226-01';
+} from './models/index.js?v=20261226-02';
+import { FirstPersonWalkthrough, PLAYER_EYE_HEIGHT } from './walkthrough.js?v=20261226-02';
+import { ProductFolioModal } from './product-folio.js?v=20261226-02';
+import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261226-02';
 import {
   configureProductImagePrefetch,
   prefetchRoomProductImages,
   prefetchProductImmediate,
   evictProductImagesExcept,
   getProductImagePrefetchStats,
-} from './product-image-prefetch.js?v=20261226-01';
-import { AssetReviewController } from './asset-review.js?v=20261226-01';
+} from './product-image-prefetch.js?v=20261226-02';
+import { AssetReviewController } from './asset-review.js?v=20261226-02';
 
-export const ASSET_VERSION = '20261226-01';
+export const ASSET_VERSION = '20261226-02';
 
 const ORDERED_ROOM_IDS = Array.from(ROOM_META_MAP.keys());
 
@@ -125,6 +125,7 @@ class FrankMeislerGalleryApp {
     this.canvas = document.getElementById('gallery-canvas');
     this.overlay = document.getElementById('loading-overlay');
     this.hud = document.getElementById('hud');
+    this.focusActions = document.getElementById('focus-actions');
     this.progressFill = document.getElementById('progress-fill');
     this.progressTrack = document.getElementById('progress-track');
     this.loadingStatus = document.getElementById('loading-status');
@@ -206,6 +207,15 @@ class FrankMeislerGalleryApp {
     this.pointerDownPos = { x: 0, y: 0 };
 
     this.init();
+  }
+
+  get focusedEntry() {
+    return this._focusedEntry;
+  }
+
+  set focusedEntry(entry) {
+    this._focusedEntry = entry;
+    this.hud.classList.toggle('is-focused', Boolean(entry));
   }
 
   setProgress(pct, status, detail) {
@@ -321,7 +331,12 @@ class FrankMeislerGalleryApp {
       priority: 0,
       immediate: true,
       isFocused: true,
-      onSwap: () => this.requestRender({ updateShadows: true }),
+      onSwap: () => {
+        if (this.focusedEntry === entry && !this.reviewMode?.active) {
+          this.targetFov = this.getZoomFovForEntry(entry);
+        }
+        this.requestRender({ updateShadows: true });
+      },
     });
   }
 
@@ -943,6 +958,7 @@ class FrankMeislerGalleryApp {
   }
 
   toggleRoomJumpMenu() {
+    if (this.focusedEntry && !this.reviewMode?.active) this.clearZoom();
     const open = this.roomJumpMenu.classList.toggle('hidden') === false;
     this.roomJumpBtn.setAttribute('aria-expanded', String(open));
     this.roomJumpBtn.classList.toggle('active', open);
@@ -1529,6 +1545,10 @@ class FrankMeislerGalleryApp {
   getZoomFovForEntry(entry) {
     const d = entry?.product?.dimensions_cm || {};
     const maxDim = Math.max(Number(d.height) || 0, Number(d.width) || 0, Number(d.length) || 0);
+    let fov = 44;
+    if (maxDim > 0 && maxDim <= 14) fov = 26;
+    else if (maxDim > 0 && maxDim <= 24) fov = 32;
+    else if (maxDim > 0 && maxDim <= 38) fov = 38;
     // Use optical zoom for miniatures. Frame the chain and the
     // pendant together, accounting for tilt and portrait screens.
     if (entry?.product?._roomId === 'jewellery' && entry.sculpture?.userData.actualSize) {
@@ -1536,13 +1556,63 @@ class FrankMeislerGalleryApp {
       const distance = entry.focusPos.distanceTo(entry.focusTarget);
       const extent = Math.max(size.y + 0.35 * size.z,
         (size.x + 0.15 * size.z) / this.camera.aspect);
-      return THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(
+      fov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(
         2 * Math.atan(extent / (1.24 * distance))), 4, 44);
     }
-    if (maxDim > 0 && maxDim <= 14) return 26;
-    if (maxDim > 0 && maxDim <= 24) return 32;
-    if (maxDim > 0 && maxDim <= 38) return 38;
-    return 44;
+    // At focus and resize, fit the silhouette from the planned viewpoint.
+    // A support-centred pivot can leave an extended limb far off-axis.
+    const sculpture = entry?.sculpture;
+    if (!sculpture?.userData.actualSize) return fov;
+    // Plinth collisions move both the tap and instant endpoints, by
+    // slightly different amounts. Fit both without changing the view
+    // when a second tap opens the product sheet.
+    // Reserve the measured control strip plus an 8 px gap. Its height
+    // includes the device safe area, including after an orientation change.
+    const topPx = this.focusActions.getBoundingClientRect().bottom + 8;
+    const topLimit = THREE.MathUtils.clamp(1 - 2 * topPx / window.innerHeight, 0.2, 0.9);
+    const eyes = [];
+    if (this.walkthrough) {
+      for (const glide of [false, true]) {
+        const eye = this.walkthrough.resolveEndPosition(entry.focusPos, glide);
+        if (!eyes.some(p => p.equals(eye))) eyes.push(eye);
+      }
+    } else {
+      eyes.push(entry.focusPos);
+    }
+    const point = new THREE.Vector3();
+    const localToView = new THREE.Matrix4();
+    const aspect = this.camera.aspect;
+    let tangent = 0;
+    let minSpan = Infinity;
+    sculpture.updateWorldMatrix(true, true);
+    for (const eye of eyes) {
+      const view = new THREE.Matrix4().lookAt(eye, entry.focusTarget,
+        THREE.Object3D.DEFAULT_UP).setPosition(eye).invert();
+      let left = Infinity, right = -Infinity, bottom = Infinity, top = -Infinity;
+      sculpture.traverseVisible(mesh => {
+        if (!mesh.isMesh) return;
+        localToView.multiplyMatrices(view, mesh.matrixWorld);
+        const positions = mesh.geometry.attributes.position;
+        for (let i = 0; i < positions.count; i++) {
+          point.fromBufferAttribute(positions, i).applyMatrix4(localToView);
+          if (point.z >= 0) continue;
+          const x = point.x / (-point.z * aspect);
+          const y = point.y / -point.z;
+          left = Math.min(left, x);
+          right = Math.max(right, x);
+          bottom = Math.min(bottom, y);
+          top = Math.max(top, y);
+        }
+      });
+      if (right > left || top > bottom) {
+        tangent = Math.max(tangent, Math.max(-left, right, -bottom) / 0.90, top / topLimit);
+        minSpan = Math.min(minSpan, Math.max(right - left, top - bottom));
+      }
+    }
+    // Aim for at least half the width or height, while keeping a 5%
+    // margin at every edge. Safety takes precedence for asymmetric poses.
+    const toDegrees = t => THREE.MathUtils.radToDeg(2 * Math.atan(t));
+    return Math.max(3, toDegrees(tangent), Math.min(fov, toDegrees(minSpan)));
   }
 
   zoomToEntry(entry) {
@@ -1782,6 +1852,10 @@ class FrankMeislerGalleryApp {
       const dpr = this.getEffectivePixelRatio();
       this.renderer.setPixelRatio(dpr);
       this.camera.aspect = window.innerWidth / window.innerHeight;
+      if (this.focusedEntry && !this.reviewMode?.active) {
+        this.targetFov = this.getZoomFovForEntry(this.focusedEntry);
+        this.camera.fov = this.targetFov;
+      }
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(window.innerWidth, window.innerHeight);
       if (this.composer) {
@@ -1891,6 +1965,15 @@ class FrankMeislerGalleryApp {
       }
     });
 
+    document.getElementById('btn-back-gallery').addEventListener('click', () => {
+      this.clearZoom({ restoreView: true });
+    });
+    document.getElementById('btn-focus-details').addEventListener('click', () => {
+      if (this.focusedEntry) this.selectEntry(this.focusedEntry, { instant: true });
+    });
+    document.getElementById('btn-focus-stand').addEventListener('click', () => {
+      this.enterReviewMode({ startSku: this.focusedEntry?.product.sku });
+    });
     this.roomJumpBtn.addEventListener('click', () => this.toggleRoomJumpMenu());
 
     if (this.reviewModeBtn) {

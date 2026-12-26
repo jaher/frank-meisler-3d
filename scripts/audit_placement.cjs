@@ -5,6 +5,7 @@
  * NODE_PATH=/tmp/placement/node_modules node scripts/audit_placement.cjs > /tmp/placement.json
  * Optional switches --check (gate placement), --bounds-only (skip depth renders), --room=jerusalem, --lod=1.
  * Use --navigation for actual collision-resolved direct and glide camera endpoints.
+ * Use --portrait for a 390×844 phone screen, --landscape for 844×390.
  * No production files are served externally. The virtual page uses the gallery import map.
  */
 const fs = require('node:fs');
@@ -13,13 +14,16 @@ const { chromium } = require('playwright-core');
 const root = path.resolve(__dirname, '..');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const importMap = html.match(/<script type="importmap">[\s\S]*?<\/script>/)[0];
+const actions = html.match(/<nav id="focus-actions"[\s\S]*?<\/nav>/)[0];
+const style = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
+const auditPage = importMap + '<style>' + style + '</style><div class="hud is-focused">' + actions + '</div>';
 const three = path.resolve(path.dirname(require.resolve('three')), '..');
 const version = JSON.parse(fs.readFileSync(path.join(three, 'package.json'))).version;
 const cdn = 'https://cdn.jsdelivr.net/npm/three@' + version + '/';
 if (!importMap.includes(cdn)) throw new Error('Installed Three.js mismatches index.html');
 const getArg = (key) => process.argv.find((a) => a.startsWith('--' + key + '='))?.split('=')[1];
 
-async function test({ roomFilter, lod, boundsOnly, navigation }) {
+async function test({ roomFilter, lod, boundsOnly, navigation, portrait, landscape }) {
   const T = await import('three');
   const { FirstPersonWalkthrough } = await import('/js/walkthrough.js');
   const { FrankMeislerGalleryApp } = await import('/js/main.js');
@@ -29,14 +33,18 @@ async function test({ roomFilter, lod, boundsOnly, navigation }) {
   const { items, byRoom } = await loadCatalog('audit');
   const rooms = [...ROOM_META_MAP.values()];
   const results = [];
-  const W = 640,
-    H = 400;
+  const W = portrait ? 390 : landscape ? 844 : 640,
+    H = portrait ? 844 : landscape ? 390 : 400;
   const renderer = !boundsOnly && new T.WebGLRenderer();
   const target = renderer && new T.WebGLRenderTarget(W, H);
   const camera = new T.PerspectiveCamera(54, W / H, 0.04, 80);
   const walkthrough = navigation && renderer && new FirstPersonWalkthrough(camera, renderer.domElement);
   const app = Object.create(FrankMeislerGalleryApp.prototype);
   app.camera = camera;
+  app.focusActions = document.getElementById('focus-actions');
+  const controls = app.focusActions.getBoundingClientRect();
+  if (controls.height < 1) throw Error('Missing focus controls');
+  app.walkthrough = walkthrough;
   const v = new T.Vector3();
   const round = (x) => +x.toFixed(3);
   const cm = (x) => round(x * 100);
@@ -211,6 +219,26 @@ async function test({ roomFilter, lod, boundsOnly, navigation }) {
       if (focus !== undefined) {
         rows[focus][glide ? 'glidePlaque' : 'focusPlaque'] = shown[focus];
         rows[focus].focusFov = round(camera.fov);
+        // Project the actual settled endpoint independently of the zoom
+        // calculation. Non-zero visible pixels alone miss partial clipping.
+        camera.updateMatrixWorld();
+        const product = objects[focus].sculpture;
+        const extents = new T.Box3();
+        product.traverseVisible((o) => {
+          if (!o.isMesh) return;
+          const positions = o.geometry.attributes.position;
+          for (let j = 0; j < positions.count; ++j) {
+            v.fromBufferAttribute(positions, j).applyMatrix4(o.matrixWorld).project(camera);
+            extents.expandByPoint(v);
+          }
+        });
+        const { min, max } = extents;
+        const edge = Math.max(-min.x, max.x, -min.y, max.y);
+        rows[focus][glide ? 'glideEdge' : 'focusEdge'] = round(edge);
+        rows[focus][glide ? 'glideSpan' : 'focusSpan'] = round(Math.max(max.x - min.x, max.y - min.y) / 2);
+        const clearance = ((1 - max.y) * window.innerHeight) / 2 - controls.bottom;
+        rows[focus][glide ? 'glideClearance' : 'focusClearance'] = round(clearance);
+        if (!(edge <= 1 && min.z >= -1 && max.z <= 1)) rows[focus].clipped = true;
       }
       for (let k = 0; k < 2; k++) {
         signs.forEach((o, i) => (o.visible = !!k && shown[i]));
@@ -292,7 +320,12 @@ async function test({ roomFilter, lod, boundsOnly, navigation }) {
   const results = [];
   try {
     for (const lod of getArg('lod') ? [Number(getArg('lod'))] : [0, 1]) {
-      const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+      const portrait = process.argv.includes('--portrait');
+      const landscape = process.argv.includes('--landscape');
+      const viewport = portrait
+        ? { width: 390, height: 844 }
+        : landscape ? { width: 844, height: 390 } : { width: 1280, height: 800 };
+      const page = await browser.newPage({ viewport });
       page.on('console', (m) => {
         if (['error', 'info'].includes(m.type())) console.error(m.text());
       });
@@ -300,7 +333,7 @@ async function test({ roomFilter, lod, boundsOnly, navigation }) {
       await page.route('**/*', (route) => {
         const url = route.request().url();
         const base = 'http://localhost/';
-        if (url.startsWith(base + '?')) return route.fulfill({ contentType: 'text/html', body: importMap });
+        if (url.startsWith(base + '?')) return route.fulfill({ contentType: 'text/html', body: auditPage });
         const prefix = url.startsWith(cdn) ? cdn : base;
         if (!url.startsWith(prefix)) return route.abort();
         const dir = prefix === cdn ? three : root;
@@ -319,6 +352,8 @@ async function test({ roomFilter, lod, boundsOnly, navigation }) {
         ...(await page.evaluate(test, {
           lod,
           roomFilter: getArg('room'),
+          portrait,
+          landscape,
           boundsOnly: process.argv.includes('--bounds-only'),
           navigation: process.argv.includes('--navigation'),
         }))
@@ -335,6 +370,9 @@ async function test({ roomFilter, lod, boundsOnly, navigation }) {
               row.centerCm > (r.lod === 0 ? 0.01 : 0.5) ||
               Math.abs(row.bottomCm) > 0.01 ||
               row.plaqueGapCm <= 0 ||
+              row.clipped ||
+              row.focusClearance < 0 ||
+              row.glideClearance < 0 ||
               row.focusPixels === 0 ||
               row.glidePixels === 0 ||
               (['F080', 'F100', 'G010', 'G140'].includes(row.sku) &&

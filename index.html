@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,300;0,400;0,700;1,300&family=Oranienbaum&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261226-01" />
+  <link rel="stylesheet" href="styles.css?v=20261226-02" />
   <script type="importmap">
     {
       "imports": {
@@ -48,6 +48,12 @@
 
   <!-- Interactive Gallery HUD -->
   <div id="hud" class="hud hidden">
+    <nav id="focus-actions" class="focus-actions" aria-label="Focused artwork">
+      <button type="button" class="hdr-btn" id="btn-back-gallery">← Gallery</button>
+      <button type="button" class="hdr-btn hdr-btn-gold" id="btn-focus-details">Details</button>
+      <button type="button" class="hdr-btn" id="btn-focus-stand">Model stand</button>
+    </nav>
+
     <!-- Top Luxury Bar (mirroring frank-meisler.com) -->
     <header class="gallery-header">
       <div class="brand-block">
@@ -346,6 +352,6 @@
   <!-- Subtle warm gallery crossfade veil used ONLY for distant cross-wing HUD jumps -->
   <div id="room-transition-veil" class="room-transition-veil" aria-hidden="true"></div>
 
-  <script type="module" src="js/main.js?v=20261226-01"></script>
+  <script type="module" src="js/main.js?v=20261226-02"></script>
 </body>
 </html>

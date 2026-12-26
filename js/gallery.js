@@ -16,7 +16,7 @@
  */
 
 import * as THREE from 'three';
-import { formatPrice, formatDims } from './catalog.js?v=20261226-01';
+import { formatPrice, formatDims } from './catalog.js?v=20261226-02';
 import {
   getPhotoPBRTextures,
   areArchPbrTexturesLoaded,
@@ -28,8 +28,8 @@ import {
   getPatinatedBronzeTextures,
   getEbonizedWalnutTextures,
   getTextureAnisotropy,
-} from './pbr-textures.js?v=20261226-01';
-import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261226-01';
+} from './pbr-textures.js?v=20261226-02';
+import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261226-02';
 
 export { areArchPbrTexturesLoaded };
 
@@ -3796,7 +3796,9 @@ function computeBoutiqueLayout(roomId, products) {
 
   // West wall open bays (between/beside sandstone storefront windows) -> freestanding cream pedestals!
   const westPedCandidates = [];
-  const wStarts = [-depth * 0.5 + 0.82];
+  // Allow the north corner drawer and the first west plinth to coexist.
+  // Their overhanging stone tops reach 26.4 and 23.4 cm respectively.
+  const wStarts = [-depth * 0.5 + 0.94];
   for (let i = 0; i < westWindows.length - 1; i++) {
     wStarts.push((westWindows[i].z + westWindows[i + 1].z) * 0.5);
   }
@@ -5101,7 +5103,9 @@ export function buildGalleryRoom({
       if (!actualSize) return;
       // The stand dimensions include minimum clearances. Center the lens
       // on the measured piece and its accessories, independent of those clearances.
-      if (isJewellery || sculpture.userData.productSize) focusTarget.y = ySurface + actualSize.y * 0.5;
+      if (isJewellery || sculpture.userData.productSize || actualSize.y < 0.12) {
+        focusTarget.y = ySurface + actualSize.y * 0.5;
+      }
       if (jewelleryMount) {
         const mountH = actualSize.y + 0.013;
         jewelleryMount.scale.set(Math.max(0.052, actualSize.x + 0.024), mountH, 0.006);
@@ -5169,9 +5173,11 @@ export function buildGalleryRoom({
     const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
     const focusTarget = new THREE.Vector3(x, ySurface + hM * 0.48, z);
     const rawFocusY = Math.min(2.02, Math.max(1.16, ySurface + hM * 0.56 + 0.10));
-    // Separate the camel from the rear island and the silver Toledo
-    // case from its own reflection in the mirrored cabinet.
-    const lateralView = product.sku === 'D280' ? 0.55 : product.sku === 'F080-S' ? 0.45 : 0.10;
+    // Move off-axis when the first west plinth is in front of a
+    // north-wall column. Preserve the camel and Toledo viewing angles.
+    const cornerPlinth = kind === 'column' && yaw === 0 && displayPlacements.some(other =>
+      other.kind === 'column' && other.z > z && other.z < z + 1 && Math.abs(other.x - x) < 0.35);
+    const lateralView = cornerPlinth ? 0.58 : product.sku === 'D280' ? 0.55 : product.sku === 'F080-S' ? 0.45 : 0.10;
     const focusPos = new THREE.Vector3(x, rawFocusY, z)
       .addScaledVector(fwd, viewDist)
       .addScaledVector(right, viewDist * lateralView);

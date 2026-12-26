@@ -169,6 +169,7 @@ export class FirstPersonWalkthrough {
   setRoom(room, { preservePose = false } = {}) {
     this.bounds = room.bounds;
     this.colliders = room.colliders || [];
+    this.interactables = room.interactables || [];
     this.getFloorY = typeof room.getFloorY === 'function' ? room.getFloorY : null;
     if (preservePose) {
       this.savedView = null;
@@ -251,10 +252,16 @@ export class FirstPersonWalkthrough {
     };
   }
 
+  resolveEndPosition(pos, glide) {
+    const end = pos.clone();
+    if (glide) end.y = Math.max(0.82, Math.min(this.bounds.maxY - 0.15, end.y));
+    resolvePlayerCollisions(end, this.bounds, this.colliders, glide ? PLAYER_RADIUS * 0.88 : PLAYER_RADIUS);
+    return end;
+  }
+
   teleportTo(pos, lookTarget) {
     this.glide = null;
-    this.pos.copy(pos);
-    resolvePlayerCollisions(this.pos, this.bounds, this.colliders);
+    this.pos.copy(this.resolveEndPosition(pos, false));
     const { yaw, pitch } = computeLookAngles(this.pos, lookTarget);
     this.yaw = yaw;
     this.pitch = pitch;
@@ -267,25 +274,50 @@ export class FirstPersonWalkthrough {
     }
   }
 
+  // Some focus paths cross an occupied island. Lift the eye over the
+  // intervening artwork instead of passing through it. The parabolic
+  // offset vanishes at both ends and leaves the settled pose unchanged.
+  focusLift(end, target) {
+    if (!this.interactables?.some(e => e.focusTarget === target)) return 0;
+    const path = new THREE.Line3(this.pos, end);
+    if (path.distanceSq() < 0.01) return 0;
+    const box = new THREE.Box3();
+    const center = new THREE.Vector3();
+    const point = new THREE.Vector3();
+    let peak = 0;
+    for (const entry of this.interactables) {
+      if (entry.priceHidden || entry.focusTarget === target) continue;
+      box.setFromObject(entry.sculpture);
+      if (box.isEmpty()) continue;
+      box.expandByScalar(0.16);
+      box.getCenter(center);
+      center.y = (this.pos.y + end.y) * 0.5;
+      const t = path.closestPointToPointParameter(center, false);
+      if (t <= 0 || t >= 1 || !box.containsPoint(path.at(t, point))) continue;
+      peak = Math.max(peak, (box.max.y - point.y) / (4 * t * (1 - t)));
+    }
+    return Math.min(peak, 0.55);
+  }
+
   /**
    * Smoothly walk/glide the camera to a target position & look target.
    * Calls onArrive once the glide finishes.
    */
   walkTo(endPos, lookTarget, duration = 0.85, onArrive = null) {
-    const safeEnd = endPos.clone();
-    safeEnd.y = Math.max(0.82, Math.min(this.bounds.maxY - 0.15, safeEnd.y));
-    resolvePlayerCollisions(safeEnd, this.bounds, this.colliders, PLAYER_RADIUS * 0.88);
+    const safeEnd = this.resolveEndPosition(endPos, true);
     const { yaw: endYaw, pitch: endPitch } = computeLookAngles(safeEnd, lookTarget);
+    const lift = this.focusLift(safeEnd, lookTarget);
 
     this.glide = {
       startPos: this.pos.clone(),
       endPos: safeEnd,
+      lift,
       startYaw: this.yaw,
       deltaYaw: shortestAngleDelta(this.yaw, endYaw),
       startPitch: this.pitch,
       endPitch,
       t: 0,
-      duration: Math.max(0.25, duration),
+      duration: Math.max(lift > 0 ? 1 : 0.25, duration),
       onArrive,
     };
   }
@@ -378,7 +410,10 @@ export class FirstPersonWalkthrough {
     if (this.glide) {
       this.glide.t += dt / this.glide.duration;
       const raw = Math.min(1, this.glide.t);
-      const ease = raw < 0.5 ? 4 * raw * raw * raw : 1 - Math.pow(-2 * raw + 2, 3) / 2;
+      // Reduce peak speed where foreground artwork passes close to the eye.
+      const ease = this.glide.lift
+        ? THREE.MathUtils.smoothstep(raw, 0, 1)
+        : raw < 0.5 ? 4 * raw * raw * raw : 1 - Math.pow(-2 * raw + 2, 3) / 2;
       if (this.glide.curve) {
         const pt = this.glide.curve.getPoint(ease);
         this.pos.copy(pt);
@@ -391,6 +426,7 @@ export class FirstPersonWalkthrough {
         this.pitch += (desired.pitch - this.pitch) * turnStep;
       } else {
         this.pos.lerpVectors(this.glide.startPos, this.glide.endPos, ease);
+        if (this.glide.lift) this.pos.y += this.glide.lift * 4 * ease * (1 - ease);
         this.yaw = this.glide.startYaw + this.glide.deltaYaw * ease;
         this.pitch = this.glide.startPitch + (this.glide.endPitch - this.glide.startPitch) * ease;
       }

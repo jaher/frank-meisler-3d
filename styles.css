@@ -2175,3 +2175,35 @@ body.review-mode-active #btn-reset-view {
     display: none;
   }
 }
+
+/* Leave room for the artwork while focused. The gallery button restores
+   the full navigation, filter and joystick in one tap. */
+.focus-actions {
+  visibility: hidden;
+  position: fixed;
+  top: calc(8px + var(--safe-top));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  pointer-events: auto;
+  background: rgba(12, 12, 14, 0.94);
+  border: 1px solid var(--gold-hairline);
+}
+
+.focus-actions .hdr-btn {
+  min-height: 44px;
+  padding: 0 clamp(8px, 3vw, 20px);
+  justify-content: center;
+  font-size: 10px;
+}
+
+body:not(.review-mode-active) .hud.is-focused .focus-actions {
+  visibility: visible;
+}
+
+body:not(.review-mode-active) .hud.is-focused > :is(
+  .gallery-header, .room-subbar, .price-filter-bar, .gallery-footer,
+  .mobile-joystick, .hover-tooltip
+) {
+  display: none;
+}

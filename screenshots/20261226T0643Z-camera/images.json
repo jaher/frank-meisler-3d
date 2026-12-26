@@ -1,0 +1,257 @@
+[
+  {
+    "path": "20261226T064258Z-WA-001-landscape-after.jpg",
+    "bytes": 133736,
+    "luma_stddev": 84.25
+  },
+  {
+    "path": "20261226T064258Z-WA-001-landscape-before.jpg",
+    "bytes": 135172,
+    "luma_stddev": 88.18
+  },
+  {
+    "path": "20261226T064259Z-WA-001-portrait-after.jpg",
+    "bytes": 176813,
+    "luma_stddev": 79.71
+  },
+  {
+    "path": "20261226T064259Z-WA-001-portrait-before.jpg",
+    "bytes": 212906,
+    "luma_stddev": 78.48
+  },
+  {
+    "path": "20261226T064259Z-WA-001.jpg",
+    "bytes": 603227,
+    "luma_stddev": 93.29
+  },
+  {
+    "path": "20261226T064302Z-D333-landscape-before.jpg",
+    "bytes": 136529,
+    "luma_stddev": 86.09
+  },
+  {
+    "path": "20261226T064303Z-D333-portrait-before.jpg",
+    "bytes": 127260,
+    "luma_stddev": 85.22
+  },
+  {
+    "path": "20261226T064308Z-D333-landscape-after.jpg",
+    "bytes": 136476,
+    "luma_stddev": 82.15
+  },
+  {
+    "path": "20261226T064309Z-D333-portrait-after.jpg",
+    "bytes": 121553,
+    "luma_stddev": 74.73
+  },
+  {
+    "path": "20261226T064309Z-D333.jpg",
+    "bytes": 480282,
+    "luma_stddev": 90.95
+  },
+  {
+    "path": "20261226T064317Z-SP-COLUM-landscape-before.jpg",
+    "bytes": 156924,
+    "luma_stddev": 75.98
+  },
+  {
+    "path": "20261226T064319Z-SP-COLUM-portrait-before.jpg",
+    "bytes": 165251,
+    "luma_stddev": 62.95
+  },
+  {
+    "path": "20261226T064323Z-B470-landscape-before.jpg",
+    "bytes": 145572,
+    "luma_stddev": 81.58
+  },
+  {
+    "path": "20261226T064324Z-B470-portrait-before.jpg",
+    "bytes": 166046,
+    "luma_stddev": 81.95
+  },
+  {
+    "path": "20261226T064324Z-SP-COLUM-landscape-after.jpg",
+    "bytes": 161255,
+    "luma_stddev": 86.52
+  },
+  {
+    "path": "20261226T064325Z-SP-COLUM-portrait-after.jpg",
+    "bytes": 147014,
+    "luma_stddev": 90.42
+  },
+  {
+    "path": "20261226T064325Z-SP-COLUM.jpg",
+    "bytes": 566725,
+    "luma_stddev": 84.34
+  },
+  {
+    "path": "20261226T064327Z-B070-landscape-before.jpg",
+    "bytes": 132832,
+    "luma_stddev": 82.5
+  },
+  {
+    "path": "20261226T064328Z-B070-portrait-before.jpg",
+    "bytes": 145135,
+    "luma_stddev": 83.97
+  },
+  {
+    "path": "20261226T064330Z-A060-landscape-before.jpg",
+    "bytes": 144963,
+    "luma_stddev": 81.03
+  },
+  {
+    "path": "20261226T064330Z-A060-portrait-before.jpg",
+    "bytes": 123570,
+    "luma_stddev": 88.6
+  },
+  {
+    "path": "20261226T064330Z-B470-landscape-after.jpg",
+    "bytes": 153822,
+    "luma_stddev": 82.21
+  },
+  {
+    "path": "20261226T064331Z-B470-portrait-after.jpg",
+    "bytes": 110369,
+    "luma_stddev": 69.28
+  },
+  {
+    "path": "20261226T064331Z-B470.jpg",
+    "bytes": 515133,
+    "luma_stddev": 91.13
+  },
+  {
+    "path": "20261226T064339Z-B070-landscape-after.jpg",
+    "bytes": 141394,
+    "luma_stddev": 81.27
+  },
+  {
+    "path": "20261226T064340Z-B070-portrait-after.jpg",
+    "bytes": 143035,
+    "luma_stddev": 70.26
+  },
+  {
+    "path": "20261226T064340Z-B070.jpg",
+    "bytes": 507165,
+    "luma_stddev": 89.98
+  },
+  {
+    "path": "20261226T064344Z-A060-landscape-after.jpg",
+    "bytes": 147389,
+    "luma_stddev": 80.62
+  },
+  {
+    "path": "20261226T064345Z-A060-portrait-after.jpg",
+    "bytes": 118010,
+    "luma_stddev": 80.12
+  },
+  {
+    "path": "20261226T064345Z-A060.jpg",
+    "bytes": 480274,
+    "luma_stddev": 90.48
+  },
+  {
+    "path": "20261226T064347Z-D437-landscape-before.jpg",
+    "bytes": 144480,
+    "luma_stddev": 79.47
+  },
+  {
+    "path": "20261226T064348Z-D437-portrait-before.jpg",
+    "bytes": 155874,
+    "luma_stddev": 78.49
+  },
+  {
+    "path": "20261226T064402Z-D437-landscape-after.jpg",
+    "bytes": 156444,
+    "luma_stddev": 86.98
+  },
+  {
+    "path": "20261226T064402Z-G160-landscape-before.jpg",
+    "bytes": 123503,
+    "luma_stddev": 86.22
+  },
+  {
+    "path": "20261226T064403Z-D437-portrait-after.jpg",
+    "bytes": 154662,
+    "luma_stddev": 82.49
+  },
+  {
+    "path": "20261226T064403Z-D437.jpg",
+    "bytes": 553543,
+    "luma_stddev": 89.89
+  },
+  {
+    "path": "20261226T064403Z-G160-portrait-before.jpg",
+    "bytes": 121254,
+    "luma_stddev": 85.64
+  },
+  {
+    "path": "20261226T064417Z-G160-landscape-after.jpg",
+    "bytes": 96333,
+    "luma_stddev": 89.11
+  },
+  {
+    "path": "20261226T064417Z-P710-landscape-before.jpg",
+    "bytes": 126362,
+    "luma_stddev": 75.5
+  },
+  {
+    "path": "20261226T064418Z-P710-portrait-before.jpg",
+    "bytes": 129002,
+    "luma_stddev": 82.88
+  },
+  {
+    "path": "20261226T064419Z-G160-portrait-after.jpg",
+    "bytes": 116826,
+    "luma_stddev": 70.94
+  },
+  {
+    "path": "20261226T064419Z-G160.jpg",
+    "bytes": 415413,
+    "luma_stddev": 92.6
+  },
+  {
+    "path": "20261226T064432Z-P710-landscape-after.jpg",
+    "bytes": 140453,
+    "luma_stddev": 62.0
+  },
+  {
+    "path": "20261226T064433Z-P710-portrait-after.jpg",
+    "bytes": 116608,
+    "luma_stddev": 86.38
+  },
+  {
+    "path": "20261226T064433Z-P710.jpg",
+    "bytes": 457796,
+    "luma_stddev": 74.76
+  },
+  {
+    "path": "20261226T064444Z-X200-landscape-before.jpg",
+    "bytes": 121438,
+    "luma_stddev": 82.36
+  },
+  {
+    "path": "20261226T064446Z-X200-portrait-before.jpg",
+    "bytes": 114292,
+    "luma_stddev": 76.64
+  },
+  {
+    "path": "20261226T064454Z-X200-landscape-after.jpg",
+    "bytes": 91923,
+    "luma_stddev": 98.26
+  },
+  {
+    "path": "20261226T064456Z-X200-portrait-after.jpg",
+    "bytes": 94260,
+    "luma_stddev": 89.75
+  },
+  {
+    "path": "20261226T064456Z-X200.jpg",
+    "bytes": 377517,
+    "luma_stddev": 87.86
+  },
+  {
+    "path": "overview.jpg",
+    "bytes": 550661,
+    "luma_stddev": 90.01
+  }
+]
