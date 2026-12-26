@@ -24,6 +24,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Check gallery imports and private media exclusions
+        run: |
+          python3 scripts/test_release_guards.py
+          python3 scripts/verify_imports.py
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact

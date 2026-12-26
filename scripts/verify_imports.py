@@ -40,13 +40,30 @@ def main():
     current_ver = m_ver.group(1)
 
     tracked = set(
-        subprocess.run(["git", "-C", ROOT, "ls-files"], capture_output=True, text=True, check=True).stdout.splitlines()
+        subprocess.run(["git", "-C", ROOT, "ls-files", "-z"], capture_output=True, text=True, check=True).stdout.rstrip("\0").split("\0")
     )
 
     missing, untracked, stale_vers = [], [], []
     refs_count = 0
 
+    # Keep official photo comparisons and videos outside the Pages checkout.
+    review = "screenshots/local-reference/"
+    for name in sorted(tracked):
+        if name.startswith((review, "screenshots/motion/", "meisler-store-refs/")) or name.lower().endswith(
+            (".mp4", ".m4v", ".webm", ".mov", ".mkv", ".avi",
+             ".ogv", ".mpeg", ".mpg", ".3gp", ".flv", ".wmv", ".m2ts", ".mpe", ".mts",
+             ".qt", ".3g2", ".asf", ".mxf", ".divx", ".vob", ".m2v", ".h264", ".h265")
+        ):
+            print(f"PRIVATE MEDIA: {name}")
+            return 1
+    # Ignored snapshots can contain complete copies of previous builds.
+    private = subprocess.run(
+        ["git", "-C", ROOT, "check-ignore", "--quiet", review]
+    ).returncode == 0
     for dirpath, dirnames, filenames in os.walk(ROOT):
+        if private and dirpath == os.path.join(ROOT, "screenshots", "local-reference"):
+            dirnames.clear()
+            continue
         dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
         for name in filenames:
             if os.path.splitext(name)[1] not in SCAN_EXTS:

@@ -3,6 +3,8 @@ Run from the project root with a local server on port 8765 or set --url.
 """
 
 import argparse
+import hashlib
+import json
 import re
 from playwright.sync_api import sync_playwright
 
@@ -12,7 +14,10 @@ from pathlib import Path
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("out", type=Path)
 parser.add_argument("--url", default="http://127.0.0.1:8765/")
-parser.add_argument("--models", nargs="*", type=Path)
+group = parser.add_mutually_exclusive_group()
+group.add_argument("--models", nargs="*", type=Path)
+group.add_argument("--all-models", action="store_true",
+                   help="Check both complete model trees and hash each response (HTTPS or localhost).")
 args = parser.parse_args()
 out = args.out
 out.mkdir(parents=True, exist_ok=True)
@@ -22,7 +27,15 @@ models = args.models or [
     for folder in ["models", "models_lod"]
     for file in ["jewellery/C100A.glb", "jewellery/X210.glb"]
 ]
-assets = [str(f) for f in models] + [
+if args.all_models:
+    full, reduced = [
+        {p.relative_to(folder) for p in Path(folder).rglob("*.glb")}
+        for folder in ("models", "models_lod")
+    ]
+    if full != reduced or not full:
+        raise ValueError(f"Missing models or unmatched levels: {full ^ reduced}")
+    models = [Path(folder) / name for folder in ("models", "models_lod") for name in sorted(full)]
+assets = [f.as_posix() for f in models] + [
     "assets/lighting/studio_small_08_1k.hdr",
     "data/catalog.json",
 ]
@@ -55,7 +68,7 @@ with sync_playwright() as pw:
     t.goto(base + "?room=jewellery", wait_until="domcontentloaded")
     t.wait_for_function("window.galleryApp?.isLoaded")
     facts = t.evaluate(
-        """()=>{const a=galleryApp,g=a.renderer.getContext();return [a.getAssetVersion(),navigator.userAgent,g.getParameter(g.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL),a.catalog.items.length,a.currentRoom.interactables.length,!!a.scene.environment]}"""
+        """()=>{const a=galleryApp,g=a.renderer.getContext();return [a.getAssetVersion(),navigator.userAgent,g.getParameter(g.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? g.RENDERER),a.catalog.items.length,a.currentRoom.interactables.length,!!a.scene.environment]}"""
     )
     print("loaded", facts, flush=True)
     assert facts[0] == version and facts[3:] == [307, 56, True]
@@ -86,13 +99,44 @@ with sync_playwright() as pw:
     print(t.evaluate("galleryApp.reviewMode.getStatus()"))
     snap("stand")
     t.evaluate("galleryApp.exitReviewMode()")
+    if args.all_models:
+        assert len(models) == 2 * facts[3], "Both tiers required for every catalog model"
     files = t.evaluate(
-        """async names=>{return Promise.all(names.map(async f=>{let r=await fetch(f+'?v='+galleryApp.getAssetVersion());return [f,r.status,(await r.arrayBuffer()).byteLength]}))}""",
-        assets,
+        """async ({names, hash}) => {
+            const rows = [];
+            // Limit simultaneous downloads and release each buffer after hashing.
+            let next = 0;
+            async function fetchNext() {
+                while (next < names.length) {
+                    const index = next++, path = names[index];
+                    const response = await fetch(path + '?v=' + galleryApp.getAssetVersion());
+                    const data = await response.arrayBuffer();
+                    let digest = null;
+                    if (hash) {
+                        const bytes = await crypto.subtle.digest('SHA-256', data);
+                        digest = Array.from(new Uint8Array(bytes), n => n.toString(16).padStart(2,'0')).join('');
+                    }
+                    rows[index] = {path, status:response.status, bytes:data.byteLength, digest};
+                }
+            }
+            await Promise.all(Array.from({length:6}, fetchNext));
+            return rows;
+        }""",
+        {"names": assets, "hash": args.all_models},
     )
-    print(files, errors, flush=True)
-    assert all(
-        status == 200 and Path(f).stat().st_size == size for f, status, size in files
-    )
+    failures = []
+    for row in files:
+        path = Path(row["path"])
+        if row["status"] != 200 or path.stat().st_size != row["bytes"]:
+            failures.append(row["path"])
+        elif args.all_models and hashlib.sha256(path.read_bytes()).hexdigest() != row["digest"]:
+            failures.append(row["path"])
+    report = dict(version=version, base=base, browser=facts[1], files=files,
+                  errors=errors, mismatches=failures)
+    (out / "downloads.json").write_text(json.dumps(report, indent=2) + "\n")
+    print("responses", len(files), "bytes", sum(r["bytes"] for r in files),
+          "mismatches", failures, "browser errors", errors, flush=True)
+    if len(files) != len(assets) or failures:
+        raise RuntimeError("Download verification failed. Inspect downloads.json.")
     assert not errors
     b.close()
