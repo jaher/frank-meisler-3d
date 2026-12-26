@@ -1,0 +1,20 @@
+[
+  {
+    "file": "20261226T060517Z-after-_entrance.jpg",
+    "sku": null,
+    "bytes": 240374,
+    "scene_stddev": 35.42
+  },
+  {
+    "file": "20261226T060517Z-after-UAE-1.jpg",
+    "sku": "UAE-1",
+    "bytes": 304523,
+    "scene_stddev": 60.52
+  },
+  {
+    "file": "20261226T060517Z-after-UAE-2.jpg",
+    "sku": "UAE-2",
+    "bytes": 360650,
+    "scene_stddev": 37.59
+  }
+]

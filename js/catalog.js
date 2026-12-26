@@ -188,6 +188,7 @@ export function isWallMountedProduct(product) {
   const cats = (product.categories || []).map((c) => c.toLowerCase());
   const d = product.dimensions_cm;
   if (cats.some((c) => c.includes('wall art') || c.includes('настенные'))) return true;
+  if (/\bwall[- ]mounted composition\b/i.test(product.description || '')) return true;
   if (name.includes('wall panel') || name.includes('принт') || name.includes('print')) return true;
   if (name.includes('иерусалимская стена')) return true;
   if (d && d.length <= 4.5 && d.height >= 20 && d.width >= 20) return true;

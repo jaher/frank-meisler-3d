@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gallery comparisons · Frank Meisler</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:2200px;padding:3vw;background:#121c23;color:#f7f2e8;font:16px/1.45 system-ui}
+h1{font:clamp(30px,4vw,56px) Georgia,serif;margin:8px 0 20px}
+small,summary,a,output{color:#edcc94}small{letter-spacing:.15em}
+nav,section{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+nav{margin-bottom:20px}select,button{background:#223340;color:inherit;border:1px solid #67808c;border-radius:4px;font:inherit;padding:10px;max-width:100%}
+button,summary,select{cursor:pointer}button:disabled{opacity:.45}
+section a{flex:1;min-width:min(100%,500px)}img{display:block;width:100%;margin:8px 0}
+summary{padding:20px 0}output{display:block;margin:12px 0}
+</style>
+<header><small>FRANK MEISLER &nbsp; / &nbsp; GALLERY STUDY &nbsp; / &nbsp; 26 DEC 2026</small>
+<h1>Light, finish and scale</h1></header>
+<nav>
+<select aria-label="Room" id="room"></select>
+<select aria-label="Product" id="piece"></select>
+<button id="prev">← Previous</button><button id="next">Next →</button>
+</nav>
+<output id="status" aria-live="polite"></output>
+<section><a id="old"><img alt="Before"></a><a id="fresh"><img alt="After"></a></section>
+<p>Open a frame for full size. Use the arrow keys to move through the room.</p>
+<details><summary>Room contact sheets</summary><section><a id="sheet1"><img loading="lazy" alt="Room before"></a><a id="sheet2"><img loading="lazy" alt="Room after"></a></section></details>
+<script type="module">
+const el=id=>document.getElementById(id)
+const room=el('room'), piece=el('piece'), status=el('status')
+const dirs=['20261226T0547Z-before','20261226T0602Z-after']
+const rooms='animals-birds animals-companions animals-equestrian animals-marine animals-safari candlesticks color gulf jerusalem jewellery jewish-artifact jewish-figures klezmers mezuzahs modern professions special universal-sculptures'.split(' ')
+for (const key of rooms) room.add(new Option(key.replaceAll('-',' ').replace(/\b\w/g,c=>c.toUpperCase()),key))
+let frames=[], generation=0
+function link(id,i,name){
+ const a=el(id)
+ a.href=[dirs[i],room.value,encodeURIComponent(name)].join('/')
+ a.querySelector('img').src=a.href
+}
+function show(){
+ const n=piece.selectedIndex
+ if(n<0) return
+ link('old',0,frames[0][n].file)
+ link('fresh',1,frames[1][n].file)
+ el('prev').disabled=n===0
+ el('next').disabled=n===frames[0].length-1
+ status.textContent=(n?('Product '+n):'Entrance')+' of '+(frames[0].length-1)+' products   ·   20261219-01 → 20261226-01'
+ history.replaceState(null,'','#'+room.value+'/'+encodeURIComponent(piece.value))
+}
+async function load(sku=''){
+ const g=++generation
+ piece.replaceChildren()
+ status.textContent='Loading frames…'
+ try {
+  const data=await Promise.all(dirs.map(d=>fetch([d,room.value,'frames.json'].join('/')).then(r=>r.json())))
+  if(g!==generation)return
+  frames=[data[0],data[0].map(row=>data[1].find(newer=>newer.sku===row.sku))]
+  for(const row of frames[0])piece.add(new Option(row.sku||'Room entrance',row.sku||''))
+  if(frames[0].some(r=>r.sku===sku))piece.value=sku
+  link('sheet1',0,'overview.jpg')
+  link('sheet2',1,'overview.jpg')
+  show()
+ }catch(e){status.textContent='Could not load frames. Open this page through the gallery web server.'}
+}
+function step(delta){if(piece.options[piece.selectedIndex+delta]){piece.selectedIndex+=delta;show()}}
+room.onchange=()=>load()
+piece.onchange=show
+el('prev').onclick=()=>step(-1)
+el('next').onclick=()=>step(1)
+document.addEventListener('keydown',e=>{
+ if(e.target.tagName!=='SELECT'&&['ArrowLeft','ArrowRight'].includes(e.key))step(e.key==='ArrowLeft'?-1:1)
+})
+const [key,sku]=location.hash.slice(1).split('/')
+room.value=rooms.includes(key)?key:'animals-safari'
+load(decodeURIComponent(sku||''))
+</script>
+</html>

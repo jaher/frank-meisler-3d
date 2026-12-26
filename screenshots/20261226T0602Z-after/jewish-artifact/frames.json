@@ -1,0 +1,122 @@
+[
+  {
+    "file": "20261226T060446Z-after-_entrance.jpg",
+    "sku": null,
+    "bytes": 274827,
+    "scene_stddev": 38.91
+  },
+  {
+    "file": "20261226T060446Z-after-B340.jpg",
+    "sku": "B340",
+    "bytes": 328348,
+    "scene_stddev": 64.97
+  },
+  {
+    "file": "20261226T060446Z-after-B460.jpg",
+    "sku": "B460",
+    "bytes": 348618,
+    "scene_stddev": 63.32
+  },
+  {
+    "file": "20261226T060446Z-after-B260.jpg",
+    "sku": "B260",
+    "bytes": 322789,
+    "scene_stddev": 50.5
+  },
+  {
+    "file": "20261226T060446Z-after-B360.jpg",
+    "sku": "B360",
+    "bytes": 328677,
+    "scene_stddev": 52.62
+  },
+  {
+    "file": "20261226T060447Z-after-E120.jpg",
+    "sku": "E120",
+    "bytes": 348824,
+    "scene_stddev": 48.31
+  },
+  {
+    "file": "20261226T060447Z-after-A110.jpg",
+    "sku": "A110",
+    "bytes": 357240,
+    "scene_stddev": 55.66
+  },
+  {
+    "file": "20261226T060448Z-after-B400.jpg",
+    "sku": "B400",
+    "bytes": 354209,
+    "scene_stddev": 49.55
+  },
+  {
+    "file": "20261226T060448Z-after-E090.jpg",
+    "sku": "E090",
+    "bytes": 295072,
+    "scene_stddev": 41.82
+  },
+  {
+    "file": "20261226T060448Z-after-L180.jpg",
+    "sku": "L180",
+    "bytes": 391825,
+    "scene_stddev": 44.11
+  },
+  {
+    "file": "20261226T060448Z-after-L130.jpg",
+    "sku": "L130",
+    "bytes": 282466,
+    "scene_stddev": 32.38
+  },
+  {
+    "file": "20261226T060448Z-after-E150.jpg",
+    "sku": "E150",
+    "bytes": 338680,
+    "scene_stddev": 39.99
+  },
+  {
+    "file": "20261226T060448Z-after-E140.jpg",
+    "sku": "E140",
+    "bytes": 302402,
+    "scene_stddev": 35.58
+  },
+  {
+    "file": "20261226T060448Z-after-B420.jpg",
+    "sku": "B420",
+    "bytes": 331620,
+    "scene_stddev": 59.36
+  },
+  {
+    "file": "20261226T060449Z-after-E160.jpg",
+    "sku": "E160",
+    "bytes": 213969,
+    "scene_stddev": 43.47
+  },
+  {
+    "file": "20261226T060449Z-after-G100.jpg",
+    "sku": "G100",
+    "bytes": 347120,
+    "scene_stddev": 72.97
+  },
+  {
+    "file": "20261226T060449Z-after-G040.jpg",
+    "sku": "G040",
+    "bytes": 266488,
+    "scene_stddev": 38.1
+  },
+  {
+    "file": "20261226T060449Z-after-G050.jpg",
+    "sku": "G050",
+    "bytes": 350655,
+    "scene_stddev": 60.15
+  },
+  {
+    "file": "20261226T060449Z-after-C111.jpg",
+    "sku": "C111",
+    "bytes": 186036,
+    "scene_stddev": 57.03
+  },
+  {
+    "file": "20261226T060449Z-after-C110.jpg",
+    "sku": "C110",
+    "bytes": 261779,
+    "scene_stddev": 40.28
+  }
+]

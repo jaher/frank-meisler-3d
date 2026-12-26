@@ -13,7 +13,37 @@
 
 import * as THREE from 'three';
 
-export function buildGalleryEnvironment(renderer) {
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+
+// Keep the HDR source in linear space. PMREM filters the measured radiance
+// for each roughness level and retains the small highlights on polished metal.
+export async function buildGalleryEnvironment(renderer, version) {
+  const url = new URL('../assets/lighting/studio_small_08_1k.hdr', import.meta.url);
+  url.searchParams.set('v', version);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  let hdr;
+  try {
+    hdr = await new RGBELoader().loadAsync(url.href);
+    // The photographed studio has black flags behind the camera. Add
+    // indirect bounce from the gallery's white walls in linear radiance,
+    // preserving the direction and dynamic range of the softboxes.
+    const pixels = hdr.image.data;
+    for (let i = 0; i < pixels.length; i += 4) {
+      for (let c = i; c < i + 3; c++) {
+        pixels[c] = THREE.DataUtils.toHalfFloat(THREE.DataUtils.fromHalfFloat(pixels[c]) + 0.17);
+      }
+    }
+    return pmrem.fromEquirectangular(hdr).texture;
+  } catch (error) {
+    console.warn('HDR illumination unavailable. Using local gallery lights.', error);
+    return buildFallbackEnvironment(renderer);
+  } finally {
+    hdr?.dispose();
+    pmrem.dispose();
+  }
+}
+
+function buildFallbackEnvironment(renderer) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileCubemapShader();
 

@@ -14,7 +14,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
-import { buildGalleryEnvironment } from './shaders.js?v=20261219-01';
+import { buildGalleryEnvironment } from './shaders.js?v=20261226-01';
 import {
   WINGS,
   ROOM_META_MAP,
@@ -23,15 +23,15 @@ import {
   isProductWithinMaxPrice,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261219-01';
-import { setTextureAnisotropy } from './pbr-textures.js?v=20261219-01';
+} from './catalog.js?v=20261226-01';
+import { setTextureAnisotropy } from './pbr-textures.js?v=20261226-01';
 import {
   buildGalleryRoom,
   WALL_THICK,
   prewarmRoomLabelMaterials,
   disposeLabelMaterialsExcept,
   areArchPbrTexturesLoaded,
-} from './gallery.js?v=20261219-01';
+} from './gallery.js?v=20261226-01';
 import {
   buildSculptureForProduct,
   buildNeighborSculptureForProduct,
@@ -54,20 +54,20 @@ import {
   getGlbMemoryStats,
   getMemoryProfile,
   setModelAnisotropy,
-} from './models/index.js?v=20261219-01';
-import { FirstPersonWalkthrough, PLAYER_EYE_HEIGHT } from './walkthrough.js?v=20261219-01';
-import { ProductFolioModal } from './product-folio.js?v=20261219-01';
-import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261219-01';
+} from './models/index.js?v=20261226-01';
+import { FirstPersonWalkthrough, PLAYER_EYE_HEIGHT } from './walkthrough.js?v=20261226-01';
+import { ProductFolioModal } from './product-folio.js?v=20261226-01';
+import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261226-01';
 import {
   configureProductImagePrefetch,
   prefetchRoomProductImages,
   prefetchProductImmediate,
   evictProductImagesExcept,
   getProductImagePrefetchStats,
-} from './product-image-prefetch.js?v=20261219-01';
-import { AssetReviewController } from './asset-review.js?v=20261219-01';
+} from './product-image-prefetch.js?v=20261226-01';
+import { AssetReviewController } from './asset-review.js?v=20261226-01';
 
-export const ASSET_VERSION = '20261219-01';
+export const ASSET_VERSION = '20261226-01';
 
 const ORDERED_ROOM_IDS = Array.from(ROOM_META_MAP.keys());
 
@@ -237,7 +237,7 @@ class FrankMeislerGalleryApp {
       const initialMeta = ROOM_META_MAP.get(initialRoom);
 
       this.setProgress(45, 'Initializing WebGL PBR renderer & studio lighting…', 'HDR PMREM environment & PBR materials');
-      this.setupThree();
+      await this.setupThree();
       configureProductImagePrefetch(getMemoryProfile());
 
       this.folio = new ProductFolioModal({
@@ -426,7 +426,7 @@ class FrankMeislerGalleryApp {
     }
   }
 
-  setupThree() {
+  async setupThree() {
     const profile = getMemoryProfile();
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
@@ -438,7 +438,7 @@ class FrankMeislerGalleryApp {
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.toneMappingExposure = 0.85;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
@@ -461,8 +461,8 @@ class FrankMeislerGalleryApp {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x1b1814);
     this.scene.fog = new THREE.FogExp2(0xefe6d6, 0.0045);
-    this.scene.environment = buildGalleryEnvironment(this.renderer);
-    this.scene.environmentIntensity = 1.14;
+    this.scene.environment = await buildGalleryEnvironment(this.renderer, ASSET_VERSION);
+    this.scene.environmentIntensity = 0.88;
     this.setupLightRig();
 
     this.camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.04, 80);
@@ -537,7 +537,7 @@ class FrankMeislerGalleryApp {
     const hemi = new THREE.HemisphereLight(0xfff5e4, 0xb29e82, 0.48);
     this.scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(0xffedd0, 0.90);
+    const keyLight = new THREE.DirectionalLight(0xfff5e9, 0.75);
     keyLight.position.set(-2.5, 5.75, 1.5);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(2048, 2048);
@@ -556,7 +556,7 @@ class FrankMeislerGalleryApp {
     this.scene.add(fillLight.target);
 
     const makeSpot = (intensity = 0) => {
-      const sp = new THREE.SpotLight(0xffe4b8, intensity, 12.0, 0.78, 0.86, 1.45);
+      const sp = new THREE.SpotLight(0xfff4e5, intensity, 12.0, 0.78, 0.86, 1.45);
       this.scene.add(sp);
       this.scene.add(sp.target);
       return sp;
@@ -1529,6 +1529,16 @@ class FrankMeislerGalleryApp {
   getZoomFovForEntry(entry) {
     const d = entry?.product?.dimensions_cm || {};
     const maxDim = Math.max(Number(d.height) || 0, Number(d.width) || 0, Number(d.length) || 0);
+    // Use optical zoom for miniatures. Frame the chain and the
+    // pendant together, accounting for tilt and portrait screens.
+    if (entry?.product?._roomId === 'jewellery' && entry.sculpture?.userData.actualSize) {
+      const size = entry.sculpture.userData.actualSize;
+      const distance = entry.focusPos.distanceTo(entry.focusTarget);
+      const extent = Math.max(size.y + 0.35 * size.z,
+        (size.x + 0.15 * size.z) / this.camera.aspect);
+      return THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(
+        2 * Math.atan(extent / (1.24 * distance))), 4, 44);
+    }
     if (maxDim > 0 && maxDim <= 14) return 26;
     if (maxDim > 0 && maxDim <= 24) return 32;
     if (maxDim > 0 && maxDim <= 38) return 38;

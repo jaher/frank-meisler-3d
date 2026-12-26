@@ -17,20 +17,20 @@ import {
   ROOM_META_MAP,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261219-01';
+} from './catalog.js?v=20261226-01';
 import {
   getArchMaterials,
   createClassicalRoundColumnGeos,
   createBeveledBoxGeometry,
-} from './gallery.js?v=20261219-01';
+} from './gallery.js?v=20261226-01';
 import {
   reviewSkuKey,
   loadReviewFullResSculpture,
   prefetchReviewSculpture,
   pruneReviewCacheExcept,
   disposeReviewAssets,
-} from './models/index.js?v=20261219-01';
-import { prefetchProductImmediate } from './product-image-prefetch.js?v=20261219-01';
+} from './models/index.js?v=20261226-01';
+import { prefetchProductImmediate } from './product-image-prefetch.js?v=20261226-01';
 
 const STAND_Y = 0.92;
 const DEFAULT_AZIMUTH = 0.24;
@@ -453,14 +453,14 @@ export class AssetReviewController {
       shSpan: 1.45,
       spotDefs: [
         // Crisp warm front-3/4 museum key spotlight sculpting reliefs, bronze & gold
-        [-1.30, 2.70, 1.80, 0, STAND_Y + 0.24, 0, 26.0, 0.68],
+        [-1.30, 2.70, 1.80, 0, STAND_Y + 0.24, 0, 10.0, 0.68],
         // Clean rear-right rim accent separating silhouette & catching specular metal edges
-        [1.65, 2.45, -1.65, 0, STAND_Y + 0.26, 0, 24.0, 0.72],
+        [1.65, 2.45, -1.65, 0, STAND_Y + 0.26, 0, 9.0, 0.72],
       ],
       washPoints: [
         // Balanced studio cyclorama & front fill points
-        [0.0, 2.35, -2.55, 0xffe9c6, 9.5],
-        [0.0, 2.45, 2.35, 0xfff0d8, 8.5],
+        [0.0, 2.35, -2.55, 0xfff1df, 3.0],
+        [0.0, 2.45, 2.35, 0xfff8f0, 2.5],
       ],
     };
   }

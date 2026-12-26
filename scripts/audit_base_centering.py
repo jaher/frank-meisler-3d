@@ -1,40 +1,19 @@
 #!/usr/bin/env python3
-"""Audit base-plate centering for every Meisler model and regenerate
-js/models/base-centers.js.
+"""Center gallery pieces on their physical support at both levels of detail.
 
-Why: fitCloneIntoContainer() used to center each sculpture on its stand by
-its FULL bounding-box center. For pieces on a marble/granite base plate whose
-figure overhangs the plate (Royal Lion D330: head/tail extend past the base),
-the base itself sat visibly off-center on the stand (D330 by 2.9 cm in x,
-0.9 cm in z; 80 of 307 models by >1 cm, worst Large Royal Frog N250 8.5 cm).
+The lowest 5% of the full-resolution model captures plinths, feet and paws.
+This contact box excludes many silhouette
+overhangs, including lion tails and camel heads. Record offsets normalized by
+height so LOD1 decimation cannot change which contact points set the pivot.
+Wall-mounted pieces have no floor contact. Center those on their full bounds.
 
-Fix: center plate-based sculptures by their BASE footprint center instead.
-This script measures, per LOD0 GLB, the footprint center of the bottom 5%
-height slice vs the full bbox center, and emits the offset (normalized by
-model height, so the loader can scale it) for models whose bottom slice is
-a real base plate:
-
-  - footprint at least 30% of bbox width AND depth (a substantial plate,
-    not a perch/foot: XL Owl D350 contact is 3.6x5.1 cm under a 36x43 cm
-    bbox and must stay bbox-centered),
-  - bottom-slice vertex grid fill <= 0.16 and slice vertices <= 4% of total
-    (a slab's corners/edges, not feet/body: Standing Camel, Hippo, Proud
-    Horse, Jolly Frog have no base and stay bbox-centered),
-  - not a wall-mounted product (reliefs/mezuzahs keep bbox centering so
-    they stay flat against the wall).
-
-Offsets are precomputed from LOD0 because the same metrics on decimated
-LOD1 geometry disagree for 48 models (bulls/dolphin would jump several cm
-on LOD swap). Runtime lookup is by sanitized SKU filename, LOD-invariant.
-
-Usage: python3 scripts/audit_base_centering.py [--check]
-  --check: report only, do not rewrite js/models/base-centers.js.
-Requires DracoPy (models are KHR_draco_mesh_compression).
+Run python3 scripts/audit_base_centering.py [--check] with DracoPy.
 """
 import glob
 import json
 import math
 import os
+import re
 import struct
 import sys
 
@@ -137,6 +116,9 @@ def is_wall(p):
     d = p.get("dimensions_cm")
     if any("wall art" in c or "настенные" in c for c in cats):
         return True
+    description = (p.get("description") or "").lower().replace("-", " ")
+    if "wall mounted composition" in description:
+        return True
     if "wall panel" in name or "принт" in name or "print" in name:
         return True
     if "иерусалимская стена" in name:
@@ -149,52 +131,41 @@ def is_wall(p):
 def analyze(path, product):
     vs = world_verts(path)
     x0, x1, y0, y1, z0, z1 = bbox(vs)
-    W, H, D = x1 - x0, y1 - y0, z1 - z0
+    H = y1 - y0
     band = [v for v in vs if v[1] <= y0 + 0.05 * H]
     bx0, bx1, _, _, bz0, bz1 = bbox(band)
-    cells = set()
-    for v in band:
-        gx = min(19, int((v[0] - bx0) / max(bx1 - bx0, 1e-9) * 20))
-        gz = min(19, int((v[2] - bz0) / max(bz1 - bz0, 1e-9) * 20))
-        cells.add((gx, gz))
     off = ((bx0 + bx1) / 2 - (x0 + x1) / 2, (bz0 + bz1) / 2 - (z0 + z1) / 2)
-    plate = (not is_wall(product)
-             and (bx1 - bx0) >= 0.30 * W and (bz1 - bz0) >= 0.30 * D
-             and len(cells) / 400 <= 0.16 and len(band) / len(vs) <= 0.04)
-    return {"plate": plate, "off_m": off, "off_cm": math.hypot(*off) * 100,
+    return {"supported": not is_wall(product), "off_m": off, "off_cm": math.hypot(*off) * 100,
             "height_m": H, "name": (product or {}).get("name", "?")}
 
 
 def main():
     check = "--check" in sys.argv
     cat = json.load(open(os.path.join(REPO, "data/catalog.json")))
-    by_sku = {it["sku"]: it for it in cat if it.get("sku")}
+    by_sku = {}
+    for it in cat:
+        sku = re.sub(r"[^A-Za-z0-9._-]+", "_", (it.get("sku") or "").strip())
+        if sku and (sku not in by_sku or "/ru/" not in it["url"]):
+            by_sku[sku] = it
     results = {}
     for path in sorted(glob.glob(os.path.join(REPO, "models/*/*.glb"))):
         stem = os.path.basename(path)[:-4]
         results[stem] = analyze(path, by_sku.get(stem))
-    gated = {k: v for k, v in results.items() if v["plate"]}
-    print(f"models {len(results)}, base-plate {len(gated)}, "
+    gated = {k: v for k, v in results.items() if v["supported"]}
+    print(f"models {len(results)}, supported {len(gated)}, "
           f"shift >0.5cm {sum(v['off_cm'] > 0.5 for v in gated.values())}, "
           f">1cm {sum(v['off_cm'] > 1 for v in gated.values())}, "
           f">2cm {sum(v['off_cm'] > 2 for v in gated.values())}")
     for k, v in sorted(gated.items(), key=lambda kv: -kv[1]["off_cm"])[:10]:
         print(f"  {k} {v['name'][:36]} off {v['off_cm']:.2f} cm "
               f"({v['off_m'][0] * 100:.2f}, {v['off_m'][1] * 100:.2f})")
-    if check:
-        return
     lines = [
         "/**",
-        " * Base-plate center offsets, generated by scripts/audit_base_centering.py.",
-        " * Do not edit by hand — rerun the audit after adding/rebuilding models.",
-        " *",
-        " * Maps sanitized SKU filename -> [dx, dz] of the sculpture's base-plate",
-        " * footprint center relative to its full bounding-box center, normalized",
-        " * by model height. fitCloneIntoContainer() centers these sculptures on",
-        " * their stand by the base plate instead of the bbox (figure overhang",
-        " * otherwise pushes the base visibly off-center, e.g. Royal Lion D330).",
-        " * Models absent here have no base plate (feet/perch/wall) and keep",
-        " * bbox centering.",
+        " * Generated by scripts/audit_base_centering.py from full-resolution GLBs.",
+        " * SKU filename -> [dx, dz] of the support footprint center relative",
+        " * to the full bounding-box center, in units of sculpture height.",
+        " * Includes feet and base plates. Wall-mounted pieces stay centered",
+        " * on their full bounds.",
         " */",
         "export const BASE_CENTER_OFFSETS = {",
     ]
@@ -204,7 +175,12 @@ def main():
                      f"{v['off_m'][1] / v['height_m']:.5f}],")
     lines.append("};")
     out = os.path.join(REPO, "js/models/base-centers.js")
-    open(out, "w").write("\n".join(lines) + "\n")
+    source = "\n".join(lines) + "\n"
+    if check:
+        if open(out).read() != source:
+            sys.exit("Stale base-centers.js. Regenerate with scripts/audit_base_centering.py")
+        return
+    open(out, "w").write(source)
     print("wrote", out, len(gated), "entries")
 
 

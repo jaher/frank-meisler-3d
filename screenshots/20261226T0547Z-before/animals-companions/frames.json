@@ -1,0 +1,116 @@
+[
+  {
+    "file": "20261226T054836Z-before-_entrance.jpg",
+    "sku": null,
+    "bytes": 221086,
+    "scene_stddev": 23.67
+  },
+  {
+    "file": "20261226T054836Z-before-D436.jpg",
+    "sku": "D436",
+    "bytes": 271886,
+    "scene_stddev": 42.31
+  },
+  {
+    "file": "20261226T054836Z-before-D434.jpg",
+    "sku": "D434",
+    "bytes": 289934,
+    "scene_stddev": 46.54
+  },
+  {
+    "file": "20261226T054836Z-before-D210.jpg",
+    "sku": "D210",
+    "bytes": 212407,
+    "scene_stddev": 33.8
+  },
+  {
+    "file": "20261226T054837Z-before-D150.jpg",
+    "sku": "D150",
+    "bytes": 260024,
+    "scene_stddev": 49.99
+  },
+  {
+    "file": "20261226T054837Z-before-D220.jpg",
+    "sku": "D220",
+    "bytes": 235489,
+    "scene_stddev": 33.91
+  },
+  {
+    "file": "20261226T054837Z-before-D400.jpg",
+    "sku": "D400",
+    "bytes": 321938,
+    "scene_stddev": 46.08
+  },
+  {
+    "file": "20261226T054837Z-before-D160.jpg",
+    "sku": "D160",
+    "bytes": 220401,
+    "scene_stddev": 37.21
+  },
+  {
+    "file": "20261226T054837Z-before-D470.jpg",
+    "sku": "D470",
+    "bytes": 263066,
+    "scene_stddev": 28.86
+  },
+  {
+    "file": "20261226T054837Z-before-P200.jpg",
+    "sku": "P200",
+    "bytes": 243001,
+    "scene_stddev": 32.02
+  },
+  {
+    "file": "20261226T054838Z-before-D430.jpg",
+    "sku": "D430",
+    "bytes": 267705,
+    "scene_stddev": 53.0
+  },
+  {
+    "file": "20261226T054838Z-before-D460.jpg",
+    "sku": "D460",
+    "bytes": 192317,
+    "scene_stddev": 37.01
+  },
+  {
+    "file": "20261226T054838Z-before-D433.jpg",
+    "sku": "D433",
+    "bytes": 341885,
+    "scene_stddev": 81.38
+  },
+  {
+    "file": "20261226T054838Z-before-D431.jpg",
+    "sku": "D431",
+    "bytes": 242755,
+    "scene_stddev": 38.2
+  },
+  {
+    "file": "20261226T054838Z-before-D432.jpg",
+    "sku": "D432",
+    "bytes": 345060,
+    "scene_stddev": 56.56
+  },
+  {
+    "file": "20261226T054838Z-before-P060C.jpg",
+    "sku": "P060C",
+    "bytes": 159108,
+    "scene_stddev": 39.12
+  },
+  {
+    "file": "20261226T054838Z-before-P060B.jpg",
+    "sku": "P060B",
+    "bytes": 288945,
+    "scene_stddev": 53.3
+  },
+  {
+    "file": "20261226T054838Z-before-P060A.jpg",
+    "sku": "P060A",
+    "bytes": 228304,
+    "scene_stddev": 33.83
+  },
+  {
+    "file": "20261226T054838Z-before-P060.jpg",
+    "sku": "P060",
+    "bytes": 295942,
+    "scene_stddev": 58.21
+  }
+]

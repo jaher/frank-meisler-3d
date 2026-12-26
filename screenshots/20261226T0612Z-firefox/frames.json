@@ -1,0 +1,20 @@
+[
+  {
+    "file": "20261226T061207Z-entrance.jpg",
+    "bytes": 312029,
+    "sku": null,
+    "scene_stddev": 70.54
+  },
+  {
+    "file": "20261226T061208Z-nickel.jpg",
+    "bytes": 179343,
+    "sku": "C100A",
+    "scene_stddev": 68.18
+  },
+  {
+    "file": "20261226T061210Z-stand.jpg",
+    "bytes": 268509,
+    "sku": "X210",
+    "scene_stddev": 74.67
+  }
+]

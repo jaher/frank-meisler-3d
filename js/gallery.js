@@ -16,7 +16,7 @@
  */
 
 import * as THREE from 'three';
-import { formatPrice, formatDims } from './catalog.js?v=20261219-01';
+import { formatPrice, formatDims } from './catalog.js?v=20261226-01';
 import {
   getPhotoPBRTextures,
   areArchPbrTexturesLoaded,
@@ -28,8 +28,8 @@ import {
   getPatinatedBronzeTextures,
   getEbonizedWalnutTextures,
   getTextureAnisotropy,
-} from './pbr-textures.js?v=20261219-01';
-import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261219-01';
+} from './pbr-textures.js?v=20261226-01';
+import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261226-01';
 
 export { areArchPbrTexturesLoaded };
 
@@ -533,6 +533,16 @@ export function getArchMaterials(assetVersion = '', onTextureReady = null) {
       envMapIntensity: 0.62,
     }),
     // 5. Mirror-Polished Nero Assoluto Black Granite Slabs (deep jet-black igneous granite + crisp specular sheen!)
+    // Honed presentation backing for silver openwork. Same stone as
+    // the risers, without the polished top's mirror finish.
+    jewelleryBacking: new THREE.MeshStandardMaterial({
+      map: granite.map,
+      normalMap: granite.normalMap,
+      normalScale: new THREE.Vector2(0.32, 0.32),
+      color: 0x818789,
+      metalness: 0,
+      roughness: 0.8,
+    }),
     blackGraniteTop: new THREE.MeshPhysicalMaterial({
       map: granite.map,
       normalMap: granite.normalMap,
@@ -4907,6 +4917,17 @@ export function buildGalleryRoom({
       ySurface = y + padH;
     }
 
+    // The small pendants need a backing to separate the open silver
+    // filigree from reflected shelves. Black nickel needs the lighter stone.
+    let jewelleryMount = null;
+    if (isJewellery && ['alcove-glass', 'window-upper', 'alcove-sill'].includes(kind)) {
+      const blackNickel = ['C100A', 'C100B', 'C005A'].includes(product.sku);
+      jewelleryMount = new THREE.Mesh(bevelPadGeo, blackNickel ? mats.carraraTop : mats.jewelleryBacking);
+      jewelleryMount.visible = false;
+      jewelleryMount.receiveShadow = true;
+      plinthGroup.add(jewelleryMount);
+    }
+
     // Invisible pedestal occluder for column stands
     let plinthOccluder = null;
     if (kind === 'column') {
@@ -5078,6 +5099,15 @@ export function buildGalleryRoom({
     // Dynamic post-load fitter: once actual GLB bounds attach, resize jewelry pad safely without ever moving plaque above y!
     const fitPlaqueAndPadToActualBounds = (actualSize) => {
       if (!actualSize) return;
+      // The stand dimensions include minimum clearances. Center the lens
+      // on the measured piece and its accessories, independent of those clearances.
+      if (isJewellery || sculpture.userData.productSize) focusTarget.y = ySurface + actualSize.y * 0.5;
+      if (jewelleryMount) {
+        const mountH = actualSize.y + 0.013;
+        jewelleryMount.scale.set(Math.max(0.052, actualSize.x + 0.024), mountH, 0.006);
+        jewelleryMount.position.set(0, ySurface + mountH / 2, -actualSize.z / 2 - 0.0035);
+        jewelleryMount.visible = true;
+      }
       if (displayPad) {
         const maxPadW = kind === 'island-item' ? 0.22 : 0.18;
         const maxPadD = Math.min(0.18, maxSurfaceHalfD * 1.65);
@@ -5139,9 +5169,12 @@ export function buildGalleryRoom({
     const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
     const focusTarget = new THREE.Vector3(x, ySurface + hM * 0.48, z);
     const rawFocusY = Math.min(2.02, Math.max(1.16, ySurface + hM * 0.56 + 0.10));
+    // Separate the camel from the rear island and the silver Toledo
+    // case from its own reflection in the mirrored cabinet.
+    const lateralView = product.sku === 'D280' ? 0.55 : product.sku === 'F080-S' ? 0.45 : 0.10;
     const focusPos = new THREE.Vector3(x, rawFocusY, z)
       .addScaledVector(fwd, viewDist)
-      .addScaledVector(right, viewDist * 0.10);
+      .addScaledVector(right, viewDist * lateralView);
     // Keep focusPos cleanly inside the cozy boutique room walls
     focusPos.x = Math.max(-width * 0.5 + 0.52, Math.min(width * 0.5 - 0.52, focusPos.x));
     focusPos.z = Math.max(-depth * 0.5 + 0.52, Math.min(depth * 0.5 - 0.52, focusPos.z));
@@ -5149,6 +5182,7 @@ export function buildGalleryRoom({
     const entry = {
       hitMesh,
       labelMesh,
+      labelGroup,
       plinthPickMeshes: plinthOccluder ? [plinthOccluder, labelMesh, brassBezel] : [labelMesh, brassBezel],
       isWallMounted: false,
       instStandRecords: entryInstRecords.get(pl) || null,
@@ -5231,10 +5265,26 @@ export function buildGalleryRoom({
     const focusTarget = new THREE.Vector3(x, y, z).addScaledVector(normal, lM * 0.5);
     const focusPos = focusTarget.clone().addScaledVector(normal, viewDist).add(new THREE.Vector3(0, 0.02, 0));
 
+    // The XL Owl's bracket is shown in profile in the reference. Rotate
+    // the whole piece so the bracket meets the wall.
+    const bracketMount = product.sku === 'D350';
+    if (bracketMount) {
+      sculpture.rotation.y = -Math.PI / 3;
+      focusPos.x -= viewDist * 0.8;
+    }
     const fitWallPlaqueToBounds = (actualSize) => {
       if (!actualSize) return;
-      // Sculpture bottom is fixed at local y = -hM * 0.5 (clone.position.y -= box.min.y);
-      // keep wall plaque cleanly below artwork & adjust picture light above actual top if taller than catalog hM
+      // Use the actual back plane. Catalog depth may differ from the mesh.
+      if (bracketMount) {
+        sculpture.updateWorldMatrix(true, true);
+        const b = new THREE.Box3().setFromObject(sculpture, true);
+        const center = mountGroup.worldToLocal(b.getCenter(new THREE.Vector3()));
+        sculpture.position.x -= center.x;
+        // The mount's origin is 30 mm in front of the plaster.
+        sculpture.position.z += (b.max.z - b.min.z) * 0.5 - center.z - 0.03;
+      } else {
+        sculpture.position.z = actualSize.z * 0.5 + 0.01;
+      }
       const topY = -hM * 0.5 + actualSize.y;
       builtPicLight.group.position.y = Math.max(hM * 0.5, topY) + 0.11;
       wallLabelGroup.position.y = -hM * 0.5 - 0.11;
@@ -5243,6 +5293,7 @@ export function buildGalleryRoom({
     const entry = {
       hitMesh,
       labelMesh,
+      labelGroup: wallLabelGroup,
       plinthPickMeshes: [labelMesh, wallBrassBezel, picBar, picArm],
       isWallMounted: true,
       instStandRecords: null,
@@ -5367,8 +5418,78 @@ export function buildGalleryRoom({
     ],
   };
 
-  // Real-time World-Offset-Aware Frustum + Front-Face Portal Culling Engine
-  // (renders ONLY windows & real adjoining rooms visible through open archways!)
+  // When looking up through glass, even a plaque under a shelf can
+  // obscure the piece above. Project conservative bounds for each camera,
+  // including the mirror. Cache room-local bounds across frames and refresh
+  // when a new LOD attaches. Hidden plaques must also stop intercepting taps.
+  const plaques = interactables.map(entry => {
+    const group = entry.labelGroup;
+    group.updateWorldMatrix(true, true);
+    const picks = entry.plinthPickMeshes;
+    const bare = picks.filter(m => m.parent !== entry.labelMesh.parent);
+    return {
+      entry, group, picks, bare,
+      label: new THREE.Box3().setFromObject(group),
+      model: new THREE.Box3(),
+      screen: new THREE.Box3(),
+    };
+  });
+  const labelScreen = new THREE.Box3();
+  const inverseOffset = new THREE.Vector3();
+  const projectBounds = (local, screen, offset, camera) => {
+    screen.copy(local).translate(offset).applyMatrix4(_pProj);
+    // Perspective division flips bounds that straddle the camera. Clip a
+    // conservative camera-space box in that case before projecting again.
+    if (screen.max.z >= 1 && screen.min.z < 1) {
+      screen.copy(local).translate(offset).applyMatrix4(camera.matrixWorldInverse);
+      screen.max.z = -camera.near;
+      if (screen.isEmpty()) screen.makeEmpty();
+      else screen.applyMatrix4(camera.projectionMatrix);
+    }
+  };
+  const updatePlaques = (camera, offset) => {
+    const localEyeY = camera.position.y - offset.y;
+    inverseOffset.copy(offset).negate();
+    for (const p of plaques) {
+      const s = p.entry.sculpture;
+      if (p.entry.priceHidden || !s.children.length) {
+        p.screen.makeEmpty();
+        continue;
+      }
+      if (p.cloneId !== s.children[0].id) {
+        p.cloneId = s.children[0].id;
+        s.updateWorldMatrix(true, true);
+        p.model.setFromObject(s).translate(inverseOffset);
+      }
+      projectBounds(p.model, p.screen, offset, camera);
+    }
+    for (const p of plaques) {
+      if (p.entry.priceHidden) continue;
+      projectBounds(p.label, labelScreen, offset, camera);
+      let show = true;
+      if (labelScreen.min.z < 1 && labelScreen.max.z > -1 &&
+          labelScreen.min.x < 1 && labelScreen.max.x > -1 &&
+          labelScreen.min.y < 1 && labelScreen.max.y > -1) {
+        for (const q of plaques) {
+          // The sightline must cross the plaque's height. This also
+          // rules out a piece's own label when approached from above.
+          if (Math.min(localEyeY, q.model.min.y) >= p.label.max.y ||
+              Math.max(localEyeY, q.model.max.y) <= p.label.min.y) continue;
+          const b = q.screen;
+          if (labelScreen.min.z <= b.max.z && b.max.z < 1 &&
+              labelScreen.max.x >= b.min.x && labelScreen.min.x <= b.max.x &&
+              labelScreen.max.y >= b.min.y && labelScreen.min.y <= b.max.y) {
+            show = false;
+            break;
+          }
+        }
+      }
+      p.group.visible = show;
+      p.entry.plinthPickMeshes = show ? p.picks : p.bare;
+    }
+  };
+
+  // Cull portals after projecting plaques for this camera.
   const _pFrustum = new THREE.Frustum();
   const _pProj = new THREE.Matrix4();
   const _pToCam = new THREE.Vector3();
@@ -5381,6 +5502,7 @@ export function buildGalleryRoom({
     _pFrustum.setFromProjectionMatrix(_pProj);
 
     const off = root.position;
+    updatePlaques(camera, off);
     let changed = false;
     for (let i = 0; i < portals.length; i++) {
       const p = portals[i];

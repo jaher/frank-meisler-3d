@@ -1,0 +1,140 @@
+[
+  {
+    "file": "20261226T054809Z-before-_entrance.jpg",
+    "sku": null,
+    "bytes": 268922,
+    "scene_stddev": 39.81
+  },
+  {
+    "file": "20261226T054809Z-before-B130.jpg",
+    "sku": "B130",
+    "bytes": 356630,
+    "scene_stddev": 63.58
+  },
+  {
+    "file": "20261226T054809Z-before-B120.jpg",
+    "sku": "B120",
+    "bytes": 265398,
+    "scene_stddev": 40.78
+  },
+  {
+    "file": "20261226T054809Z-before-SP-BG.jpg",
+    "sku": "SP-BG",
+    "bytes": 280086,
+    "scene_stddev": 60.08
+  },
+  {
+    "file": "20261226T054810Z-before-A320.jpg",
+    "sku": "A320",
+    "bytes": 287188,
+    "scene_stddev": 57.71
+  },
+  {
+    "file": "20261226T054810Z-before-B410.jpg",
+    "sku": "B410",
+    "bytes": 299208,
+    "scene_stddev": 47.98
+  },
+  {
+    "file": "20261226T054810Z-before-B450.jpg",
+    "sku": "B450",
+    "bytes": 307685,
+    "scene_stddev": 51.08
+  },
+  {
+    "file": "20261226T054810Z-before-A080-1.jpg",
+    "sku": "A080-1",
+    "bytes": 271656,
+    "scene_stddev": 39.86
+  },
+  {
+    "file": "20261226T054811Z-before-A035.jpg",
+    "sku": "A035",
+    "bytes": 319411,
+    "scene_stddev": 48.37
+  },
+  {
+    "file": "20261226T054811Z-before-B080.jpg",
+    "sku": "B080",
+    "bytes": 280139,
+    "scene_stddev": 40.33
+  },
+  {
+    "file": "20261226T054812Z-before-B060.jpg",
+    "sku": "B060",
+    "bytes": 260676,
+    "scene_stddev": 37.06
+  },
+  {
+    "file": "20261226T054812Z-before-A010.jpg",
+    "sku": "A010",
+    "bytes": 264396,
+    "scene_stddev": 36.47
+  },
+  {
+    "file": "20261226T054812Z-before-SP89.jpg",
+    "sku": "SP89",
+    "bytes": 249355,
+    "scene_stddev": 38.18
+  },
+  {
+    "file": "20261226T054812Z-before-A360.jpg",
+    "sku": "A360",
+    "bytes": 340290,
+    "scene_stddev": 45.73
+  },
+  {
+    "file": "20261226T054812Z-before-P220.jpg",
+    "sku": "P220",
+    "bytes": 252839,
+    "scene_stddev": 32.61
+  },
+  {
+    "file": "20261226T054812Z-before-P160.jpg",
+    "sku": "P160",
+    "bytes": 297569,
+    "scene_stddev": 43.42
+  },
+  {
+    "file": "20261226T054812Z-before-A100.jpg",
+    "sku": "A100",
+    "bytes": 264952,
+    "scene_stddev": 36.34
+  },
+  {
+    "file": "20261226T054813Z-before-A095.jpg",
+    "sku": "A095",
+    "bytes": 320378,
+    "scene_stddev": 44.05
+  },
+  {
+    "file": "20261226T054813Z-before-A025.jpg",
+    "sku": "A025",
+    "bytes": 183917,
+    "scene_stddev": 34.01
+  },
+  {
+    "file": "20261226T054813Z-before-A090.jpg",
+    "sku": "A090",
+    "bytes": 318882,
+    "scene_stddev": 44.1
+  },
+  {
+    "file": "20261226T054813Z-before-A015.jpg",
+    "sku": "A015",
+    "bytes": 234737,
+    "scene_stddev": 35.46
+  },
+  {
+    "file": "20261226T054813Z-before-P045.jpg",
+    "sku": "P045",
+    "bytes": 327719,
+    "scene_stddev": 54.37
+  },
+  {
+    "file": "20261226T054813Z-before-P180.jpg",
+    "sku": "P180",
+    "bytes": 159525,
+    "scene_stddev": 37.73
+  }
+]

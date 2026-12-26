@@ -18,8 +18,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261219-01';
-import { BASE_CENTER_OFFSETS } from './base-centers.js?v=20261219-01';
+import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261226-01';
+import { BASE_CENTER_OFFSETS } from './base-centers.js?v=20261226-01';
 
 const DRACO_DECODER_PATH = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 
@@ -1012,6 +1012,50 @@ const HIGH_RELIEF_PLAQUE_SKUS = new Set([
   'L020', 'L120', 'L130', 'L180', 'SP01', 'SP89', 'SP-COLUM',
 ]);
 
+// Recover the albedo range of the photographed finishes. These coefficients
+// operate on linear RGB after sRGB sampling. Keep the original surface maps,
+// including stone flecks, roughness, engraved detail and crevice occlusion.
+function calibrateFinish(mat, sku) {
+  const name = mat.name || '';
+  if (/_NeroGranite$|_NeroAssoluto$|_BlackGranite$/.test(name)) {
+    // The black stone maps measure 5–12 in sRGB on most stands. A small
+    // diffuse component restores grain in the shadowed front of the base.
+    const dark = /_NeroAssoluto$/.test(name);
+    let gain = 5.5;
+    if (dark) gain = 7.5;
+    else if (/_NeroGranite$/.test(name)) gain = 3.8;
+    else if (sku === 'G120') gain = 1;
+    mat.color.setRGB(gain, gain, gain);
+    mat.metalness = 0;
+    mat.roughness = 1.28;
+    // A front-facing polished slab reflects the dark flag in the studio.
+    // Keep the measured dark grey diffuse floor beneath the reflections.
+    mat.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        '#include <map_fragment>\ndiffuseColor.rgb = mix(min(diffuseColor.rgb, vec3(1.0)), vec3(1.0), 0.011);'
+      );
+    };
+  } else if (/_GoldSig(nature)?$/.test(name)) {
+    mat.color.setRGB(1.85, 1.95, 2.0);
+    mat.roughness = 0.29;
+    if (sku === 'G160') mat.color.setRGB(1, 0.65, 0.23);
+  } else if (name === 'FM_EilatEmerald') {
+    mat.color.setRGB(0.35, 0.43, 0.45);
+    mat.metalness = 0;
+  } else if (/^FM_PBR_(D100-W|DA150-W|D333)$/.test(name)) {
+    mat.color.setRGB(0.52, 0.52, 0.52);
+    mat.roughness = 1.45;
+  } else if (name === 'FM_PBR_D332') {
+    mat.color.setRGB(5, 5, 5);
+    mat.roughness = 1.3;
+  } else if (/^FM_PBR_CK?015-G$/.test(name)) {
+    mat.color.setRGB(1.48, 1.61, 1.85);
+  } else if (/^FM_K(020|200)-2_PhotoSphere$/.test(name)) {
+    mat.color.setRGB(1.45, 1.55, 1.68);
+  }
+}
+
 function calibratePbrMaterial(m, hasVertexColor, sku = '', pomHeightInfo = null, { isLod1 = false, isFocused = false } = {}) {
   if (!m) return m;
   const profile = getMemoryProfile();
@@ -1041,18 +1085,10 @@ function calibratePbrMaterial(m, hasVertexColor, sku = '', pomHeightInfo = null,
     mat.vertexColors = true;
   }
 
-  // Calibrate physical environment reflections per material class (luminous daytime bronze, silver & 24K gold clarity!)
+  // Three r170 uses scene.environmentIntensity for materials without a
+  // dedicated envMap. All pieces share the same measured light field.
   const isGlass = typeof mat.transmission === 'number' && mat.transmission > 0.1;
-  if (typeof mat.metalness === 'number' && mat.metalness >= 0.7) {
-    const lum = mat.color ? (0.299 * mat.color.r + 0.587 * mat.color.g + 0.114 * mat.color.b) : 0.5;
-    mat.envMapIntensity = lum < 0.22 ? 1.22 : lum < 0.45 ? 1.34 : 1.42;
-  } else if (isGlass) {
-    mat.envMapIntensity = 1.52;
-  } else if (typeof mat.roughness === 'number' && mat.roughness <= 0.25) {
-    mat.envMapIntensity = 1.18;
-  } else {
-    mat.envMapIntensity = 1.00;
-  }
+  calibrateFinish(mat, sku);
 
   // Distant LOD1 meshes skip heavy 512-layer POM ray-marching (huge fragment + heightmap VRAM savings!);
   // Full-resolution LOD0 meshes always receive full 512-layer Nano Banana 3 / ORM POM!
@@ -1655,6 +1691,63 @@ function loadCachedFullResGltf(roomId, product, assetVersion, epoch, priority = 
   return rec.promise;
 }
 
+// Fit the listed article independently of removable display accessories.
+// Keep the full assembly for placement, camera framing and label clearance.
+function productBounds(root, sku) {
+  // The Toledo and Shalom cases have the same listed height as their
+  // silver variants. Keep the entire stone mount for placement, but
+  // exclude it from the height used for uniform scaling.
+  if (sku === 'F080' || sku === 'F100') {
+    const relief = new THREE.Box3();
+    const point = new THREE.Vector3();
+    root.traverse(obj => {
+      if (!obj.isMesh || obj.material?.name !== 'FM_PBR_' + sku) return;
+      if (sku === 'F080') {
+        relief.expandByObject(obj);
+        return;
+      }
+      // Both F100 scans fuse the backplate and open door. The stone
+      // face ends 5 mm from the back, just behind the two screw loops.
+      const back = new THREE.Box3().setFromObject(obj).min.z;
+      const positions = obj.geometry.attributes.position;
+      for (let i = 0; i < positions.count; ++i) {
+        point.fromBufferAttribute(positions, i).applyMatrix4(obj.matrixWorld);
+        if (point.z > back + 0.0051) relief.expandByPoint(point);
+      }
+    });
+    return relief.isEmpty() ? null : relief;
+  }
+  // On G010 and G140 the listed height is to the drip pans. The G010
+  // gallery includes a view without candles. G140's base width and socket
+  // height in the product photo confirm the same convention.
+  if (sku === 'G010' || sku === 'G140') {
+    const holder = new THREE.Box3();
+    root.traverse(obj => {
+      if (obj.isMesh && !/_(Beeswax|Wick)$/.test(obj.material?.name || '')) {
+        holder.expandByObject(obj);
+      }
+    });
+    return holder.isEmpty() ? null : holder;
+  }
+  // Several pendants include the visible section of an optional 58 cm
+  // chain. Use the flat relief without its external jump ring. Jerusalem
+  // globes include the integral bail in their listed height.
+  if (!/^C(?:00[1-9]|01[0-24589]|02[6-9]|100|120)(?:-[SG])?$/i.test(sku)) return null;
+  const bounds = new THREE.Box3();
+  const globe = /^C015/.test(sku);
+  let hasChain = false;
+  root.traverse(obj => {
+    if (!obj.isMesh) return;
+    const name = obj.material?.name || '';
+    if (/_SilverChain$/.test(name)) {
+      hasChain = true;
+    } else if (globe || name !== 'FM_Gold') {
+      bounds.expandByObject(obj);
+    }
+  });
+  return hasChain && !bounds.isEmpty() ? bounds : null;
+}
+
 function fitCloneIntoContainer(container, masterScene, product, lodLevel) {
   if (!masterScene) return;
   // Preserve current globe rotation cleanly across LOD1 <-> LOD0 swaps
@@ -1686,30 +1779,31 @@ function fitCloneIntoContainer(container, masterScene, product, lodLevel) {
   if (!box.isEmpty()) {
     const size = new THREE.Vector3();
     box.getSize(size);
+    const article = productBounds(clone, product.sku);
+    const measured = article ? article.getSize(new THREE.Vector3()) : size;
     const tgtH = (product.dimensions_cm?.height || 0) / 100;
     const tgtW = (product.dimensions_cm?.width || 0) / 100;
     const tgtL = (product.dimensions_cm?.length || 0) / 100;
     const isDrapedChain = tgtL >= 0.35 && tgtH <= 0.025;
-    if (!isDrapedChain && tgtH > 0.01 && size.y > 0.001) {
-      let ratio = tgtH / size.y;
-      if (tgtW > 0.01 && size.x > size.y * 1.35 && size.x * ratio > Math.max(tgtW * 2.1, 0.44)) {
+    if (!isDrapedChain && tgtH > 0.01 && measured.y > 0.001) {
+      let ratio = tgtH / measured.y;
+      if (!article && tgtW > 0.01 && size.x > size.y * 1.35 && size.x * ratio > Math.max(tgtW * 2.1, 0.44)) {
         ratio = tgtW / size.x;
       }
       if (Math.abs(ratio - 1.0) > 0.03) {
         clone.scale.multiplyScalar(ratio);
+        if (article) measured.multiplyScalar(ratio);
         clone.updateMatrixWorld(true);
         box.setFromObject(clone);
       }
     }
+    container.userData.productSize = article ? measured : null;
     const center = new THREE.Vector3();
     box.getCenter(center);
     const finalSize = new THREE.Vector3();
     box.getSize(finalSize);
-    // Center base-plate sculptures by their BASE footprint, not the full
-    // bbox: figure overhang (lion head/tail, frog cigar) otherwise pushes
-    // the marble base visibly off-center on the stand. Offsets are
-    // precomputed from LOD0 geometry (scripts/audit_base_centering.py),
-    // normalized by height, and absent for baseless/wall pieces.
+    // Center the support footprint (feet or plinth) using the same
+    // full-resolution measurement at both LODs. Walls use full bounds.
     const baseOff = BASE_CENTER_OFFSETS[skuToFilename(product?.sku)];
     if (baseOff) {
       center.x += baseOff[0] * finalSize.y;

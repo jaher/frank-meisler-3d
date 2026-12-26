@@ -1,0 +1,26 @@
+[
+  {
+    "file": "20261226T054955Z-before-_entrance.jpg",
+    "sku": null,
+    "bytes": 231090,
+    "scene_stddev": 31.94
+  },
+  {
+    "file": "20261226T054955Z-before-B100.jpg",
+    "sku": "B100",
+    "bytes": 285071,
+    "scene_stddev": 49.01
+  },
+  {
+    "file": "20261226T054956Z-before-B250.jpg",
+    "sku": "B250",
+    "bytes": 306575,
+    "scene_stddev": 47.59
+  },
+  {
+    "file": "20261226T054956Z-before-SP-KS.jpg",
+    "sku": "SP-KS",
+    "bytes": 303684,
+    "scene_stddev": 34.23
+  }
+]

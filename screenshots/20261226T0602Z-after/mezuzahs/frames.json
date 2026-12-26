@@ -1,0 +1,110 @@
+[
+  {
+    "file": "20261226T060922Z-after-_entrance.jpg",
+    "sku": null,
+    "bytes": 245064,
+    "scene_stddev": 28.09
+  },
+  {
+    "file": "20261226T060922Z-after-F130.jpg",
+    "sku": "F130",
+    "bytes": 311346,
+    "scene_stddev": 68.64
+  },
+  {
+    "file": "20261226T060923Z-after-F050.jpg",
+    "sku": "F050",
+    "bytes": 315225,
+    "scene_stddev": 62.56
+  },
+  {
+    "file": "20261226T060923Z-after-F045.jpg",
+    "sku": "F045",
+    "bytes": 213847,
+    "scene_stddev": 29.36
+  },
+  {
+    "file": "20261226T060923Z-after-F040.jpg",
+    "sku": "F040",
+    "bytes": 294488,
+    "scene_stddev": 75.33
+  },
+  {
+    "file": "20261226T060923Z-after-F120.jpg",
+    "sku": "F120",
+    "bytes": 268825,
+    "scene_stddev": 35.13
+  },
+  {
+    "file": "20261226T060923Z-after-F100-Silver.jpg",
+    "sku": "F100-Silver",
+    "bytes": 287461,
+    "scene_stddev": 41.09
+  },
+  {
+    "file": "20261226T060923Z-after-F100.jpg",
+    "sku": "F100",
+    "bytes": 237831,
+    "scene_stddev": 43.2
+  },
+  {
+    "file": "20261226T060923Z-after-F090.jpg",
+    "sku": "F090",
+    "bytes": 273058,
+    "scene_stddev": 26.89
+  },
+  {
+    "file": "20261226T060923Z-after-F080-S.jpg",
+    "sku": "F080-S",
+    "bytes": 269447,
+    "scene_stddev": 32.2
+  },
+  {
+    "file": "20261226T060923Z-after-F080.jpg",
+    "sku": "F080",
+    "bytes": 243700,
+    "scene_stddev": 47.75
+  },
+  {
+    "file": "20261226T060923Z-after-F140.jpg",
+    "sku": "F140",
+    "bytes": 180346,
+    "scene_stddev": 47.76
+  },
+  {
+    "file": "20261226T060923Z-after-F070.jpg",
+    "sku": "F070",
+    "bytes": 309231,
+    "scene_stddev": 93.71
+  },
+  {
+    "file": "20261226T060924Z-after-F060.jpg",
+    "sku": "F060",
+    "bytes": 248489,
+    "scene_stddev": 35.92
+  },
+  {
+    "file": "20261226T060924Z-after-F201.jpg",
+    "sku": "F201",
+    "bytes": 348140,
+    "scene_stddev": 58.77
+  },
+  {
+    "file": "20261226T060924Z-after-F210.jpg",
+    "sku": "F210",
+    "bytes": 194435,
+    "scene_stddev": 52.77
+  },
+  {
+    "file": "20261226T060924Z-after-F200.jpg",
+    "sku": "F200",
+    "bytes": 318751,
+    "scene_stddev": 90.59
+  },
+  {
+    "file": "20261226T060924Z-after-Q.jpg",
+    "sku": "Q",
+    "bytes": 252500,
+    "scene_stddev": 34.6
+  }
+]

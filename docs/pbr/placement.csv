@@ -1,0 +1,308 @@
+room,sku,mount,source,catalog_W_cm,catalog_H_cm,catalog_L_cm,product_X_cm,product_Y_cm,product_Z_cm,assembly_Y_cm,scale_checks,best_horizontal_error_pct,prior_offset_cm,LOD0_offset_cm,LOD1_offset_cm,LOD0_bottom_error_cm,LOD1_bottom_error_cm,plaque_gap_cm,LOD0_prior_occlusions,LOD0_occlusions,LOD1_occlusions,zoom_fov_deg,focus_product_pixels,focus_plaque_enabled,direct_product_pixels,glide_product_pixels,direct_plaque_enabled,glide_plaque_enabled
+jerusalem,K020,support,page,35,45,35,32.589,45,32.801,45,within thresholds,6.507,0,0,0,0,0,0.299,0,0,0,44,13856,True,13856,13856,True,True
+jerusalem,K020-2,support,page,35,45,35,33.785,45.001,32.96,45.001,within thresholds,4.815,0,0,0,0,0,0.299,0,0,0,44,14245,True,14245,14245,True,True
+jerusalem,K010,support,page,23,32,23,23.547,32.001,23.38,32.001,within thresholds,0.18,0,0,0,0,0,0.299,0,0,0,38,15397,True,15397,15397,True,True
+jerusalem,K150,support,page,15,26,14,16.964,26,17.069,26,horizontal envelope,19.194,0,0,0,0,0,12.038,0,0,0,38,11271,True,11271,11271,True,True
+jerusalem,M03B,support,page,10,23,13,10.935,23,12.656,23,within thresholds,8.562,0,0,0.001,0,0,0.299,0,0,0,32,11388,True,7071,7666,True,True
+jerusalem,L020,support,page,15,21,8.5,14.132,21,4.246,21,horizontal envelope,8.344,0,0,0.004,0,0,0.299,0,0,0,32,17832,True,17832,17832,True,True
+jerusalem,K200-2,support,page,14,22,12,13.38,22,13.504,22,horizontal envelope,10.628,0,0,0,0,0,12.038,0,0,0,32,14091,True,14091,14091,True,True
+jerusalem,K200,support,page,14,22,12,13.546,22,13.715,22,horizontal envelope,10.634,0,0,0,0,0,0.299,0,0,0,32,14467,True,9401,10299,True,True
+jerusalem,M03A,support,page,10,23,13,10.935,23,12.652,23,within thresholds,8.562,0,0,0.002,0,0,0.299,0,0,0,32,11188,True,11188,11188,True,True
+jerusalem,L120,support,page,9.5,17,7,8.753,17,4.246,17,horizontal envelope,11.672,0,0,0.013,0,0,12.038,0,0,0,32,9001,True,9001,9001,True,True
+jerusalem,L050,support,page,8,15,7.5,9.11,15,4.056,15,horizontal envelope,3.871,0,0,0.004,0,0,1.271,2,0,0,32,10500,True,4344,4764,True,True
+jerusalem,B370,wall,page,64.5,49,25,65.556,49.002,7.807,49.002,horizontal envelope,2.014,0,0,0,0,0,7.3,0,0,0,44,39018,True,39018,39018,True,True
+jerusalem,WA-003,wall,page,47,47,4,47,47,4,47,within thresholds,0,0,0,0,0,0,7.3,0,0,0,44,57188,True,57188,57188,True,True
+mezuzahs,F130,support,page,4,25,2.5,6.182,25,4.895,25,"EN/RU conflict, horizontal envelope",95.813,0.031,0,0.009,0,0,0.299,0,0,0,38,6060,True,6060,6060,True,True
+mezuzahs,F050,support,page,7,19,10,6.801,19,7.256,19,horizontal envelope,15.225,0.005,0,0.003,0,0,0.299,0,0,0,32,10133,True,10133,10133,True,True
+mezuzahs,F045,support,page,4.7,16.8,2.2,5.646,16.8,2.122,16.8,"EN/RU conflict, horizontal envelope",18.656,0.623,0,0.005,0,0,0.299,0,0,0,32,7895,True,7895,7895,True,True
+mezuzahs,F040,support,page,4.7,16.8,2.2,5.285,16.8,3.358,16.8,"EN/RU conflict, horizontal envelope",52.653,0.076,0,0.006,0,0,12.038,0,0,0,32,8225,True,8225,8225,True,True
+mezuzahs,F120,support,page,4,15.5,2.5,5.47,15.5,3.456,15.5,"EN/RU conflict, horizontal envelope",38.245,0.299,0,0.004,0,0,0.299,0,0,0,32,8516,True,3387,4054,True,True
+mezuzahs,F100-Silver,support,page,4,14.3,2.5,9.595,14.3,3.016,14.3,horizontal envelope,114.593,1.965,0,0.005,0,0,0.299,0,0,0,32,8041,True,8041,8041,True,True
+mezuzahs,F100,support,page,4,14.3,2.5,9.619,14.3,2.853,16.259,horizontal envelope,,1.602,0,0.004,0,0,0.278,0,0,0,32,14675,True,14675,14675,True,True
+mezuzahs,F090,support,page,3.8,14.5,2.5,5.309,14.5,2.138,14.5,horizontal envelope,29.949,0.679,0,0.008,0,0,12.038,0,0,0,32,6896,True,6896,6896,True,True
+mezuzahs,F080-S,support,page,5,12.6,2.5,5.62,12.6,2.327,12.6,"EN/RU conflict, horizontal envelope",10.83,0.003,0,0.001,0,0,0.299,0,0,0,26,8021,True,3501,3745,True,True
+mezuzahs,F080,support,page,5,12.6,2.5,4.905,12.56,2.175,16,"EN/RU conflict, horizontal envelope",,0,0,0.02,0,0,0.299,0,0,0,26,17664,True,16771,17432,True,True
+mezuzahs,F140,support,page,4.7,12.7,2.2,5.091,12.7,1.778,12.7,"EN/RU conflict, horizontal envelope",6.662,0.592,0,0.01,0,0,0.278,0,0,0,26,11736,True,11736,11736,True,True
+mezuzahs,F070,support,page,4.5,13,2.3,5.259,13,2.967,13,"EN/RU conflict, horizontal envelope",28.996,0.532,0,0.004,0,0,12.038,0,0,0,26,10726,True,10726,10726,True,True
+mezuzahs,F060,support,page,3.2,14.5,4,6.072,14.5,4.6,14.5,"EN/RU conflict, horizontal envelope",51.582,0.505,0,0.011,0,0,1.271,0,0,0,32,9027,True,3576,3913,True,True
+mezuzahs,F201,support,page,4.5,12.5,2,4.134,12.5,2.526,12.5,"EN/RU conflict, horizontal envelope",25.759,0.007,0,0.027,0,0,1.371,0,0,0,26,7230,True,6801,7114,True,True
+mezuzahs,F210,support,page,4,12.5,2,5.017,12.5,2.232,12.5,"EN/RU conflict, horizontal envelope",25.367,0.672,0,0.004,0,0,0.278,0,0,0,26,11577,True,11577,11577,True,True
+mezuzahs,F200,support,page,3.7,11.5,2,5.698,11.5,1.594,11.5,"EN/RU conflict, horizontal envelope",43.014,0.313,0,0,0,0,12.038,0,0,0,26,11757,True,11757,11757,True,True
+mezuzahs,Q,support,estimated,2,12,2,1.239,12,1.495,12,"estimated, horizontal envelope",31.063,0.01,0,0.002,0,0,1.271,0,0,0,26,2535,True,978,1018,True,True
+jewish-figures,B130,support,page,32,62,26,29.93,62,25.534,62,within thresholds,4.08,0.001,0.001,0.009,0,0,0.299,0,0,0,44,12980,True,45221,42130,True,True
+jewish-figures,B120,support,page,32,62,26,26.934,62,25.024,62,horizontal envelope,1.771,0.001,0.001,0.033,0,0,0.299,0,0,0,44,13153,True,10007,10286,True,True
+jewish-figures,SP-BG,support,page,38,50,36,29,50,26.8,50,horizontal envelope,1.328,0,0,0.002,0,0,0.299,0,0,0,44,10961,True,42183,37722,True,True
+jewish-figures,A320,support,page,28,42,24,29.203,42,16.092,42,horizontal envelope,8.744,0,0,0.037,0,0,0.299,0,0,0,44,15152,True,44939,40627,True,True
+jewish-figures,B410,support,page,47,39,29,47.707,39,27.479,39,within thresholds,1.204,0,0,0.041,0,0,0.299,0,0,0,44,15235,True,15235,15235,True,True
+jewish-figures,B450,support,page,18,37,25,15.928,37,23.477,37,horizontal envelope,0.378,0,0,0.01,0,0,0.299,0,0,0,38,10393,True,10393,10393,True,True
+jewish-figures,A080-1,support,page,15,37,15.5,18.566,37,19.766,37,horizontal envelope,27.522,0,0,0.029,0,0,12.038,0,0,0,38,8006,True,8006,8006,True,True
+jewish-figures,A035,support,estimated,22,34,18,24.023,34,18.575,34,estimated,9.195,0,0,0.002,0,0,12.038,0,0,0,38,12363,True,12363,12363,True,True
+jewish-figures,B080,support,page,18,32,13,20.2,32,21.6,32,horizontal envelope,55.383,0,0,0.001,0,0,12.038,0,0,0,38,12465,True,12465,12465,True,True
+jewish-figures,B060,support,page,18,32,13,19.6,32,23.7,32,horizontal envelope,50.771,0,0,0.001,0,0,12.038,0,0,0,38,12799,True,12799,12799,True,True
+jewish-figures,A010,support,page,12,32,16,13.931,32,13.218,32,horizontal envelope,12.017,0,0,0.054,0,0,0.249,0,0,0,38,8704,True,8704,8704,True,True
+jewish-figures,SP89,support,estimated,26,30,15,23.382,30,11.926,30,"estimated, horizontal envelope",5.768,1.703,0,0.016,0,0,0.299,0,0,0,38,19589,True,17347,18668,True,True
+jewish-figures,A360,support,page,19,28,49,21.272,28,19.8,28,horizontal envelope,43.771,0,0,0.036,0,0,0.299,0,0,0,44,9105,True,9105,9105,True,True
+jewish-figures,P220,support,page,11,28,20,21.598,28,12.583,28,"EN/RU conflict, horizontal envelope",14.393,0,0,0.017,0,0,0.278,0,0,0,38,11366,True,11366,11366,True,True
+jewish-figures,P160,support,page,11,28,20,23.992,28,9.785,28,"EN/RU conflict, horizontal envelope",15.921,0,0,0.002,0,0,12.038,0,0,0,38,11590,True,11590,11590,True,True
+jewish-figures,A100,support,estimated,26,24,20,26.599,24,24.06,24,"estimated, horizontal envelope",20.298,0,0,0,0,0,0.299,0,0,0,38,19222,True,13710,14919,True,True
+jewish-figures,A095,support,page,36,22,14,33.855,22,14.813,22,within thresholds,5.831,0,0,0.028,0,0,0.299,0,0,0,38,10333,True,10333,10333,True,True
+jewish-figures,A025,support,page,14,23,8,14.489,23,6.734,23,horizontal envelope,6.836,0,0,0.01,0,0,0.278,0,0,0,32,12298,True,12298,12298,True,True
+jewish-figures,A090,support,page,31.5,21,20.5,32.449,21.001,20.791,21.001,within thresholds,3.013,0.021,0,0.02,0,0,12.038,0,0,0,38,11148,True,11148,11148,True,True
+jewish-figures,A015,support,page,12,16,11,12.83,16,10.341,16,within thresholds,6.913,0,0,0.005,0,0,1.271,4,0,0,32,11677,False,4956,5426,True,True
+jewish-figures,P045,support,page,11.5,13,11.5,12.8,13,12.32,13,horizontal envelope,11.304,0,0,0.027,0,0,1.371,0,0,0,26,21516,True,20370,21369,True,True
+jewish-figures,P180,support,page,6,8.5,9,9.478,8.5,2.974,8.5,horizontal envelope,7.802,0,0,0.004,0,0,0.278,0,0,0,26,10222,True,10222,10222,True,True
+jewish-artifact,B340,support,page,31.5,48,12,41.882,48,13.306,48,horizontal envelope,31,0.001,0.001,0.045,0,0,0.299,0,0,0,44,19311,True,19311,19311,True,True
+jewish-artifact,B460,support,estimated,30,46,22,32,46,7.342,46,"estimated, horizontal envelope",2.657,0,0,0,0,0,0.299,0,0,0,44,18228,True,18228,18228,True,True
+jewish-artifact,B260,support,page,35,41,11,37.855,40.999,10.426,40.999,within thresholds,7.928,0,0,0.051,0,0,0.299,0,0,0,44,14262,True,14262,14262,True,True
+jewish-artifact,B360,support,page,21,42,16,39.365,41.999,18.537,41.999,horizontal envelope,73.745,0,0,0.004,0,0,0.299,0,0,0,44,19784,True,19784,19784,True,True
+jewish-artifact,E120,support,page,21,38,11,19.311,38,12.517,38,horizontal envelope,13.79,0,0,0,0,0,12.038,0,0,0,38,16001,True,16001,16001,True,True
+jewish-artifact,A110,support,page,19,38,19,19.099,38,22.4,38,horizontal envelope,17.895,0,0,0.001,0,0,12.038,0,0,0,38,8865,True,8865,8865,True,True
+jewish-artifact,B400,support,page,28,36,16,36.115,36,17.756,36,"EN/RU conflict, horizontal envelope",28.48,0,0,0.004,0,0,12.038,0,0,0,38,26919,True,26919,26919,True,True
+jewish-artifact,E090,support,page,14,29,11,13.351,29,4.771,29,horizontal envelope,4.157,0,0,0.001,0,0,0.299,0,0,0,38,11242,True,9540,10260,True,True
+jewish-artifact,L180,support,estimated,22,26,9,15.456,26,8.697,26,"estimated, horizontal envelope",29.698,0,0,0,0,0,0.299,0,0,0,38,10922,True,10922,10922,True,True
+jewish-artifact,L130,support,page,22,25,9,22.927,25.001,4.946,25.001,horizontal envelope,0.691,0,0,0.034,0,0,0.278,0,0,0,38,11423,True,11423,11423,True,True
+jewish-artifact,E150,support,page,11,25,8,10.279,25,9.321,25,horizontal envelope,16.516,0,0,0,0,0,12.038,0,0,0,38,8000,True,8000,8000,True,True
+jewish-artifact,E140,support,page,11,25,8,18.064,25,6.812,25,horizontal envelope,53.615,0,0,0.038,0,0,0.299,0,0,0,38,12347,True,8638,9372,True,True
+jewish-artifact,B420,support,page,9.5,21,22,20.858,21,9.863,21,within thresholds,3.351,0,0,0.02,0,0,0.299,0,0,0,32,16709,True,16709,16709,True,True
+jewish-artifact,E160,support,page,7,19,10,11.797,19,10.528,19,horizontal envelope,50.406,0,0,0.011,0,0,0.278,0,0,0,32,13592,True,13592,13592,True,True
+jewish-artifact,G100,support,estimated,8.5,17,8.5,16.74,17,11.568,17,"estimated, horizontal envelope",91.017,0,0,0.033,0,0,12.038,0,0,0,32,10988,True,10988,10988,True,True
+jewish-artifact,G040,support,estimated,8.5,16,8.5,8.011,16,8.052,16,estimated,0.358,0.021,0,0.024,0,0,1.271,4,0,0,32,8441,True,3648,3963,True,True
+jewish-artifact,G050,support,page,7,13,7,7.553,13,6.272,13,horizontal envelope,9.685,0,0,0.022,0,0,1.371,0,0,0,26,12521,True,11876,12452,True,True
+jewish-artifact,C111,support,estimated,6.5,11,5.5,6.926,11,1.889,11,"estimated, horizontal envelope",9.135,0,0,0.004,0,0,0.278,0,0,0,26,14740,True,14740,14740,True,True
+jewish-artifact,C110,support,page,4,6.5,1.8,4.847,6.5,0.971,6.5,horizontal envelope,11.764,0.136,0,0.005,0,0,1.271,1,0,0,26,1873,True,729,770,True,True
+candlesticks,B035,support,page,60,54,14,48.278,54.001,13,54.001,horizontal envelope,19.274,0,0,0.02,0,0,0.299,0,0,0,44,22689,True,22689,22689,True,True
+candlesticks,B040,support,estimated,44,36,18,28.176,36,9.222,36,"estimated, horizontal envelope",36.347,0.116,0,0.001,0,0,0.299,0,0,0,44,7846,True,7846,7846,True,True
+candlesticks,H170,support,page,25.5,28,17,24.639,28,20.258,28,horizontal envelope,10.841,0,0,0.014,0,0,0.299,0,0,0,38,9579,True,9579,9579,True,True
+candlesticks,G150,support,page,14,24,10,14.13,24,10.8,24,within thresholds,7.999,0,0,0,0,0,12.038,0,0,0,32,13469,True,13469,13469,True,True
+candlesticks,G160,support,page,14,24,10,14.426,6.33,6.646,6.33,"height, horizontal envelope",9.475,0,0,0,0,0,0.299,0,0,0,32,5393,True,3520,3816,True,True
+candlesticks,G010,support,page,30,20,12,29.336,20,10.282,29.3,horizontal envelope,,0.027,0,0.025,0,0,0.299,0,0,0,38,12197,True,12197,12197,True,True
+candlesticks,G070,support,estimated,22,20,12,16.604,20,7.429,20,"estimated, horizontal envelope",17.815,0,0,0,0,0,0.278,0,0,0,32,9773,True,9773,9773,True,True
+candlesticks,G140,support,page,19.5,20,12.5,18.963,20,10.128,29.211,horizontal envelope,,0.007,0,0.012,0,0,12.038,0,0,0,32,19849,True,19849,19849,True,True
+candlesticks,G110,support,estimated,16,21,11,13.225,21,5.941,21,"estimated, horizontal envelope",11.3,0.008,0,0.009,0,0,0.299,0,0,0,32,7577,True,4664,5106,True,True
+candlesticks,G090,support,page,19.5,17,12.5,18.95,17,12.475,17,within thresholds,1.761,0,0,0.072,0,0,0.299,0,0,0,32,16646,True,16646,16646,True,True
+candlesticks,G120,support,estimated,28,12,6,22.135,12,2.609,12,"estimated, horizontal envelope",20.401,0.022,0,0.003,0,0,0.278,0,0,0,38,3216,True,3216,3216,True,True
+candlesticks,G080,support,estimated,24,11,5.5,22.837,11,4.187,11,"estimated, horizontal envelope",4.437,0,0,0,0,0,12.038,0,0,0,32,5773,True,5773,5773,True,True
+klezmers,B280,support,page,27,76,21,27.33,76,27.911,76,horizontal envelope,25.915,0.001,0.001,0.045,0,0,0.299,0,0,0,44,15407,True,38779,37684,True,True
+klezmers,B280-1,support,page,27,47,21,27.825,47,28.382,47,"EN/RU conflict, horizontal envelope",28.695,0,0,0.061,0,0,0.299,0,0,0,44,9445,True,8122,8308,True,True
+klezmers,A080,support,page,15,37,15.5,26.322,37,20.266,37,horizontal envelope,54.455,0,0,0.06,0,0,0.299,0,0,0,38,9996,True,24711,22160,True,True
+klezmers,A230,support,page,18,35,13,24.468,35,15.619,35,horizontal envelope,35.244,0,0,0.017,0,0,0.299,0,0,0,38,10322,True,23165,20828,True,True
+klezmers,A235,support,page,18,35,13,23.362,35,12.113,35,horizontal envelope,21.788,0,0,0.007,0,0,0.299,0,0,0,38,9488,True,9488,9488,True,True
+klezmers,A310,support,page,18,34,12,16.861,34,18.383,34,horizontal envelope,40.508,0,0,0.004,0,0,0.299,0,0,0,38,8001,True,8001,8001,True,True
+klezmers,S13A,support,page,13,23,10,13.169,23,8.928,23,horizontal envelope,3.277,0,0,0.04,0,0,12.038,0,0,0,32,8197,True,8197,8197,True,True
+klezmers,S14A,support,page,13,19,8,7.779,19,10.114,19,horizontal envelope,18.359,0,0,0.006,0,0,0.299,0,0,0,32,8406,True,4151,4499,True,True
+klezmers,S08A,support,page,12,20,18,13.802,20,7.111,20,horizontal envelope,18.827,0,0,0.006,0,0,0.299,0,0,0,32,9485,True,9485,9485,True,True
+klezmers,S15A,support,page,15,16,13,12.423,16,13.53,16,within thresholds,0.503,0,0,0.025,0,0,0.278,0,0,0,32,13457,True,13457,13457,True,True
+klezmers,S07A,support,page,13,17,16,19.415,17,15.96,17,horizontal envelope,22.77,0,0,0.005,0,0,12.038,0,0,0,32,21631,True,21631,21631,True,True
+klezmers,S06A,support,page,13,17,12,14.739,17,8.921,17,horizontal envelope,6.47,0,0,0.008,0,0,0.299,0,0,0,32,13603,True,6014,6504,True,True
+klezmers,S05A,support,page,11,17,8,12.02,17,7.421,17,within thresholds,6.603,0,0,0.006,0,0,0.299,0,0,0,32,8822,True,8822,8822,True,True
+klezmers,S12A,support,estimated,10,18,9,10.089,18,9.44,18,estimated,4.76,0.24,0,0.026,0,0,0.278,0,0,0,32,8992,True,8992,8992,True,True
+klezmers,S11A,support,estimated,10,18,9,11.38,18,10.1,18,"estimated, horizontal envelope",12.084,0.64,0,0.058,0,0,12.038,0,0,0,32,8660,True,8660,8660,True,True
+klezmers,S04A,support,page,9,18,8,10.584,18,7.864,18,horizontal envelope,17.598,0,0,0.013,0,0,1.271,1,0,0,32,10802,True,5297,5796,True,True
+klezmers,S01A,support,page,10,15,8,10.603,15,6.661,15,horizontal envelope,0.935,0,0,0.021,0,0,1.371,0,0,0,32,8870,True,8870,8870,True,True
+klezmers,S09A,support,estimated,9,16,8,8.475,16,5.961,16,"estimated, horizontal envelope",3.777,0,0,0.025,0,0,0.278,0,0,0,32,7297,True,7297,7297,True,True
+klezmers,S09A-1,support,page,8,16,7,7.5,16,8.741,16,within thresholds,9.267,0,0,0.031,0,0,12.038,0,0,0,32,8136,True,8136,8136,True,True
+klezmers,S16A,support,page,8,16,7,8,16,8.221,16,horizontal envelope,14.286,0.032,0,0.019,0,0,1.271,0,0,0,32,7516,True,3260,3517,True,True
+klezmers,S03A,support,page,8,15,7,12.069,15,8.334,15,horizontal envelope,41.595,0,0,0.019,0,0,1.371,0,0,0,32,8182,True,8182,8182,True,True
+klezmers,S02A,support,page,8,15,7,8.395,15,6.929,15,within thresholds,4.943,0,0,0,0,0,0.278,0,0,0,32,8313,True,7366,8278,True,True
+klezmers,S17A,support,page,8,15,13,12.062,15,7.122,15,horizontal envelope,2.391,0,0,0.002,0,0,12.038,0,0,0,32,8885,True,8885,8885,True,True
+animals-safari,D435,support,page,22,36,20,23.8,36,15.255,36,horizontal envelope,13.846,0,0,0.008,0,0,0.299,0,0,0,38,11989,True,11989,11989,True,True
+animals-safari,D521,support,page,15,30,15,19.618,30,19.662,30,horizontal envelope,31.079,0,0,0.002,0,0,0.299,0,0,0,38,12421,True,12421,12421,True,True
+animals-safari,D522,support,page,15,30,15,21.282,30,20.485,30,horizontal envelope,34.296,0.068,0,0.024,0,0,0.299,0,0,0,38,11662,True,11662,11662,True,True
+animals-safari,D330,support,page,34,25,16,40.453,25,18.319,25,horizontal envelope,18.981,0.001,0.001,0.099,0,0,12.038,0,0,0,38,18287,True,18287,18287,True,True
+animals-safari,D331,support,page,34,25,16,30.721,25,16.94,25,within thresholds,9.369,0,0,0.002,0,0,0.299,0,0,0,38,12457,True,12457,12457,True,True
+animals-safari,D200,support,page,14,25,34,32.54,25,21.966,25,horizontal envelope,50.312,0,0,0.012,0,0,0.299,0,0,0,38,23164,True,23164,23164,True,True
+animals-safari,D490,support,page,36,20,17,36.236,20.001,19.519,20.001,horizontal envelope,14.82,0,0,0.038,0,0,0.278,0,0,0,38,11652,True,11652,11652,True,True
+animals-safari,D480,support,page,36,20,17,36.023,20,19.174,20,horizontal envelope,12.785,0.803,0,0.005,0,0,12.038,0,0,0,38,12439,True,12439,12439,True,True
+animals-safari,D100-W,support,page,26,20,12,31.457,20,15.691,20,horizontal envelope,30.545,5.721,0,0.044,0,0,0.299,0,0,0,38,14502,True,10513,11380,True,True
+animals-safari,D100,support,page,26,20,12,30.967,20,13.269,20,horizontal envelope,18.42,5.145,0,0.04,0,0,0.299,0,0,0,38,12407,True,12407,12407,True,True
+animals-safari,D437-1,support,page,16,20,31,33.684,20,18.355,20,horizontal envelope,14.718,0,0,0.021,0,0,0.278,0,0,0,38,30979,True,30979,30979,True,True
+animals-safari,D437,support,page,16,20,31,34.574,20,15.64,20,horizontal envelope,11.258,0,0,0.034,0,0,12.038,0,0,0,38,29064,True,29064,29064,True,True
+animals-safari,В540,support,page,16,19,11,24.187,18.999,24.625,18.999,horizontal envelope,30.959,0,0,0,0,0,1.271,4,0,0,32,21751,True,11141,12160,True,True
+animals-safari,P050C,support,page,9,8,6,9.907,8,5.54,8,horizontal envelope,10.077,0,0,0.007,0,0,1.371,0,0,0,26,11563,True,10878,11361,True,True
+animals-safari,P050B,support,page,9,8,6,9.734,8,6.5,8,within thresholds,8.336,0,0,0.022,0,0,0.278,0,0,0,26,12457,True,12457,12457,True,True
+animals-safari,P050,support,page,9,8,6,10.56,8,6.92,8,horizontal envelope,17.332,0,0,0.023,0,0,12.038,0,0,0,26,13609,True,13609,13609,True,True
+animals-safari,P050A,support,page,9,8,6,9.752,8,6.52,8,within thresholds,8.67,0,0,0.024,0,0,1.271,2,0,0,26,11927,True,4380,4741,True,True
+animals-equestrian,D450,support,page,40,75,35,40,75,35,75,EN/RU conflict,0.001,0.001,0,0.062,0,0,0.299,0,0,0,44,21987,True,21987,21987,True,True
+animals-equestrian,D510,support,page,10,45,47,44.706,45,9.976,45,within thresholds,4.785,4.863,0,0.029,0,0,0.299,0,0,0,44,8851,True,8851,8851,True,True
+animals-equestrian,D511,support,page,10,45,47,46.937,45.001,8.767,45.001,horizontal envelope,0.194,4.523,0.001,0.047,0,0,0.299,0,0,0,44,9401,True,9401,9401,True,True
+animals-equestrian,D280,support,page,29,31,13,29.289,31,15.834,31,horizontal envelope,5.066,6.166,0,0.05,0,0,0.299,0,0,0,38,9290,True,9290,9290,True,True
+animals-equestrian,D270-1,support,estimated,31,25,14,23.36,25,16.362,25,"estimated, horizontal envelope",22.89,0,0,0,0,0,12.038,0,0,0,38,12342,True,12342,12342,True,True
+animals-equestrian,D270,support,page,31,25,14,27.949,25,12.61,25,EN/RU conflict,8.994,0,0,0.014,0,0,0.299,0,0,0,38,14254,True,13099,14214,True,True
+animals-equestrian,D290,support,page,33,22,13,29.936,22,11.471,22,horizontal envelope,9.374,3.666,0,0.154,0,0,0.299,0,0,0,38,8290,True,8290,8290,True,True
+animals-equestrian,D290-G,support,page,33,22,13,29.383,22.001,13.259,22.001,horizontal envelope,10.752,4.457,0,0.124,0,0,0.278,0,0,0,38,7927,True,7927,7927,True,True
+animals-equestrian,D302,support,page,30,21,17,29.212,21.001,18.981,21.001,horizontal envelope,11.653,0,0,0.036,0,0,12.038,0,0,0,38,14244,True,14244,14244,True,True
+animals-equestrian,D305,support,page,30,21,17,31.04,21,20.252,21,horizontal envelope,19.127,0,0,0.036,0,0,0.299,0,0,0,38,15088,True,14623,15088,True,True
+animals-equestrian,D303,support,page,30,21,17,29.767,21,19.337,21,horizontal envelope,13.748,0,0,0.031,0,0,0.299,0,0,0,38,15023,True,15023,15023,True,True
+animals-equestrian,D320,support,page,10,19,21,22.517,19,9.801,19,within thresholds,7.223,0,0,0.018,0,0,0.278,0,0,0,32,16178,True,16178,16178,True,True
+animals-equestrian,D315,support,page,10,19,21,20.106,19,8.92,19,horizontal envelope,2.293,0,0,0.027,0,0,12.038,0,0,0,32,14036,True,14036,14036,True,True
+animals-equestrian,D310,support,page,10,19,21,21.889,19,9.7,19,within thresholds,4.231,0,0,0.017,0,0,1.271,4,0,0,32,15636,True,8023,8761,True,True
+animals-companions,D436,support,page,21,30,18,21.806,30,15.203,30,horizontal envelope,1.411,2.147,0,0.018,0,0,0.299,0,0,0,38,10527,True,10527,10527,True,True
+animals-companions,D434,support,page,18,28,17,18.19,28,22.612,28,horizontal envelope,22.635,0,0,0.03,0,0,0.299,0,0,0,38,13955,True,13955,13955,True,True
+animals-companions,D210,support,page,22,22.5,12,22.515,22.5,12.448,22.5,within thresholds,3.73,0,0,0.006,0,0,0.299,0,0,0,32,18732,True,18732,18732,True,True
+animals-companions,D150,support,page,13,23,14.5,13.702,23,14.91,23,within thresholds,5.398,0,0,0,0,0,12.038,0,0,0,32,12877,True,12877,12877,True,True
+animals-companions,D220,support,estimated,24,20,14,18.583,20,15.385,20,"estimated, horizontal envelope",21.601,0,0,0,0,0,0.299,0,0,0,32,15737,True,10280,11252,True,True
+animals-companions,D400,support,page,22,20,13,20.218,20,20.139,20,horizontal envelope,52.563,0,0,0.004,0,0,0.299,0,0,0,32,17143,True,17143,17143,True,True
+animals-companions,D160,support,page,15,19,22,25.712,19,14.011,19,horizontal envelope,16.784,0,0,0.016,0,0,0.278,0,0,0,32,22520,True,22520,22520,True,True
+animals-companions,D470,support,page,21,14,13,23.487,14,10.681,14,horizontal envelope,13.489,0,0,0,0,0,12.038,0,0,0,32,15450,True,15450,15450,True,True
+animals-companions,P200,support,page,15,15,8,16.582,15,7.536,15,horizontal envelope,10.547,0,0,0.02,0,0,0.299,0,0,0,32,13298,True,4987,5414,True,True
+animals-companions,D430,support,page,11,16,10,10.977,16,9.03,16,within thresholds,0.247,0,0,0.024,0,0,0.299,0,0,0,32,11777,True,11777,11777,True,True
+animals-companions,D460,support,page,19,13,11,20.232,13.001,12.97,13.001,horizontal envelope,17.909,0,0,0.001,0,0,0.278,0,0,0,32,14643,True,14643,14643,True,True
+animals-companions,D433,support,page,14,13.5,12.5,13.503,13.5,10.334,13.5,horizontal envelope,2.822,0,0,0.005,0,0,12.038,0,0,0,26,19921,True,19921,19921,True,True
+animals-companions,D431,support,page,14,13.5,11,12.664,13.5,7.753,13.5,horizontal envelope,8.928,0,0,0.023,0,0,1.271,1,0,0,26,21131,True,8052,9273,True,True
+animals-companions,D432,support,page,13,14,10.5,15.515,14,7.744,14,horizontal envelope,7.857,0,0,0.001,0,0,1.371,0,0,0,26,22744,True,22744,22744,True,True
+animals-companions,P060C,support,page,9,9,6,10.224,9,4.617,9,horizontal envelope,14.936,0,0,0.006,0,0,0.278,0,0,0,26,10533,True,10533,10533,True,True
+animals-companions,P060B,support,page,9,9,6,9.821,9,6.5,9,within thresholds,9.126,0,0,0.02,0,0,12.038,0,0,0,26,11117,True,11117,11117,True,True
+animals-companions,P060A,support,page,9,9,6,9.954,9,4.92,9,horizontal envelope,11.886,0,0,0.021,0,0,1.271,0,0,0,26,9694,True,3573,3866,True,True
+animals-companions,P060,support,page,9,9,6,10.205,9,5.632,9,horizontal envelope,13.386,0,0,0.002,0,0,1.371,0,0,0,26,9568,True,9009,9437,True,True
+animals-birds,D090,support,page,75,70,60,68.141,70,51.109,70,"EN/RU conflict, horizontal envelope",9.897,0,0,0.004,0,0,0.299,0,0,0,44,26882,True,26882,26882,True,True
+animals-birds,D340,support,page,26,52,14,24.529,52,14.658,52,within thresholds,5.593,0.001,0.001,0.013,0,0,0.299,0,0,0,44,6812,True,6812,6812,True,True
+animals-birds,D070,support,page,38,39,13,59.672,39.002,24.819,39.002,horizontal envelope,87.788,2.171,0,0.069,0,0,0.299,0,0,0,44,17063,True,17063,17063,True,True
+animals-birds,D080,support,page,40,30,23,29.983,30,31.583,30,horizontal envelope,13.674,0,0,0.016,0,0,12.038,0,0,0,44,4930,True,4930,4930,True,True
+animals-birds,D420,support,page,11,29,18,14.766,29,21.034,29,horizontal envelope,34.233,0,0,0.013,0,0,0.299,0,0,0,38,6722,True,5631,6103,True,True
+animals-birds,D410,support,page,11,28,20,18.401,28,9.91,28,within thresholds,6.181,0,0,0.046,0,0,0.299,0,0,0,38,7664,True,7664,7664,True,True
+animals-birds,D140,support,page,15,24,12,12.793,24,16.183,24,within thresholds,7.586,0,0,0.029,0,0,12.038,0,0,0,32,11089,True,11089,11089,True,True
+animals-birds,P010,support,page,12,14,13,10.947,14,9.51,14,horizontal envelope,17.285,0.744,0,0.033,0,0,0.299,0,0,0,26,10090,True,4074,4460,True,True
+animals-birds,P190,support,page,9.2,14,6.5,9.6,14,6.52,14,within thresholds,4.348,0,0,0.021,0,0,0.299,0,0,0,26,12150,True,12150,12150,True,True
+animals-birds,P070,support,estimated,12,11,9,12.155,11,9.115,11,estimated,1.293,0,0,0.004,0,0,12.038,0,0,0,26,15621,True,15621,15621,True,True
+animals-birds,P720,support,page,6,8,5,4.548,8,4.584,8,horizontal envelope,9.161,0,0,0,0,0,1.271,0,0,0,26,4674,False,1714,1943,True,True
+animals-birds,P730,support,page,6,7,5.5,5.282,7,4.956,7,horizontal envelope,4.492,0,0,0,0,0,1.371,0,0,0,26,4556,True,4289,4474,True,True
+animals-birds,P710,support,page,6,3.5,5,5.113,3.5,5.147,3.5,horizontal envelope,9.352,0,0,0,0,0,12.038,4,0,0,26,3447,True,3447,3447,True,True
+animals-birds,D350,wall,page,46,70,36,39.782,70,34.823,70,horizontal envelope,6.564,15.883,0,0,0,0,7.3,0,0,0,44,10246,True,10246,10246,True,True
+animals-marine,D301,support,page,21,30,23,23.512,30,13.6,30,horizontal envelope,3.403,0,0,0.027,0,0,0.299,0,0,0,38,9515,True,9515,9515,True,True
+animals-marine,D530,support,page,30,26,23,29.155,26,17.107,26,horizontal envelope,15.992,0,0,0.049,0,0,0.299,0,0,0,38,9444,True,9444,9444,True,True
+animals-marine,N250,support,page,36,23,30,38.241,23,38.284,23,horizontal envelope,27.47,0,0,0.026,0,0,0.299,0,0,0,38,14936,True,14936,14936,True,True
+animals-marine,D300,support,page,22,19,22,18.243,19,5.814,19,horizontal envelope,40.316,0,0,0.018,0,0,12.038,0,0,0,32,8212,True,8212,8212,True,True
+animals-marine,N240,support,page,19,17,18,22.628,16.999,22.384,16.999,horizontal envelope,24.358,0,0,0.008,0,0,0.299,0,0,0,32,24843,True,11899,13032,True,True
+animals-marine,P025,support,page,15,16,12,14.31,16,11.504,16,within thresholds,4.601,0,0,0.02,0,0,0.299,0,0,0,32,14138,True,14138,14138,True,True
+animals-marine,N060,support,page,28,11,25,33.845,11.001,24.828,11.001,horizontal envelope,19.441,0,0,0.045,0,0,0.278,0,0,0,38,10984,True,10984,10984,True,True
+animals-marine,N070,support,page,28,11,25,29.657,11.001,23.156,11.001,within thresholds,6.625,0,0,0.001,0,0,12.038,0,0,0,38,12776,True,12776,12776,True,True
+animals-marine,D500,support,page,13,8,11,12.443,8,12.043,8,EN/RU conflict,3.298,0.588,0,0.141,0,0,0.299,0,0,0,26,6297,True,2578,2825,True,True
+animals-marine,P680,support,page,9,9,6,8.484,9,8.52,9,horizontal envelope,41.392,0,0,0,0,0,0.299,0,0,0,26,11359,True,10751,11197,True,True
+animals-marine,P020,support,page,7,8,5,7.097,8,6.051,8,horizontal envelope,21.028,0,0,0.002,0,0,0.278,0,0,0,26,9694,True,9694,9694,True,True
+animals-marine,P700,support,page,4,4.5,4,4.832,4.5,4.868,4.5,horizontal envelope,21.691,0,0,0,0,0,12.038,0,0,0,26,3972,True,3972,3972,True,True
+professions,B600,support,page,38,51,23,33.05,51,30.128,51,horizontal envelope,30.99,0,0,0.017,0,0,0.299,0,0,0,44,12385,True,46968,41943,True,True
+professions,B490,support,page,29,42,24,28.19,42,31.354,42,horizontal envelope,14.616,0,0,0.044,0,0,0.299,0,0,0,44,11470,True,39551,35172,True,True
+professions,A400,support,page,21,42,17,16.482,42,18.359,42,horizontal envelope,6.172,0,0,0.051,0,0,0.299,0,0,0,44,5249,True,16997,15191,True,True
+professions,A420,support,page,18,40,23,19.373,40,19.926,40,horizontal envelope,9.946,0.001,0.001,0.012,0,0,0.299,0,0,0,44,6371,True,19353,17317,True,True
+professions,A300,support,estimated,22,38,16,24.543,38,17.14,38,"estimated, horizontal envelope",11.559,0,0,0.028,0,0,0.299,0,0,0,38,11646,True,11646,11646,True,True
+professions,A160,support,page,22,38,17,22.772,38,20.691,38,horizontal envelope,21.713,0.001,0.001,0.01,0,0,0.299,0,0,0,38,10672,True,10672,10672,True,True
+professions,A120,support,page,22,37,15,22.492,37,17.959,37,horizontal envelope,9.961,0.001,0.001,0.04,0,0,12.038,0,0,0,38,10495,True,10495,10495,True,True
+professions,A130,support,page,24,33,12,24.282,33,18.376,33,horizontal envelope,45.177,0.001,0.001,0.051,0,0,12.038,0,0,0,38,13904,True,13904,13904,True,True
+professions,A210,support,page,24,33,12,22.436,33,19.117,33,horizontal envelope,53.866,0,0,0.008,0,0,12.038,0,0,0,38,14197,True,14197,14197,True,True
+professions,A410,support,page,19,33,20,26.315,33,14.18,33,horizontal envelope,12.824,0.001,0.001,0.007,0,0,12.038,0,0,0,38,12619,True,12619,12619,True,True
+professions,A270,support,page,24,31,16,21.414,31,19.811,31,horizontal envelope,8.725,0,0,0.001,0,0,0.249,0,0,0,38,8504,True,8504,8504,True,True
+professions,A040,support,page,23,28,23,22.957,28,22.87,28,within thresholds,0.453,0,0,0.046,0,0,0.299,0,0,0,38,11583,True,9224,10027,True,True
+professions,A430,support,page,13,28,17,17.077,28,16.279,28,horizontal envelope,25.225,0,0,0.038,0,0,0.299,0,0,0,38,9567,True,9567,9567,True,True
+professions,A200,support,page,23,26,27,18.7,26,17.08,26,horizontal envelope,7.504,0,0,0.003,0,0,0.278,0,0,0,38,12578,True,12578,12578,True,True
+professions,A255,support,page,13,27,12,15.929,27,12.72,27,horizontal envelope,22.532,0,0,0.023,0,0,12.038,0,0,0,38,6716,True,6716,6716,True,True
+professions,A260,support,page,13,27,12,14.571,27,13.265,27,horizontal envelope,11.69,0,0,0.022,0,0,0.299,0,0,0,38,6893,True,5251,5686,True,True
+professions,A050,support,page,21,24,11,19.112,24,15.187,24,horizontal envelope,25.244,0,0,0.033,0,0,0.299,0,0,0,32,14675,True,14675,14675,True,True
+professions,A280,support,page,17,24,20,21.353,24,20.215,24,horizontal envelope,4.092,0,0,0,0,0,0.278,0,0,0,32,15824,True,15824,15824,True,True
+professions,A250,support,page,14,25.5,14,13.021,25.5,10.077,25.5,horizontal envelope,7.805,0,0,0.038,0,0,12.038,0,0,0,38,5470,True,5470,5470,True,True
+professions,A240,support,page,13,23,10.5,16.145,23,12.738,23,horizontal envelope,24.19,0,0,0.008,0,0,1.271,3,0,0,32,11763,True,7685,8494,True,True
+professions,A290,support,page,20,21,9,17.045,21,9.537,21,horizontal envelope,13.55,0,0,0.005,0,0,1.371,0,0,0,32,12561,True,12561,12561,True,True
+professions,A380,support,estimated,18,22,14,14.162,22,10.22,22,"estimated, horizontal envelope",11.057,0,0,0.031,0,0,0.278,0,0,0,32,8999,True,8999,8999,True,True
+professions,A370,support,page,14,18,12,13.303,18,7.934,18,horizontal envelope,2.541,0,0,0.013,0,0,1.271,3,0,0,32,9106,True,4543,4931,True,True
+universal-sculptures,SP-COLUM,support,estimated,120,95,22,63.898,95,48.034,95,"estimated, horizontal envelope",118.336,0.001,0.001,0.068,0,0,0.299,0,0,0,44,56524,True,121179,114931,True,True
+universal-sculptures,B300,support,page,55,95,33,60.606,95,37.123,95,horizontal envelope,12.308,0.001,0.001,0.035,0,0,0.299,0,0,0,44,30837,True,23592,24340,True,True
+universal-sculptures,B470,support,page,63,70,28,62.138,70,38.971,70,horizontal envelope,22.069,0.001,0.001,0.046,0,0,0.299,0,0,0,44,24523,True,76135,71381,True,True
+universal-sculptures,B320,support,page,55,71,29,54.444,71,37.964,71,horizontal envelope,24.486,0.001,0.001,0.044,0,0,0.299,0,0,0,44,28106,True,23323,23863,True,True
+universal-sculptures,B140,support,page,50,69,29,51.404,69,26.624,69,within thresholds,3.148,0,0,0.022,0,0,0.299,0,0,0,44,26946,True,26946,26946,True,True
+universal-sculptures,B350,support,page,51,58,22,53.748,57.999,21.199,57.999,within thresholds,4.722,0,0,0.039,0,0,0.299,0,0,0,44,16577,True,16577,16577,True,True
+universal-sculptures,B030,support,page,22,58,20,37.722,58,16.891,58,horizontal envelope,37.543,0.001,0.001,0.044,0,0,12.038,0,0,0,44,16308,True,16308,16308,True,True
+universal-sculptures,B700,support,page,38,50,36,44.399,50,32.299,50,horizontal envelope,16.838,0.001,0.001,0.004,0,0,12.038,0,0,0,44,16480,True,16480,16480,True,True
+universal-sculptures,B010,support,page,33,50,25,44.502,50,34.011,50,horizontal envelope,35.361,0.001,0.001,0.066,0,0,12.038,0,0,0,44,16204,True,16204,16204,True,True
+universal-sculptures,A350,support,page,26,48,33,30,48,27.31,48,within thresholds,6.036,0,0,0.031,0,0,12.038,0,0,0,44,9741,True,9741,9741,True,True
+universal-sculptures,B070,support,page,26,44,29,22.157,44,25.998,44,horizontal envelope,6.664,1.676,0.001,0.023,0,0,0.249,0,0,0,44,8179,True,8179,8179,True,True
+universal-sculptures,SP34,support,estimated,32,42,32,21.974,42,22.084,42,"estimated, horizontal envelope",28.498,0,0,0.084,0,0,12.038,0,0,0,44,7645,True,7645,7645,True,True
+universal-sculptures,SP34-2,support,estimated,32,42,32,23.046,42,23.626,42,"estimated, horizontal envelope",25.818,0,0,0.031,0,0,12.038,0,0,0,44,8067,True,10617,9882,True,True
+universal-sculptures,A220,support,page,25,42,15,28.566,42,18.629,42,horizontal envelope,24.196,0,0,0.011,0,0,12.038,0,0,0,44,6269,True,8403,7796,True,True
+universal-sculptures,SP34-1,support,estimated,28,38,28,22.983,38,21.49,38,"estimated, horizontal envelope",17.782,0,0,0.027,0,0,12.038,0,0,0,38,12158,True,13523,12655,True,True
+universal-sculptures,A070,support,page,18,36,12,18.093,36,15.585,36,horizontal envelope,29.877,0,0,0.009,0,0,12.038,0,0,0,38,9076,True,9076,9076,True,True
+universal-sculptures,A060,support,page,18,36,12,15.736,36,15.009,36,horizontal envelope,25.072,0.001,0.001,0.019,0,0,12.038,0,0,0,38,8459,True,7568,7732,True,True
+universal-sculptures,A150,support,page,6,37,11.5,18.649,37,17.599,37,horizontal envelope,159.942,0.001,0.001,0.027,0,0,12.038,0,0,0,38,10960,True,10960,10960,True,True
+universal-sculptures,SP01,support,page,24,33,14,21.539,33,8.255,33,horizontal envelope,9.046,1.578,0,0.021,0,0,0.299,0,0,0,38,17624,True,17624,17624,True,True
+universal-sculptures,SP02,support,page,26,30,14.5,24.184,30,16.315,30,horizontal envelope,12.515,0,0,0.002,0,0,0.299,0,0,0,38,20726,True,18307,19763,True,True
+universal-sculptures,B390,support,page,21,29,22,21.744,29,22.09,29,within thresholds,3.542,0,0,0.024,0,0,0.278,1,0,0,38,17923,True,17923,17923,True,True
+universal-sculptures,B380,support,page,14,23,18,14.2,23,15.383,23,horizontal envelope,9.766,0,0,0.028,0,0,12.038,0,0,0,32,14686,True,14686,14686,True,True
+universal-sculptures,C230,support,page,21,13,2.5,8.98,13,2.1,13,horizontal envelope,56.816,0,0,0,0,0,0.299,0,0,0,32,8522,True,4908,5224,True,True
+universal-sculptures,P040,support,page,13,14,11.5,12.183,14,10.253,14,horizontal envelope,0.794,0,0,0.01,0,0,0.299,0,0,0,26,16168,True,16168,16168,True,True
+universal-sculptures,P035,support,page,13,12,9,10.253,12,8.358,12,horizontal envelope,16.945,0,0,0.042,0,0,0.278,0,0,0,26,16115,True,11534,13256,True,True
+universal-sculptures,P030,support,page,13,12,9,11.071,12,8.056,12,horizontal envelope,12.678,0,0,0.01,0,0,12.038,0,0,0,26,16340,True,16340,16340,True,True
+jewellery,CK026,support,page,4,11,1,3.652,11,0.869,11,horizontal envelope,8.616,0.039,0,0.042,0,0,0.299,0,0,0,15.226,8053,True,2944,3782,True,True
+jewellery,CK014,support,page,4,11,1,3.613,11,0.869,11,horizontal envelope,9.492,0.034,0,0.032,0,0,0.299,0,0,0,15.3,7008,True,6640,6928,True,True
+jewellery,CK28,support,page,4,11,1,3.574,11,0.869,11,horizontal envelope,10.459,0.034,0,0.037,0,0,1.699,0,0,0,16.432,7905,True,7905,7905,True,True
+jewellery,CK029,support,page,4,11,1,3.48,11,0.872,11,horizontal envelope,12.886,0.034,0,0.016,0,0,12.038,0,0,0,16.345,7750,True,7750,7750,True,True
+jewellery,CK027,support,page,4,11,1,3.587,11,0.869,11,horizontal envelope,10.233,0.039,0,0.016,0,0,0.299,0,0,0,16.644,7964,True,5232,5950,True,True
+jewellery,CK12,support,page,4,11,1,3.647,11,0.869,11,horizontal envelope,8.775,0.042,0,0.008,0,0,0.299,0,0,0,15.226,7432,True,2929,3149,True,True
+jewellery,CK11,support,page,4,11,1,3.631,11,0.869,11,horizontal envelope,9.047,0.034,0,0.023,0,0,0.299,0,0,0,15.3,7361,True,7026,7281,True,True
+jewellery,CK10,support,page,4,11,1,3.659,11,0.869,11,horizontal envelope,8.348,0.037,0,0,0,0,1.699,0,0,0,16.432,7535,True,7535,7535,True,True
+jewellery,CK09,support,page,4,11,1,3.657,11,0.869,11,horizontal envelope,8.354,0.037,0,0.01,0,0,12.038,0,0,0,15.545,6986,True,6986,6986,True,True
+jewellery,CK08,support,page,4,11,1,3.598,11,0.872,11,horizontal envelope,9.848,0.034,0,0.004,0,0,0.299,0,0,0,16.646,7580,True,6726,7422,True,True
+jewellery,CK07,support,page,4,11,1,3.664,11,0.869,11,horizontal envelope,8.33,0.034,0,0.022,0,0,0.299,0,0,0,15.226,7727,True,3041,3287,True,True
+jewellery,CK06,support,page,4,11,1,3.622,11,0.869,11,horizontal envelope,9.372,0.044,0,0.008,0,0,0.299,0,0,0,15.3,7137,True,6832,7060,True,True
+jewellery,CK05,support,page,4,11,1,3.657,11,0.869,11,horizontal envelope,8.543,0.034,0,0.046,0,0,1.699,0,0,0,16.432,7416,True,7416,7416,True,True
+jewellery,CK04,support,page,4,11,1,3.655,11,0.869,11,horizontal envelope,8.464,0.036,0,0.004,0,0,12.038,0,0,0,15.545,7040,True,7040,7040,True,True
+jewellery,CK03,support,page,4,11,1,3.665,11,0.869,11,horizontal envelope,8.226,0.034,0,0.055,0,0,0.299,0,0,0,16.644,7552,True,7552,7552,True,True
+jewellery,CK02,support,page,4,11,1,3.606,11,0.869,11,horizontal envelope,9.719,0.037,0,0.044,0,0,0.299,0,0,0,15.226,7127,True,2689,6909,True,True
+jewellery,CK01,support,page,4,11,1,3.664,11,0.869,11,horizontal envelope,8.217,0.034,0,0.025,0,0,0.299,0,0,0,15.3,7178,True,6834,7060,True,True
+jewellery,C022,support,page,3,11.4,1.2,3.993,11.4,1.153,11.4,horizontal envelope,32.969,0.013,0,0.008,0,0,1.699,0,0,0,17.16,7267,True,7267,7267,True,True
+jewellery,CK19,support,page,1.6,11.8,1,3.021,11.8,1.142,11.8,horizontal envelope,65.592,0.076,0,0.03,0,0,12.038,0,0,0,17.646,5186,True,5186,5186,True,True
+jewellery,C024,support,page,1.6,11.8,1,3.022,11.8,1.143,11.8,horizontal envelope,65.688,0.074,0,0.006,0,0,0.299,0,0,0,17.962,5440,True,3949,4508,True,True
+jewellery,C023,support,page,1.6,11.8,1,3.033,11.8,1.146,11.8,horizontal envelope,66.248,0.076,0,0.022,0,0,0.299,0,0,0,16.434,4956,True,1961,2133,True,True
+jewellery,CK015-G,support,page,3.2,9.6,3.2,3.611,9.6,3.55,9.6,"EN/RU conflict, horizontal envelope",12.385,0.052,0,0.019,0,0,2.771,0,0,0,15.463,6773,True,6411,6693,True,True
+jewellery,CK015-S,support,page,3.2,9.6,3.2,3.616,9.6,3.21,9.6,horizontal envelope,6.156,0.176,0,0.019,0,0,1.699,0,0,0,15.557,6288,True,6288,6288,True,True
+jewellery,CK015,support,page,3.2,9.6,3.2,3.808,9.6,3.502,9.6,horizontal envelope,15.292,0.046,0,0.022,0,0,12.038,0,0,0,14.833,6760,True,6760,6760,True,True
+jewellery,C028,support,page,4,5,1,3.999,5,0.879,10.588,horizontal envelope,,0.034,0,0.029,0,0,0.299,0,0,0,16.041,7978,True,5902,6578,True,True
+jewellery,C029,support,page,4,5,1,3.986,5,0.879,10.588,horizontal envelope,,0.034,0,0.022,0,0,2.671,0,0,0,15.677,8295,True,2852,3757,True,True
+jewellery,C005A,support,page,4,5,1,3.923,5,1.058,5,within thresholds,5.312,0.096,0,0.109,0,0,2.771,0,0,0,7.639,25039,True,23666,24709,True,True
+jewellery,C027,support,page,4,5,1,4.003,5,0.879,10.588,horizontal envelope,,0.034,0,0.014,0,0,1.699,0,0,0,15.834,8352,True,8352,8352,True,True
+jewellery,C026,support,page,4,5,1,3.946,5,0.879,10.589,horizontal envelope,,0.035,0,0.01,0,0,12.038,0,0,0,15.748,7867,True,7867,7867,True,True
+jewellery,C014,support,page,4,5,1,4.005,5,0.879,10.588,horizontal envelope,,0.034,0,0.111,0,0,2.671,0,0,0,15.677,7056,True,2660,2870,True,True
+jewellery,C012,support,page,4,5,1,3.963,5,0.882,10.592,horizontal envelope,,0.034,0,0.006,0,0,2.771,0,0,0,15.566,7111,True,6724,7004,True,True
+jewellery,C011,support,page,4,5,1,3.995,5,0.879,10.588,horizontal envelope,,0.034,0,0.079,0,0,1.699,0,0,0,15.834,7388,True,7388,7388,True,True
+jewellery,C010,support,page,4,5,1,3.948,5,0.879,10.588,horizontal envelope,,0.034,0,0.01,0,0,12.038,0,0,0,15.747,7181,True,7181,7181,True,True
+jewellery,C009,support,page,4,5,1,4.009,5,0.879,10.588,horizontal envelope,,0.035,0,0.09,0,0,2.671,0,0,0,15.677,7073,True,2670,2906,True,True
+jewellery,C008,support,page,4,5,1,3.99,5,0.879,10.588,horizontal envelope,,0.034,0,0.11,0,0,2.771,0,0,0,15.559,7359,True,6956,7254,True,True
+jewellery,C007,support,page,4,5,1,3.939,5,0.879,10.588,horizontal envelope,,0.034,0,0.057,0,0,1.699,0,0,0,15.834,7396,True,7396,7396,True,True
+jewellery,C006,support,page,4,5,1,3.968,5,0.879,10.589,horizontal envelope,,0.034,0,0.027,0,0,12.038,0,0,0,14.973,6754,True,6754,6754,True,True
+jewellery,C005,support,page,4,5,1,3.923,5,1.058,7.638,within thresholds,,0.075,0,0.092,0,0,2.671,0,0,0,11.505,11817,True,4271,11363,True,True
+jewellery,C004,support,page,4,5,1,4,5,0.879,10.589,horizontal envelope,,0.034,0,0.039,0,0,0.299,0,0,0,14.739,6868,True,6556,6753,True,True
+jewellery,C003,support,page,4,5,1,4.006,5,0.879,10.589,horizontal envelope,,0.035,0,0.018,0,0,1.699,0,0,0,15.835,7284,True,7284,7284,True,True
+jewellery,C002,support,page,4,5,1,3.997,5,0.879,10.588,horizontal envelope,,0.034,0,0.032,0,0,12.038,0,0,0,15.747,6912,True,6912,6912,True,True
+jewellery,C001,support,page,4,5,1,3.986,5,0.879,10.589,horizontal envelope,,0.034,0,0.073,0,0,2.671,0,0,0,15.678,7212,True,2717,2969,True,True
+jewellery,C120,support,page,3.7,5.5,1.8,3.897,5.5,1.211,11.789,horizontal envelope,,0.058,0,0.039,0,0,0.299,0,0,0,16.661,6926,True,6609,6863,True,True
+jewellery,C015-G,support,page,3.2,3.6,3.2,3.199,3.6,3.302,5.435,within thresholds,,0.045,0,0.043,0,0,1.699,0,0,0,9.516,11389,True,11389,11389,True,True
+jewellery,C015-S,support,page,3.2,3.6,3.2,3.247,3.6,3.161,5.223,within thresholds,,0.139,0,0.002,0,0,0.249,0,0,0,8.797,10683,True,10683,10683,True,True
+jewellery,C015,support,page,3.2,3.6,3.2,2.922,3.6,2.927,6.826,within thresholds,,0.046,0,0.014,0,0,2.671,0,0,0,11.394,6156,True,2217,2669,True,True
+jewellery,C100B,support,page,3,4.6,1.2,2.861,4.6,1.171,4.6,within thresholds,3.895,0.026,0,0.007,0,0,0.299,0,0,0,6.693,15194,True,14493,15031,True,True
+jewellery,C100A,support,page,3,4.6,1.2,2.854,4.6,1.173,4.6,within thresholds,4.148,0.028,0,0.016,0,0,1.699,0,0,0,7.228,15566,True,15566,15566,True,True
+jewellery,C100,support,page,3,4.6,1.2,3.154,4.6,1.016,6.845,horizontal envelope,,0.002,0,0.014,0,0,12.038,0,0,0,10.45,9358,True,9358,9358,True,True
+jewellery,C021,support,page,1.6,5.2,1,1.37,5.2,1.057,5.2,horizontal envelope,12.204,0.08,0,0.055,0,0,2.671,0,0,0,8.082,9959,True,3686,4017,True,True
+jewellery,X210,support,estimated,3,3.5,0.9,2.713,3.5,0.676,3.5,"estimated, horizontal envelope",9.092,0.038,0,0,0,0,0.299,0,0,0,4.979,25055,True,23920,24765,True,True
+jewellery,C018,support,page,1.9,4.8,1.1,1.877,4.8,1.091,9.241,within thresholds,,0.037,0,0.004,0,0,1.699,0,0,0,13.968,5248,True,5248,5248,True,True
+jewellery,C019,support,page,1.5,4.8,1.3,1.699,4.8,1.089,7.095,horizontal envelope,,0.051,0,0.002,0,0,12.038,0,0,0,10.852,7623,True,7623,7623,True,True
+jewellery,X200,support,estimated,2.8,3.2,0.7,2.616,3.2,0.558,3.2,"estimated, horizontal envelope",6.915,0.002,0,0,0,0,2.671,0,0,0,4.919,18319,True,6660,7257,True,True
+jewellery,C522-1-1,support,estimated,1.2,1.2,58,20.266,10,0.59,10,"estimated, draped length, horizontal envelope",65.058,0,0,0,0,0,2.771,0,0,0,18.111,4978,True,4699,4896,True,True
+jewellery,C521-1,support,estimated,1,1,58,19.118,9.8,0.359,9.8,"estimated, draped length, horizontal envelope",67.038,0,0,0.022,0,0,1.699,0,0,0,17.364,3298,True,3298,3298,True,True
+modern,MM-003,support,page,20,40,20,21.962,40,21.447,40,within thresholds,5.85,0,0,0.03,0,0,0.299,0,0,0,44,9696,True,9696,9696,True,True
+modern,MM-007,support,page,8,36,8,8.994,36,6.48,36,"EN/RU conflict, horizontal envelope",11.848,0,0,0.006,0,0,0.299,0,0,0,38,5048,True,5048,5048,True,True
+modern,DA150-W,support,page,19,33,33,18.519,33,20.242,33,horizontal envelope,38.545,1.159,0,0.137,0,0,12.038,0,0,0,38,10529,True,10529,10529,True,True
+modern,DA100-BL,support,page,18,32,44,37.764,32,19.551,32,horizontal envelope,12.864,2.685,0,0.01,0,0,12.038,0,0,0,44,13480,True,13480,13480,True,True
+modern,DA130-G,support,page,17,30,19,20.888,30,18.627,30,within thresholds,7.78,2.924,0,0.003,0,0,0.299,0,0,0,38,11625,True,11625,11625,True,True
+modern,MM-001,support,page,20,20,20,21.416,20,21.264,20,within thresholds,4.975,0.009,0,0.063,0,0,0.299,0,0,0,32,24043,True,24043,24043,True,True
+modern,MM-004,support,page,6,16,11,16,16,5.522,16,horizontal envelope,35.224,2.301,0,0,0,0,0.278,1,0,0,32,24412,True,24412,24412,True,True
+modern,WA-006,wall,page,66,66,3,66,66,2.55,66,horizontal envelope,3.849,0,0,0,0,0,7.3,0,0,0,44,64392,True,64392,64392,True,True
+modern,WA-001,wall,page,37,37,4,37,37,3.189,37,"EN/RU conflict, horizontal envelope",0.35,0,0,0,0,0,7.3,0,0,0,38,67592,True,67592,67592,True,True
+modern,WA-002,wall,page,37,37,4,37,37,4.05,37,within thresholds,1.253,0,0,0.001,0,0,7.3,0,0,0,38,69076,True,69076,69076,True,True
+modern,WA-007,wall,page,21.5,21.5,2.5,21.5,21.5,2.55,21.5,within thresholds,2,0,0,0,0,0,7.3,0,0,0,32,52036,True,52036,52036,True,True
+gulf,UAE-1,support,page,25,35,25,24.418,35,24.418,35,within thresholds,2.312,0,0,0.009,0,0,0.299,0,0,0,38,17805,True,17805,17805,True,True
+gulf,UAE-2,support,page,40,25,50,20.216,25,8.85,25,horizontal envelope,57.764,0,0,0.014,0,0,12.038,0,0,0,44,6139,True,6139,6139,True,True
+color,D512-O,support,page,10,45,47,44.113,45,10.457,45,within thresholds,6.143,5.18,0,0.031,0,0,0.299,0,0,0,44,8541,True,8541,8541,True,True
+color,A060-R,support,page,18,36,12,16.01,36,17.458,36,horizontal envelope,31.834,0,0,0.011,0,0,0.299,0,0,0,38,8883,True,8883,8883,True,True
+color,D333,support,page,34,25,16,35.217,25,19.817,25,horizontal envelope,20.079,0.53,0,0.017,0,0,12.038,0,0,0,38,12494,True,12494,12494,True,True
+color,D332,support,page,34,25,16,33.713,25,18.53,25,horizontal envelope,14.691,0.669,0,0.033,0,0,0.299,0,0,0,38,11014,True,11014,11014,True,True
+color,D304,support,page,30,21,17,30,21,17,21,within thresholds,0.001,0,0,0.049,0,0,0.299,0,0,0,38,11621,True,11621,11621,True,True
+special,B100,support,estimated,30,68,26,33.309,68,33.439,68,"estimated, horizontal envelope",23.485,0.001,0.001,0.073,0,0,0.299,0,0,0,44,17417,True,17417,17417,True,True
+special,B250,support,page,50,45,14,43.039,45,22.641,45,horizontal envelope,61.53,1.607,0.001,0.331,0,0,0.299,0,0,0,44,13433,True,13433,13433,True,True
+special,SP-KS,support,estimated,32,42,32,21.848,42,21.94,42,"estimated, horizontal envelope",30.681,0.001,0.001,0.114,0,0,12.038,0,0,0,44,7603,True,7603,7603,True,True
