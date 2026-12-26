@@ -1,3 +1,4 @@
+import { loadDoorwayDisplays } from './models/glb-loader.js?v=20261226-03';
 /**
  * Frank Meisler 3D Fine Art Gallery — Main Interactive Application (100% PBR + Mezzanine)
  *
@@ -10,11 +11,12 @@
  */
 
 import * as THREE from 'three';
+import { DetailTransition } from './detail-transition.js?v=20261226-03';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
-import { buildGalleryEnvironment } from './shaders.js?v=20261226-02';
+import { buildGalleryEnvironment } from './shaders.js?v=20261226-03';
 import {
   WINGS,
   ROOM_META_MAP,
@@ -23,15 +25,15 @@ import {
   isProductWithinMaxPrice,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261226-02';
-import { setTextureAnisotropy } from './pbr-textures.js?v=20261226-02';
+} from './catalog.js?v=20261226-03';
+import { setTextureAnisotropy } from './pbr-textures.js?v=20261226-03';
 import {
   buildGalleryRoom,
   WALL_THICK,
   prewarmRoomLabelMaterials,
   disposeLabelMaterialsExcept,
   areArchPbrTexturesLoaded,
-} from './gallery.js?v=20261226-02';
+} from './gallery.js?v=20261226-03';
 import {
   buildSculptureForProduct,
   buildNeighborSculptureForProduct,
@@ -54,20 +56,20 @@ import {
   getGlbMemoryStats,
   getMemoryProfile,
   setModelAnisotropy,
-} from './models/index.js?v=20261226-02';
-import { FirstPersonWalkthrough, PLAYER_EYE_HEIGHT } from './walkthrough.js?v=20261226-02';
-import { ProductFolioModal } from './product-folio.js?v=20261226-02';
-import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261226-02';
+} from './models/index.js?v=20261226-03';
+import { FirstPersonWalkthrough, PLAYER_EYE_HEIGHT } from './walkthrough.js?v=20261226-03';
+import { ProductFolioModal } from './product-folio.js?v=20261226-03';
+import { initPomSystem, updatePomPerfWatchdog, getPomStatus, setPomMode } from './pom-shader.js?v=20261226-03';
 import {
   configureProductImagePrefetch,
   prefetchRoomProductImages,
   prefetchProductImmediate,
   evictProductImagesExcept,
   getProductImagePrefetchStats,
-} from './product-image-prefetch.js?v=20261226-02';
-import { AssetReviewController } from './asset-review.js?v=20261226-02';
+} from './product-image-prefetch.js?v=20261226-03';
+import { AssetReviewController } from './asset-review.js?v=20261226-03';
 
-export const ASSET_VERSION = '20261226-02';
+export const ASSET_VERSION = '20261226-03';
 
 const ORDERED_ROOM_IDS = Array.from(ROOM_META_MAP.keys());
 
@@ -427,7 +429,7 @@ class FrankMeislerGalleryApp {
   renderFrame() {
     if (!this.renderer || !this.scene || !this.camera) return;
     if (!this.reviewMode?.active) {
-      if (this.currentRoom?.renderMirrors) {
+      if (!this.composer && this.currentRoom?.renderMirrors) {
         this.currentRoom.renderMirrors(this.renderer, this.scene, this.camera);
       }
       if (this.currentRoom?.updatePortals) {
@@ -435,7 +437,7 @@ class FrankMeislerGalleryApp {
       }
     }
     if (this.composer) {
-      this.composer.render();
+      this.detailTransition.draw(this);
     } else {
       this.renderer.render(this.scene, this.camera);
     }
@@ -508,6 +510,7 @@ class FrankMeislerGalleryApp {
       composer.addPass(new OutputPass());
       const smaaPass = new SMAAPass(rtW, rtH);
       composer.addPass(smaaPass);
+      this.detailTransition = new DetailTransition(composer);
       this.composer = composer;
       this.smaaPass = smaaPass;
     } catch (err) {
@@ -1478,6 +1481,15 @@ class FrankMeislerGalleryApp {
       this.mountNeighborRoom('south', prevRoomMeta);
     }
 
+    const opening = this.currentRoom;
+    const ready = opening.readyPromise;
+    opening.readyPromise = Promise.resolve().then(() => {
+      if(this.currentRoom!==opening) return ready;
+      const eye=this.walkthrough.pos;
+      const north=loadDoorwayDisplays(opening,this.nextNeighborRoom,opening.doorInfo.north,eye,ASSET_VERSION,epoch);
+      const south=loadDoorwayDisplays(opening,this.prevNeighborRoom,opening.doorInfo.south,eye,ASSET_VERSION,epoch);
+      return Promise.all([ready,...north,...south]).then(([items])=>items);
+    });
     const totalItems = this.currentRoom.interactables.length;
     const syncLoaded = this.currentRoom.interactables.filter((e) => e.sculpture?.userData?.syncLoaded).length;
     const syncLod0 = this.currentRoom.interactables.filter((e) => e.sculpture?.userData?.syncLoaded && e.sculpture?.userData?.lodLevel === 0).length;
@@ -1612,7 +1624,8 @@ class FrankMeislerGalleryApp {
     // Aim for at least half the width or height, while keeping a 5%
     // margin at every edge. Safety takes precedence for asymmetric poses.
     const toDegrees = t => THREE.MathUtils.radToDeg(2 * Math.atan(t));
-    return Math.max(3, toDegrees(tangent), Math.min(fov, toDegrees(minSpan)));
+    const focusFill = entry.product.sku === 'C021' ? 0.77 : ['C100A', 'C100B', 'F140'].includes(entry.product.sku) ? 0.78 : 1;
+    return Math.max(3, toDegrees(tangent), Math.min(fov * focusFill, toDegrees(minSpan * focusFill)));
   }
 
   zoomToEntry(entry) {

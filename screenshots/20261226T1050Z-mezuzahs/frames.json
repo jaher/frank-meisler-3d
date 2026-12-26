@@ -1,0 +1,218 @@
+[
+  {
+    "room": "mezuzahs",
+    "sku": "_entrance",
+    "role": "before",
+    "file": "20261226T104626Z-mezuzahs-_entrance-before.jpg",
+    "bytes": 389741,
+    "scene_stddev": 27.89
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "_entrance",
+    "role": "current",
+    "file": "20261226T105049Z-mezuzahs-_entrance-current.jpg",
+    "bytes": 401716,
+    "scene_stddev": 28.45
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "_entrance",
+    "role": "pair",
+    "file": "mezuzahs-_entrance.jpg",
+    "bytes": 274844,
+    "scene_stddev": 29.77
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F100-Silver",
+    "role": "before",
+    "file": "20261226T083249Z-mezuzahs-F100-Silver-before.jpg",
+    "bytes": 349911,
+    "scene_stddev": 46.24
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F100-Silver",
+    "role": "current",
+    "file": "20261226T105052Z-mezuzahs-F100-Silver-current.jpg",
+    "bytes": 372893,
+    "scene_stddev": 57.76
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F100-Silver",
+    "role": "pair",
+    "file": "mezuzahs-F100-Silver.jpg",
+    "bytes": 271619,
+    "scene_stddev": 52.37
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F100",
+    "role": "before",
+    "file": "20261226T083250Z-mezuzahs-F100-before.jpg",
+    "bytes": 319074,
+    "scene_stddev": 45.41
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F100",
+    "role": "current",
+    "file": "20261226T105053Z-mezuzahs-F100-current.jpg",
+    "bytes": 353829,
+    "scene_stddev": 44.86
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F100",
+    "role": "pair",
+    "file": "mezuzahs-F100.jpg",
+    "bytes": 253995,
+    "scene_stddev": 46.86
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F090",
+    "role": "before",
+    "file": "20261226T083250Z-mezuzahs-F090-before.jpg",
+    "bytes": 440291,
+    "scene_stddev": 93.75
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F090",
+    "role": "current",
+    "file": "20261226T105053Z-mezuzahs-F090-current.jpg",
+    "bytes": 341507,
+    "scene_stddev": 37.06
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F090",
+    "role": "pair",
+    "file": "mezuzahs-F090.jpg",
+    "bytes": 321182,
+    "scene_stddev": 79.51
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F080-S",
+    "role": "before",
+    "file": "20261226T083249Z-mezuzahs-F080-S-before.jpg",
+    "bytes": 393363,
+    "scene_stddev": 33.54
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F080-S",
+    "role": "current",
+    "file": "20261226T105054Z-mezuzahs-F080-S-current.jpg",
+    "bytes": 386100,
+    "scene_stddev": 43.04
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F080-S",
+    "role": "pair",
+    "file": "mezuzahs-F080-S.jpg",
+    "bytes": 290091,
+    "scene_stddev": 39.13
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F080",
+    "role": "before",
+    "file": "20261226T083249Z-mezuzahs-F080-before.jpg",
+    "bytes": 320937,
+    "scene_stddev": 38.78
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F080",
+    "role": "current",
+    "file": "20261226T105054Z-mezuzahs-F080-current.jpg",
+    "bytes": 383563,
+    "scene_stddev": 47.64
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F080",
+    "role": "pair",
+    "file": "mezuzahs-F080.jpg",
+    "bytes": 261960,
+    "scene_stddev": 45.41
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F140",
+    "role": "before",
+    "file": "20261226T083249Z-mezuzahs-F140-before.jpg",
+    "bytes": 323221,
+    "scene_stddev": 24.87
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F140",
+    "role": "current",
+    "file": "20261226T105054Z-mezuzahs-F140-current.jpg",
+    "bytes": 294234,
+    "scene_stddev": 31.48
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F140",
+    "role": "pair",
+    "file": "mezuzahs-F140.jpg",
+    "bytes": 234384,
+    "scene_stddev": 30.21
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F070",
+    "role": "before",
+    "file": "20261226T083249Z-mezuzahs-F070-before.jpg",
+    "bytes": 387636,
+    "scene_stddev": 44.5
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F070",
+    "role": "current",
+    "file": "20261226T105054Z-mezuzahs-F070-current.jpg",
+    "bytes": 415876,
+    "scene_stddev": 95.76
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F070",
+    "role": "pair",
+    "file": "mezuzahs-F070.jpg",
+    "bytes": 316520,
+    "scene_stddev": 82.98
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F210",
+    "role": "before",
+    "file": "20261226T104626Z-mezuzahs-F210-before.jpg",
+    "bytes": 301245,
+    "scene_stddev": 48.59
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F210",
+    "role": "current",
+    "file": "20261226T105054Z-mezuzahs-F210-current.jpg",
+    "bytes": 309372,
+    "scene_stddev": 48.57
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F210",
+    "role": "pair",
+    "file": "mezuzahs-F210.jpg",
+    "bytes": 225051,
+    "scene_stddev": 50.21
+  }
+]

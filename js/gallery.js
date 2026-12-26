@@ -16,7 +16,7 @@
  */
 
 import * as THREE from 'three';
-import { formatPrice, formatDims } from './catalog.js?v=20261226-02';
+import { formatPrice, formatDims } from './catalog.js?v=20261226-03';
 import {
   getPhotoPBRTextures,
   areArchPbrTexturesLoaded,
@@ -28,8 +28,8 @@ import {
   getPatinatedBronzeTextures,
   getEbonizedWalnutTextures,
   getTextureAnisotropy,
-} from './pbr-textures.js?v=20261226-02';
-import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261226-02';
+} from './pbr-textures.js?v=20261226-03';
+import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261226-03';
 
 export { areArchPbrTexturesLoaded };
 
@@ -546,17 +546,17 @@ export function getArchMaterials(assetVersion = '', onTextureReady = null) {
     blackGraniteTop: new THREE.MeshPhysicalMaterial({
       map: granite.map,
       normalMap: granite.normalMap,
-      normalScale: new THREE.Vector2(0.45, 0.45),
+      normalScale: new THREE.Vector2(0.23, 0.23),
       roughnessMap: granite.ormMap,
       aoMap: granite.ormMap,
       aoMapIntensity: 0.72,
-      color: 0x3a3e46,
-      metalness: 0.04,
-      roughness: 0.88,
+      color: 0x393c42,
+      metalness: 0,
+      roughness: 1.0,
       ior: 1.50,
-      clearcoat: 0.78,
-      clearcoatRoughness: 0.05,
-      envMapIntensity: 0.34,
+      clearcoat: 0.29,
+      clearcoatRoughness: 0.28,
+      envMapIntensity: 0.23,
     }),
     // 6. Exposed Honey-Ochre Old Jaffa Fossiliferous Kurkar Sandstone (1024px photographic PBR + deep pore AO!)
     kurkarStone: new THREE.MeshStandardMaterial({
@@ -2658,7 +2658,8 @@ function createCoplanarAlcoveMirror({
 
     renderer.xr.enabled = false;
     renderer.shadowMap.autoUpdate = false;
-    renderer.shadowMap.needsUpdate = false;
+    // A pending shadow update belongs to this model pose, including its
+    // reflected view. Re-request it below for the normal portal visibility.
     renderer.setRenderTarget(renderTarget);
     renderer.state.buffers.depth.setMask(true);
     if (renderer.autoClear === false) renderer.clear();
@@ -3747,8 +3748,8 @@ function computeBoutiqueLayout(roomId, products) {
       const x = nNorthShelves === 1
         ? (northLeftBound + northRightBound) * 0.5
         : northLeftBound + 0.38 + (i / (nNorthShelves - 1)) * Math.max(0.4, northSpan - 0.76);
-      const shelfD = 0.30;
-      const wallZ = -depth * 0.5 + 0.01;
+      const shelfD = 0.31;
+      const wallZ = -depth * 0.5;
       const sz = -depth * 0.5 + 0.17;
       corbelShelfSlots.push({
         kind: 'corbel-shelf',
@@ -3773,8 +3774,8 @@ function computeBoutiqueLayout(roomId, products) {
     const midZ = (eastAlcoves[i].z + eastAlcoves[i + 1].z) * 0.5;
     const gap = eastAlcoves[i + 1].z - eastAlcoves[i].z - eastAlcoves[i].alcoveW;
     if (gap >= 0.58) {
-      const shelfD = 0.28;
-      const wallX = width * 0.5 - 0.01;
+      const shelfD = 0.29;
+      const wallX = width * 0.5;
       const sx = width * 0.5 - 0.16;
       corbelShelfSlots.push({
         kind: 'corbel-shelf',
@@ -3991,13 +3992,28 @@ function computeBoutiqueLayout(roomId, products) {
   }
 
   // Assign EVERY display product intelligently to the best matching boutique slot (ZERO products lost, ZERO height clipping!)
-  // Sort products by physical height descending so tallest centerpieces claim open-air hero counters & columns FIRST!
-  const sortedProds = [...displayProducts].sort((a, b) => {
-    const ha = (a.dimensions_cm?.height || 18);
-    const hb = (b.dimensions_cm?.height || 18);
-    if (Math.abs(hb - ha) > 1.5) return hb - ha;
-    return (b.dimensions_cm?.width || 12) - (a.dimensions_cm?.width || 12);
-  });
+  // Process the catalog's curated order. Within 1.5 cm, a wider piece
+  // has priority. That pairwise preference is not transitive, so native
+  // sort can give different stands in different browsers. Use a fixed
+  // sequence of comparisons and insert after ties, preserving existing
+  // Chromium placements and the catalog's order for equal dimensions.
+  const sortedProds = [];
+  for (const product of displayProducts) {
+    const size = product.dimensions_cm;
+    const height = Number(size?.height) || 18;
+    const width = Number(size?.width) || 12;
+    let low = 0;
+    let high = sortedProds.length;
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      const other = sortedProds[mid].dimensions_cm;
+      const delta = height - (Number(other?.height) || 18);
+      const before = Math.abs(delta) > 1.5 ? delta > 0 : width > (Number(other?.width) || 12);
+      if (before) high = mid;
+      else low = mid + 1;
+    }
+    sortedProds.splice(low, 0, product);
+  }
 
   // Interleave perimeter columns, mirrored alcoves, storefront windows & corbel shelves so EVERY room displays
   // both the iconic ref1.jpg tight row of black-topped cream columns AND rich arched alcove/window vignettes!
@@ -4096,6 +4112,31 @@ function computeBoutiqueLayout(roomId, products) {
       ...slot,
       isHero: i < 4 || hM >= 0.28,
     });
+  }
+
+  // A reflective glass shelf doubles the golfer and his club at eye
+  // level. Use the available pier for a smaller Jaffa bracket shelf.
+  if (roomId === 'professions' && eastAlcoves.length >= 2) {
+    const golfer = displayPlacements.find(p => p.product.sku === 'A240' && p.kind === 'alcove-glass');
+    const [left, right] = eastAlcoves.slice(0, 2);
+    const z = (left.z + right.z) * 0.5;
+    const gap = right.z - left.z - (right.alcoveW + left.alcoveW) * 0.5;
+    const occupied = corbelShelfSlots.some(s => usedSlots.has(s) && Math.abs(s.z - z) < 0.4);
+    if (golfer && gap >= 0.50 && !occupied) {
+      const yaw = -Math.PI / 2;
+      const wallX = width * 0.5;
+      const x = wallX - 0.14;
+      const shelfD = 0.24;
+      const shelf = {
+        kind: 'corbel-shelf', fixtureKey: 'shelf-east-golfer',
+        x, y: 1.52, z, yaw, wallX, wallZ: z, shelfD,
+        shelfW: Math.min(0.42, gap - 0.14),
+        plaqueAnchor: makePlaqueAnchor(x, z, yaw, wallX - shelfD - 0.002, z, yaw),
+      };
+      corbelShelfSlots.push(shelf);
+      usedSlots.add(shelf);
+      Object.assign(golfer, shelf);
+    }
   }
 
   // Keep only islands that actually received >= 1 sculpture!
@@ -4886,11 +4927,14 @@ export function buildGalleryRoom({
 
     // Beveled Nero Assoluto granite & brushed-brass jewelry display riser pad (strictly for miniature jewellery on glass/islands)
     let ySurface = y;
+    const blackNickel = ['C100A', 'C100B', 'C005A'].includes(product.sku);
+    const chainBoard = product.sku === 'C100';
+    const supportedPendant = blackNickel || chainBoard || product.sku === 'C021';
     let displayPad = null;
     const footW = Math.max((product.dimensions_cm?.width || 12) / 100, 0.07);
     const footL = Math.max((product.dimensions_cm?.length || 10) / 100, 0.07);
     const hM = Math.max((product.dimensions_cm?.height || 15) / 100, 0.12);
-    if (isJewellery && (kind === 'island-item' || kind === 'alcove-glass' || kind === 'window-upper')) {
+    if (isJewellery && (supportedPendant || kind === 'island-item' || kind === 'alcove-glass' || kind === 'window-upper')) {
       const padW = Math.min(0.14, Math.max(0.09, footW + 0.03));
       const padD = Math.min(0.13, Math.max(0.09, footL + 0.03));
       const padH = 0.014;
@@ -4908,7 +4952,7 @@ export function buildGalleryRoom({
       padBaseBrass.position.y = 0.00175;
       displayPad.add(padBaseBrass);
 
-      const padBody = new THREE.Mesh(bevelPadGeo, mats.blackGraniteTop);
+      const padBody = new THREE.Mesh(bevelPadGeo, blackNickel && product.sku !== 'C005A' ? mats.carraraTop : mats.blackGraniteTop);
       padBody.scale.set(1.0, padH - 0.003, 1.0);
       padBody.position.y = 0.003 + (padH - 0.003) * 0.5;
       padBody.castShadow = true;
@@ -4921,13 +4965,67 @@ export function buildGalleryRoom({
 
     // The small pendants need a backing to separate the open silver
     // filigree from reflected shelves. Black nickel needs the lighter stone.
+    // Carry the small black-nickel castings on the return of their
+    // pale mounting board. Preserve the visible tips and depth of the bail.
+    let jewelleryRest = null;
+    const restHeight = supportedPendant ? 0.005 : 0;
+    if (supportedPendant) {
+      jewelleryRest = new THREE.Mesh(bevelPadGeo, blackNickel ? mats.carraraTop : mats.jewelleryBacking);
+      jewelleryRest.receiveShadow = true;
+      jewelleryRest.position.y = ySurface + restHeight * .5;
+      jewelleryRest.visible = false;
+      plinthGroup.add(jewelleryRest);
+      ySurface += restHeight;
+    }
     let jewelleryMount = null;
-    if (isJewellery && ['alcove-glass', 'window-upper', 'alcove-sill'].includes(kind)) {
-      const blackNickel = ['C100A', 'C100B', 'C005A'].includes(product.sku);
+    if (isJewellery && (supportedPendant || ['alcove-glass', 'window-upper', 'alcove-sill'].includes(kind))) {
       jewelleryMount = new THREE.Mesh(bevelPadGeo, blackNickel ? mats.carraraTop : mats.jewelleryBacking);
       jewelleryMount.visible = false;
       jewelleryMount.receiveShadow = true;
       plinthGroup.add(jewelleryMount);
+    }
+
+    // The two chain ends rest on a pair of satin brass pins on the
+    // display board. Both positions are taken from the model extents.
+    const chainPins = [];
+    if (chainBoard) {
+      const pinGeo = new THREE.CylinderGeometry(.00072,.00072,1,24);
+      pinGeo.rotateX(Math.PI / 2);
+      roomScratchGeos.push(pinGeo);
+      for (const side of [-1,1]) {
+        const pin = new THREE.Mesh(pinGeo, mats.brushedBrass);
+        pin.visible = false;
+        plinthGroup.add(pin);
+        chainPins.push({pin,side});
+      }
+    }
+
+    // Stand hardware only. C100A and C100B have a transverse bore,
+    // while the ring on C021 faces the viewer. Keep the posts behind
+    // the front of the relief and locate them from the first fitted size.
+    const transverseLoop = product.sku === 'C100A' || product.sku === 'C100B';
+    const frontLoop = product.sku === 'C021';
+    let displayHook;
+    if (transverseLoop || frontLoop) {
+      const path = new THREE.CurvePath();
+      const at = (x,z) => new THREE.Vector3(x * .001, 0, z * .001);
+      if (transverseLoop) {
+        path.add(new THREE.LineCurve3(at(-3.6,-7.0), at(-3.6,-1.4)));
+        path.add(new THREE.CubicBezierCurve3(at(-3.6,-1.4), at(-3.6,-.63), at(-2.97,0), at(-2.2,0)));
+        path.add(new THREE.LineCurve3(at(-2.2,0), at(4,0)));
+      } else {
+        path.add(new THREE.LineCurve3(at(-.4,-6.2), at(-.4,2.1)));
+      }
+      const hookGeo = new THREE.TubeGeometry(path, 32, .00059, 16, false);
+      roomScratchGeos.push(hookGeo);
+      displayHook = new THREE.Mesh(hookGeo, mats.brushedBrass);
+      const endGeo = new THREE.SphereGeometry(.00064, 20, 12);
+      roomScratchGeos.push(endGeo);
+      const endStop = new THREE.Mesh(endGeo, mats.brushedBrass);
+      endStop.position.copy(path.getPoint(1));
+      displayHook.add(endStop);
+      displayHook.visible = false;
+      plinthGroup.add(displayHook);
     }
 
     // Invisible pedestal occluder for column stands
@@ -4970,6 +5068,12 @@ export function buildGalleryRoom({
         padHBezel = 0.010;
         plaqueTilt = -0.14;
       }
+    } else if (fixtureKey === 'shelf-east-golfer') {
+      cardW = 0.086;
+      cardH = 0.023;
+      padWBezel = 0.006;
+      padHBezel = 0.006;
+      plaqueTilt = -0.08;
     } else if (isJewellery) {
       if (isGlassEdge) {
         cardW = 0.086;
@@ -5099,17 +5203,87 @@ export function buildGalleryRoom({
     plinthGroup.add(labelGroup);
 
     // Dynamic post-load fitter: once actual GLB bounds attach, resize jewelry pad safely without ever moving plaque above y!
+    // The base touches a small area of the stand. Use the existing
+    // contact texture aligned to that footprint, clear of the plaque.
+    if (transverseLoop) {
+      // Low shelf beneath the tip. Keep the front face of the pendant
+      // unobstructed and the brass inside the return of the stone foot.
+      const stop = new THREE.Mesh(bevelPadGeo, mats.brushedBrass);
+      stop.scale.set(.019, .0028, .011);
+      stop.position.set(0, ySurface + .0014, -.00035);
+      stop.receiveShadow = true;
+      plinthGroup.add(stop);
+      ySurface += .0028;
+    }
+    // The open Shalom mezuzah has wall fixing points at both ends.
+    // Present it on a separate dark gallery board as in the shop.
+    // Measured rear tangent is 4.561 mm behind the body centre.
+    const wallPiece = product.sku === 'F100-Silver';
+    if (wallPiece) {
+      const backing = new THREE.Mesh(bevelFrameGeo, mats.jewelleryBacking);
+      backing.scale.set(.078, .154, .024);
+      backing.position.set(0, ySurface + .077, -.004561 - .012);
+      backing.castShadow = backing.receiveShadow = true;
+      plinthGroup.add(backing);
+    }
+    const contact = supportedPendant || wallPiece || product.sku === 'F140'
+      ? new THREE.Mesh(unitPlaneGeo, mats.contactShadowRect) : null;
+    if (contact) {
+      contact.rotation.x = -Math.PI / 2;
+      contact.position.y = ySurface + .00014;
+      contact.visible = false;
+      plinthGroup.add(contact);
+    }
+    // Once installed, the fixture stays in room coordinates. Tiny
+    // differences between the two compressed bounds used to move it.
+    let mountSize;
     const fitPlaqueAndPadToActualBounds = (actualSize) => {
       if (!actualSize) return;
+      mountSize ||= actualSize.clone();
+      actualSize=mountSize;
+      if (contact) {
+        if (supportedPendant) contact.scale.set(.013, .010, 1);
+        else if (wallPiece) {
+          contact.scale.set(.098, .048, 1);
+          contact.position.z = -.015;
+        }
+        else contact.scale.set(actualSize.x * 1.21, actualSize.z * .86, 1);
+        contact.visible = true;
+      }
       // The stand dimensions include minimum clearances. Center the lens
       // on the measured piece and its accessories, independent of those clearances.
       if (isJewellery || sculpture.userData.productSize || actualSize.y < 0.12) {
         focusTarget.y = ySurface + actualSize.y * 0.5;
+        if (fixtureKey === 'shelf-east-golfer') focusTarget.y -= .014;
       }
       if (jewelleryMount) {
-        const mountH = actualSize.y + 0.013;
-        jewelleryMount.scale.set(Math.max(0.052, actualSize.x + 0.024), mountH, 0.006);
-        jewelleryMount.position.set(0, ySurface + mountH / 2, -actualSize.z / 2 - 0.0035);
+        const step = transverseLoop ? .0028 : 0;
+        const mountH = actualSize.y + 0.013 + step;
+        jewelleryMount.scale.set(Math.max(0.052, actualSize.x + (transverseLoop ? .063 : blackNickel ? .036 : .024)), mountH, 0.006);
+        // C005A also bears on its board at the upper boss. The two rear
+        // extrema measure 5.547 and 5.568 mm from the stand origin. Fit the
+        // near casting and keep the board still across detail switches.
+        const boardFace = product.sku === 'C005A' ? -.005547 : -actualSize.z * .5 - .0005;
+        jewelleryMount.position.set(0, ySurface - step + mountH / 2, boardFace - .003);
+        if (jewelleryRest) {
+          // Rear face of the 6 mm board. Extend 4 mm beyond the front.
+          const front = actualSize.z * .5 + .004;
+          const back = boardFace - .006;
+          jewelleryRest.scale.set(jewelleryMount.scale.x + .001, restHeight, front - back);
+          jewelleryRest.position.z = (front + back) * .5;
+          jewelleryRest.visible = true;
+        }
+        for (const {pin,side} of chainPins) {
+          const length = actualSize.z / 2 + .00135;
+          pin.position.set(side * (actualSize.x / 2 - .0004), ySurface + actualSize.y - .00035, .00085 - length / 2);
+          pin.scale.z = length;
+          pin.visible = true;
+        }
+        if (displayHook) {
+          // The upper bore walls are 1.61 and 1.81 mm below the apex.
+          displayHook.position.y = ySurface + actualSize.y - (transverseLoop ? .00220 : .00240);
+          displayHook.visible = true;
+        }
         jewelleryMount.visible = true;
       }
       if (displayPad) {
@@ -5178,9 +5352,15 @@ export function buildGalleryRoom({
     const cornerPlinth = kind === 'column' && yaw === 0 && displayPlacements.some(other =>
       other.kind === 'column' && other.z > z && other.z < z + 1 && Math.abs(other.x - x) < 0.35);
     const lateralView = cornerPlinth ? 0.58 : product.sku === 'D280' ? 0.55 : product.sku === 'F080-S' ? 0.45 : 0.10;
-    const focusPos = new THREE.Vector3(x, rawFocusY, z)
+    // See the base clear of its reflection, including the two globes
+    // on the Jerusalem sill. Look down over the west window rail.
+    const offset = { K200: -0.83, M03B: 0.56, C021: -0.28, A260: -0.75 };
+    const mirrorView = kind === 'alcove-sill' || kind === 'alcove-glass';
+    const across = transverseLoop ? -.225 : mirrorView ? offset[product.sku] ?? lateralView : lateralView;
+    const raised = product.sku === 'M03A' && kind === 'window-lower' ? 0.41 : mirrorView && product.sku === 'C021' ? 0.065 : 0;
+    const focusPos = new THREE.Vector3(x, rawFocusY + raised, z)
       .addScaledVector(fwd, viewDist)
-      .addScaledVector(right, viewDist * lateralView);
+      .addScaledVector(right, viewDist * across);
     // Keep focusPos cleanly inside the cozy boutique room walls
     focusPos.x = Math.max(-width * 0.5 + 0.52, Math.min(width * 0.5 - 0.52, focusPos.x));
     focusPos.z = Math.max(-depth * 0.5 + 0.52, Math.min(depth * 0.5 - 0.52, focusPos.z));
@@ -5656,6 +5836,27 @@ export function buildGalleryRoom({
     get isActiveRoom() { return isActiveRoom; },
     getPortalStats,
     renderMirrors: (renderer, scene, camera) => (eastAlcoveMirror ? eastAlcoveMirror.render(renderer, scene, camera) : false),
+    // A sculpture behind the camera can still be visible through one of
+    // the mirrored arch openings. Test the virtual image, then the ray's
+    // intersection with the actual aperture, before discarding detail.
+    reflectedInView(camera,frustum,sphere) {
+      if (!eastAlcoveMirror) return false;
+      const x=width*.5+.35;
+      const eye=camera.position, c=sphere.center;
+      const denom=2*x-c.x-eye.x;
+      if(eye.x>=x || denom<=0) return false;
+      const r=sphere.radius;
+      const t=(x-eye.x)/denom;
+      const z=eye.z+(c.z-eye.z)*t;
+      const y=eye.y+(c.y-eye.y)*t;
+      if (!eastAlcoves.some(a=>Math.abs(z-a.z)<=.5*a.alcoveW+r &&
+          y>=a.sillY-r && y<=a.springY+.5*a.alcoveW+r)) return false;
+      const original=c.x;
+      c.x=2*x-original;
+      const inside=frustum.intersectsSphere(sphere);
+      c.x=original;
+      return inside;
+    },
     getMirrorStats: () => (eastAlcoveMirror ? eastAlcoveMirror.getStats() : null),
     readyPromise,
     applyPriceVisibility(isVisibleFn) {

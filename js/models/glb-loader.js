@@ -18,8 +18,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261226-02';
-import { BASE_CENTER_OFFSETS } from './base-centers.js?v=20261226-02';
+import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261226-03';
+import { BASE_CENTER_OFFSETS } from './base-centers.js?v=20261226-03';
 
 const DRACO_DECODER_PATH = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 
@@ -28,6 +28,12 @@ let _roomEpoch = 0;
 let _activeRoomId = null;
 let _focusedSkuKey = null;
 let _desiredSkuKeys = new Set();
+const visibleResident = new Set();
+// Retain cost, never a texture reference. Otherwise a large asset can be
+// repeatedly evicted, re-estimated at 38 MiB and reloaded at a static pose.
+const _measuredBytes = new Map();
+const costOf = key => _fullResCache.get(key)?.vramBytes || _measuredBytes.get(key) || 38 * 1024 * 1024;
+
 let _maxModelAniso = 8;
 
 export function setModelAnisotropy(maxAniso) {
@@ -152,7 +158,9 @@ function enforceFullResBudget(pinnedKeys = new Set(), reserveBytes = 0, reserveC
   const evictable = [];
   for (const [k, rec] of _fullResCache.entries()) {
     if (pinnedKeys.has(k) || (_focusedSkuKey && k === _focusedSkuKey)) continue;
-    if (rec.scene) {
+    // The reservation of a pending request counts against the same
+    // budget as a resident asset. Its completion checks record identity.
+    if (rec.scene || rec.promise) {
       evictable.push({ k, inHysteresis: keepKeys.has(k) ? 1 : 0, lastUsed: rec.lastUsed || 0 });
     }
   }
@@ -390,7 +398,7 @@ export function beginRoomSession(roomId) {
   _roomEpoch++;
   _activeRoomId = roomId;
   _focusedSkuKey = null;
-  _desiredSkuKeys.clear();
+  _desiredSkuKeys.clear();visibleResident.clear();
   _pendingSwaps.length = 0;
 
   // Promote any already-preloaded LOD1, full-res LOD0 & heightmap assets of `roomId` into the live epoch!
@@ -915,7 +923,7 @@ function loadCachedHeightMap(url, roomId, epoch, repeatWrap = false, maxDim = 10
     loader.load(
       url,
       (tex) => {
-        if (!checkValid()) {
+        if (!checkValid() || _heightTexCache.get(url) !== rec) {
           disposeTextureDeep(tex);
           resolve(null);
           return;
@@ -1614,7 +1622,7 @@ function loadCachedLod1Gltf(roomId, product, assetVersion, epoch, priority = 50)
       return scene;
     })
     .catch((err) => {
-      _lod1Cache.delete(url);
+      if (_lod1Cache.get(url) === rec) _lod1Cache.delete(url);
       throw err;
     });
 
@@ -1644,7 +1652,7 @@ function loadCachedFullResGltf(roomId, product, assetVersion, epoch, priority = 
     url,
     hUrl,
     scene: null,
-    estBytes: 38 * 1024 * 1024,
+    estBytes: costOf(skuKey),
     vramBytes: 0,
     lastUsed: performance.now(),
     promise: null,
@@ -1657,7 +1665,7 @@ function loadCachedFullResGltf(roomId, product, assetVersion, epoch, priority = 
 
   rec.promise = Promise.all([loadRawGltfQueued(url, epoch, priority), heightPromise])
     .then(([scene, pomHeightInfo]) => {
-      if (!scene || epoch !== _roomEpoch || !_fullResCache.has(skuKey)) {
+      if (!scene || epoch !== _roomEpoch || _fullResCache.get(skuKey) !== rec) {
         if (scene) disposeObject3DGpu(scene);
         return null;
       }
@@ -1677,13 +1685,23 @@ function loadCachedFullResGltf(roomId, product, assetVersion, epoch, priority = 
       rec.lastUsed = performance.now();
       // Trim any over-budget distant LOD0 entries after actual texture size is known
       // (ALWAYS protect newly loaded SKU, active focused SKU, AND currently visible nearby desired SKUs!)
-      const pinAfter = new Set([skuKey]);
+      _measuredBytes.set(skuKey, rec.vramBytes);
+      const pinAfter = new Set(visibleResident);
+      // Retain higher-priority models when the exact charge exceeds our estimate.
+      let spent=0;for(const k of visibleResident) spent+=costOf(k);
+      for (const key of _desiredSkuKeys) {
+        if(pinAfter.has(key)) continue;
+        if (spent+costOf(key)>getMemoryProfile().maxFullResVramBytes && key!==_focusedSkuKey) continue;
+        pinAfter.add(key);
+        spent+=costOf(key);
+      }
       if (_focusedSkuKey) pinAfter.add(_focusedSkuKey);
       enforceFullResBudget(pinAfter, 0, 0, _desiredSkuKeys);
+      if (_fullResCache.get(skuKey) !== rec) return null;
       return scene;
     })
     .catch((err) => {
-      _fullResCache.delete(skuKey);
+      if (_fullResCache.get(skuKey) === rec) _fullResCache.delete(skuKey);
       throw err;
     });
 
@@ -1900,8 +1918,8 @@ export function ensureFullResForContainer(container, { priority = 0, immediate =
 
   // Evict LRU distant LOD0 assets BEFORE downloading/uploading the new one (never evict focused or visible desired SKUs!)
   if (!existing) {
-    const estBytes = 38 * 1024 * 1024;
-    const pinBefore = new Set([skuKey]);
+    const estBytes = costOf(skuKey);
+    const pinBefore = new Set([skuKey, ...visibleResident]);
     if (_focusedSkuKey) pinBefore.add(_focusedSkuKey);
     enforceFullResBudget(pinBefore, estBytes, 1, _desiredSkuKeys, onSwap);
   }
@@ -1923,13 +1941,13 @@ function downgradeSkuToLod1(skuKey, onSwap = null) {
 
   try {
     const peers = _skuContainers.get(skuKey);
-    if (peers && peers.size > 0) {
+    if (fullRec.scene && peers && peers.size > 0) {
       let swapped = false;
       for (const c of peers) {
         const lod1Url = getLod1GlbUrl(c.userData.roomId, c.userData.product, c.userData.assetVersion);
         const lod1Rec = _lod1Cache.get(lod1Url);
         if (lod1Rec && lod1Rec.scene) {
-          fitCloneIntoContainer(c, lod1Rec.scene, c.userData.product, 1);
+          if (c.userData.lodLevel !== 1) fitCloneIntoContainer(c, lod1Rec.scene, c.userData.product, 1);
           swapped = true;
         }
       }
@@ -1960,6 +1978,7 @@ function downgradeSkuToLod1(skuKey, onSwap = null) {
 const _streamFrustum = new THREE.Frustum();
 const _streamProj = new THREE.Matrix4();
 const _streamPos = new THREE.Vector3();
+const _streamBound = new THREE.Sphere();
 
 /**
  * Distance + Frustum + Focus LOD Streaming Manager.
@@ -1982,7 +2001,7 @@ export function updateModelStreaming(camera, room, focusedEntry, hoveredEntry, o
   if (_focusedSkuKey) pinnedKeys.add(_focusedSkuKey);
   const keepKeys = new Set(); // Hysteresis band: keep existing LOD0 inside demoteRadius to avoid pop thrashing!
   const candidates = []; // { skuKey, container, dist, score, isFocused }
-  const bestBySku = new Map();
+  const bestBySku = new Map();visibleResident.clear();
 
   for (let i = 0; i < room.interactables.length; i++) {
     const entry = room.interactables[i];
@@ -1995,9 +2014,26 @@ export function updateModelStreaming(camera, room, focusedEntry, hoveredEntry, o
     const isHovered = entry === hoveredEntry;
     if (isFocused) pinnedKeys.add(skuKey);
 
-    c.getWorldPosition(_streamPos);
+    // Use the stable support position, independent of the LOD correction
+    // and measured per-mesh pivot offsets on the child sculpture.
+    _streamPos.copy(entry.focusTarget || c.getWorldPosition(_streamPos));
     const dist = camera.position.distanceTo(_streamPos);
-    const inView = isFocused || isHovered || _streamFrustum.containsPoint(_streamPos);
+    const size = c.userData.actualSize;
+    const radius = size?.length ? size.length()*.5 : .30;
+    const resident = _desiredSkuKeys.has(skuKey);
+    _streamBound.set(_streamPos, Math.max(.1, radius) + (resident ? .62 : .18));
+    // Retain promotion hysteresis for proximity, but protect the
+    // actual visible silhouette and mirror image when making space.
+    const keepRadius=_streamBound.radius;
+    _streamBound.radius=Math.max(.03,radius)+.012;
+    // Do not downgrade a visible model to load a different model in
+    // the background, including while the camera is turning away.
+    if (c.userData.lodLevel===0 && (_streamFrustum.intersectsSphere(_streamBound) ||
+        room.reflectedInView?.(camera,_streamFrustum,_streamBound))) {
+      pinnedKeys.add(skuKey); visibleResident.add(skuKey);
+    }
+    _streamBound.radius=keepRadius;
+    const inView = isFocused || isHovered || _streamFrustum.intersectsSphere(_streamBound);
 
     // Hysteresis: already-resident LOD0 within demoteRadius stays warm so moving slightly never pops back!
     if (dist <= profile.demoteRadius && _fullResCache.has(skuKey)) {
@@ -2007,7 +2043,14 @@ export function updateModelStreaming(camera, room, focusedEntry, hoveredEntry, o
     // Preemptively promote focused, hovered, close-proximity (even if just turning toward it within 2.5m),
     // or visible sculptures within promoteRadius (6.4m desktop / 4.8m mobile)!
     if (isFocused || isHovered || dist <= 2.5 || (inView && dist <= profile.promoteRadius)) {
-      const score = isFocused ? -1000 : isHovered ? -100 + dist : dist;
+      // Never sacrifice already-visible detail for another equally distant object.
+      const residencyBonus = resident ? Math.min(2.1, dist*.44) : 0;
+      _streamBound.radius = Math.max(.03,radius);
+      const onscreen = _streamFrustum.intersectsSphere(_streamBound);
+      // An already visible high-detail model should not be replaced by
+      // a prefetch, nor should a hidden item outrank a visible one.
+      const retained = resident && onscreen && _fullResCache.has(skuKey);
+      const score = isFocused ? -1000 : isHovered ? -100 + dist : dist - residencyBonus - (retained?30:onscreen?8:0);
       const prev = bestBySku.get(skuKey);
       if (!prev || score < prev.score) {
         bestBySku.set(skuKey, { skuKey, container: c, dist, score, isFocused });
@@ -2018,10 +2061,23 @@ export function updateModelStreaming(camera, room, focusedEntry, hoveredEntry, o
   for (const item of bestBySku.values()) candidates.push(item);
   candidates.sort((a, b) => a.score - b.score);
 
-  const desired = candidates.slice(0, profile.maxFullResSkus);
+  // Keep a stable priority order across the two GPU limits. A product
+  // that cannot fit is reconsidered when the view or measured costs change.
+  const desired = [];
+  let planned = 0;
+  for (const item of candidates) {
+    if (desired.length >= profile.maxFullResSkus) break;
+    const bytes = costOf(item.skuKey);
+    if (!item.isFocused && planned + bytes > profile.maxFullResVramBytes) continue;
+    desired.push(item);
+    planned += bytes;
+  }
   const desiredKeys = new Set(desired.map((d) => d.skuKey));
   _desiredSkuKeys = desiredKeys;
-
+  // A focus request can complete after the last handoff. As soon
+  // as some old items leave the frame, enforce the measured charge
+  // even if all currently desired models are already resident.
+  enforceFullResBudget(pinnedKeys, 0, 0, desiredKeys, onSwap);
   // Touch active desired entries so LRU timestamps stay fresh
   for (const d of desired) {
     const rec = _fullResCache.get(d.skuKey);
@@ -2030,12 +2086,13 @@ export function updateModelStreaming(camera, room, focusedEntry, hoveredEntry, o
 
   // Enforce BOTH count cap AND hard GPU VRAM byte ceiling without thrashing desired/focused entries!
   const protectedKeys = new Set([...pinnedKeys, ...desiredKeys]);
-  const estPerSku = 38 * 1024 * 1024;
+
 
   // Promote desired nearby/focused SKUs one by one in priority order, checking VRAM headroom
   // so lower-priority background neighbors NEVER evict focused or higher-priority nearby statues!
   for (let i = 0; i < desired.length; i++) {
     const d = desired[i];
+    const estPerSku = costOf(d.skuKey);
     const rec = _fullResCache.get(d.skuKey);
     if (rec) {
       // Ensure already-cached LOD0 scene is attached to all peer containers (never left stuck on LOD1!)
@@ -2046,9 +2103,7 @@ export function updateModelStreaming(camera, room, focusedEntry, hoveredEntry, o
     }
 
     // Make room ONLY from non-pinned, non-higher-priority entries
-    const higherPriorityPins = new Set(pinnedKeys);
-    for (let j = 0; j < i; j++) higherPriorityPins.add(desired[j].skuKey);
-    enforceFullResBudget(higherPriorityPins, estPerSku, 1, new Set([...keepKeys, ...protectedKeys]), onSwap);
+    enforceFullResBudget(protectedKeys, estPerSku, 1, keepKeys, onSwap);
 
     // For non-focused background prefetches, skip if higher-priority resident models already fill the VRAM/count budget
     if (!d.isFocused) {
@@ -2317,4 +2372,31 @@ export function disposeReviewAssets() {
       rec.heightTex = null;
     }
   }
+}
+
+// Intersect the support-to-eye ray with the doorway. Pad the opening for
+// the object extent and for the first step into the room. Remaining models
+// are loaded by the ordinary adjacent-room prefetch, sharing this cache.
+export function loadDoorwayDisplays(room, neighbor, door, eye, version, epoch) {
+  if (!neighbor || !door) return [];
+  const chosen = [];
+  const q = new THREE.Vector3();
+  for (const entry of neighbor.interactables) {
+    const c = entry.sculpture;
+    if (!c || !entry.focusTarget || c.userData.glbLoaded) continue;
+    q.copy(entry.focusTarget).add(neighbor.root.position);
+    if (Math.abs(q.z-eye.z) < 1e-5) continue;
+    const t = (door.z-eye.z)/(q.z-eye.z);
+    if (t<0 || t>1) continue;
+    const ext = entry.product.dimensions_cm || {};
+    const radius=.005*Math.hypot(ext.width||20,ext.length||20);
+    const gap = Math.abs(eye.x+(q.x-eye.x)*t-door.centerX);
+    if (gap > door.width*.5 + t*radius + .17) continue;
+    chosen.push(loadCachedLod1Gltf(neighbor.roomId,entry.product,version,epoch,220).then(scene=>{
+      if (scene && epoch===_roomEpoch && c.userData.isNeighbor && !c.userData.glbLoaded) {
+        fitCloneIntoContainer(c,scene,entry.product,1);
+      }
+    }).catch(error=>console.warn('Doorway display failed',entry.product.sku,error)));
+  }
+  return chosen;
 }

@@ -1,0 +1,1730 @@
+[
+  {
+    "room": "jerusalem",
+    "sku": "_entrance",
+    "role": "before",
+    "file": "20261226T104621Z-jerusalem-_entrance-before.jpg",
+    "bytes": 408465,
+    "scene_stddev": 31.99
+  },
+  {
+    "room": "jerusalem",
+    "sku": "_entrance",
+    "role": "current",
+    "file": "20261226T104812Z-jerusalem-_entrance-current.jpg",
+    "bytes": 421204,
+    "scene_stddev": 32.38
+  },
+  {
+    "room": "jerusalem",
+    "sku": "_entrance",
+    "role": "pair",
+    "file": "jerusalem-_entrance.jpg",
+    "bytes": 289867,
+    "scene_stddev": 33.73
+  },
+  {
+    "room": "jerusalem",
+    "sku": "M03B",
+    "role": "before",
+    "file": "20261226T083245Z-jerusalem-M03B-before.jpg",
+    "bytes": 526648,
+    "scene_stddev": 54.08
+  },
+  {
+    "room": "jerusalem",
+    "sku": "M03B",
+    "role": "current",
+    "file": "20261226T104819Z-jerusalem-M03B-current.jpg",
+    "bytes": 376918,
+    "scene_stddev": 33.71
+  },
+  {
+    "room": "jerusalem",
+    "sku": "M03B",
+    "role": "pair",
+    "file": "jerusalem-M03B.jpg",
+    "bytes": 324936,
+    "scene_stddev": 47.07
+  },
+  {
+    "room": "jerusalem",
+    "sku": "L020",
+    "role": "before",
+    "file": "20261226T083243Z-jerusalem-L020-before.jpg",
+    "bytes": 470456,
+    "scene_stddev": 52.3
+  },
+  {
+    "room": "jerusalem",
+    "sku": "L020",
+    "role": "current",
+    "file": "20261226T104821Z-jerusalem-L020-current.jpg",
+    "bytes": 575011,
+    "scene_stddev": 50.47
+  },
+  {
+    "room": "jerusalem",
+    "sku": "L020",
+    "role": "pair",
+    "file": "jerusalem-L020.jpg",
+    "bytes": 377201,
+    "scene_stddev": 52.15
+  },
+  {
+    "room": "jerusalem",
+    "sku": "K200-2",
+    "role": "before",
+    "file": "20261226T083244Z-jerusalem-K200-2-before.jpg",
+    "bytes": 557342,
+    "scene_stddev": 51.01
+  },
+  {
+    "room": "jerusalem",
+    "sku": "K200-2",
+    "role": "current",
+    "file": "20261226T104821Z-jerusalem-K200-2-current.jpg",
+    "bytes": 445877,
+    "scene_stddev": 37.4
+  },
+  {
+    "room": "jerusalem",
+    "sku": "K200-2",
+    "role": "pair",
+    "file": "jerusalem-K200-2.jpg",
+    "bytes": 375939,
+    "scene_stddev": 47.33
+  },
+  {
+    "room": "jerusalem",
+    "sku": "K200",
+    "role": "before",
+    "file": "20261226T083244Z-jerusalem-K200-before.jpg",
+    "bytes": 431445,
+    "scene_stddev": 31.89
+  },
+  {
+    "room": "jerusalem",
+    "sku": "K200",
+    "role": "current",
+    "file": "20261226T104821Z-jerusalem-K200-current.jpg",
+    "bytes": 448137,
+    "scene_stddev": 49.38
+  },
+  {
+    "room": "jerusalem",
+    "sku": "K200",
+    "role": "pair",
+    "file": "jerusalem-K200.jpg",
+    "bytes": 343545,
+    "scene_stddev": 44.16
+  },
+  {
+    "room": "jerusalem",
+    "sku": "M03A",
+    "role": "before",
+    "file": "20261226T083244Z-jerusalem-M03A-before.jpg",
+    "bytes": 400580,
+    "scene_stddev": 44.56
+  },
+  {
+    "room": "jerusalem",
+    "sku": "M03A",
+    "role": "current",
+    "file": "20261226T104822Z-jerusalem-M03A-current.jpg",
+    "bytes": 467843,
+    "scene_stddev": 49.45
+  },
+  {
+    "room": "jerusalem",
+    "sku": "M03A",
+    "role": "pair",
+    "file": "jerusalem-M03A.jpg",
+    "bytes": 311729,
+    "scene_stddev": 47.64
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "_entrance",
+    "role": "before",
+    "file": "20261226T104626Z-mezuzahs-_entrance-before.jpg",
+    "bytes": 389741,
+    "scene_stddev": 27.89
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "_entrance",
+    "role": "current",
+    "file": "20261226T104829Z-mezuzahs-_entrance-current.jpg",
+    "bytes": 404731,
+    "scene_stddev": 28.5
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "_entrance",
+    "role": "pair",
+    "file": "mezuzahs-_entrance.jpg",
+    "bytes": 275421,
+    "scene_stddev": 29.8
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F100-Silver",
+    "role": "before",
+    "file": "20261226T083249Z-mezuzahs-F100-Silver-before.jpg",
+    "bytes": 349911,
+    "scene_stddev": 46.24
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F100-Silver",
+    "role": "current",
+    "file": "20261226T104829Z-mezuzahs-F100-Silver-current.jpg",
+    "bytes": 380436,
+    "scene_stddev": 47.36
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F100-Silver",
+    "role": "pair",
+    "file": "mezuzahs-F100-Silver.jpg",
+    "bytes": 272021,
+    "scene_stddev": 46.37
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F100",
+    "role": "before",
+    "file": "20261226T083250Z-mezuzahs-F100-before.jpg",
+    "bytes": 319074,
+    "scene_stddev": 45.41
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F100",
+    "role": "current",
+    "file": "20261226T104830Z-mezuzahs-F100-current.jpg",
+    "bytes": 356314,
+    "scene_stddev": 45.01
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F100",
+    "role": "pair",
+    "file": "mezuzahs-F100.jpg",
+    "bytes": 254268,
+    "scene_stddev": 46.94
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F090",
+    "role": "before",
+    "file": "20261226T083250Z-mezuzahs-F090-before.jpg",
+    "bytes": 440291,
+    "scene_stddev": 93.75
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F090",
+    "role": "current",
+    "file": "20261226T104830Z-mezuzahs-F090-current.jpg",
+    "bytes": 345184,
+    "scene_stddev": 37.06
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F090",
+    "role": "pair",
+    "file": "mezuzahs-F090.jpg",
+    "bytes": 322016,
+    "scene_stddev": 79.51
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F080-S",
+    "role": "before",
+    "file": "20261226T083249Z-mezuzahs-F080-S-before.jpg",
+    "bytes": 393363,
+    "scene_stddev": 33.54
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F080-S",
+    "role": "current",
+    "file": "20261226T104830Z-mezuzahs-F080-S-current.jpg",
+    "bytes": 388207,
+    "scene_stddev": 42.87
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F080-S",
+    "role": "pair",
+    "file": "mezuzahs-F080-S.jpg",
+    "bytes": 289878,
+    "scene_stddev": 39.03
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F080",
+    "role": "before",
+    "file": "20261226T083249Z-mezuzahs-F080-before.jpg",
+    "bytes": 320937,
+    "scene_stddev": 38.78
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F080",
+    "role": "current",
+    "file": "20261226T104830Z-mezuzahs-F080-current.jpg",
+    "bytes": 387041,
+    "scene_stddev": 47.64
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F080",
+    "role": "pair",
+    "file": "mezuzahs-F080.jpg",
+    "bytes": 262832,
+    "scene_stddev": 45.41
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F140",
+    "role": "before",
+    "file": "20261226T083249Z-mezuzahs-F140-before.jpg",
+    "bytes": 323221,
+    "scene_stddev": 24.87
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F140",
+    "role": "current",
+    "file": "20261226T104830Z-mezuzahs-F140-current.jpg",
+    "bytes": 297779,
+    "scene_stddev": 31.48
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F140",
+    "role": "pair",
+    "file": "mezuzahs-F140.jpg",
+    "bytes": 235275,
+    "scene_stddev": 30.21
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F070",
+    "role": "before",
+    "file": "20261226T083249Z-mezuzahs-F070-before.jpg",
+    "bytes": 387636,
+    "scene_stddev": 44.5
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F070",
+    "role": "current",
+    "file": "20261226T104830Z-mezuzahs-F070-current.jpg",
+    "bytes": 419488,
+    "scene_stddev": 95.76
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F070",
+    "role": "pair",
+    "file": "mezuzahs-F070.jpg",
+    "bytes": 317354,
+    "scene_stddev": 82.98
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F210",
+    "role": "before",
+    "file": "20261226T104626Z-mezuzahs-F210-before.jpg",
+    "bytes": 301245,
+    "scene_stddev": 48.59
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F210",
+    "role": "current",
+    "file": "20261226T104830Z-mezuzahs-F210-current.jpg",
+    "bytes": 312725,
+    "scene_stddev": 48.59
+  },
+  {
+    "room": "mezuzahs",
+    "sku": "F210",
+    "role": "pair",
+    "file": "mezuzahs-F210.jpg",
+    "bytes": 225652,
+    "scene_stddev": 50.22
+  },
+  {
+    "room": "professions",
+    "sku": "_entrance",
+    "role": "before",
+    "file": "20261226T104637Z-professions-_entrance-before.jpg",
+    "bytes": 437977,
+    "scene_stddev": 44.61
+  },
+  {
+    "room": "professions",
+    "sku": "_entrance",
+    "role": "current",
+    "file": "20261226T104843Z-professions-_entrance-current.jpg",
+    "bytes": 452631,
+    "scene_stddev": 48.15
+  },
+  {
+    "room": "professions",
+    "sku": "_entrance",
+    "role": "pair",
+    "file": "professions-_entrance.jpg",
+    "bytes": 315470,
+    "scene_stddev": 47.97
+  },
+  {
+    "room": "professions",
+    "sku": "A255",
+    "role": "before",
+    "file": "20261226T083304Z-professions-A255-before.jpg",
+    "bytes": 338812,
+    "scene_stddev": 33.65
+  },
+  {
+    "room": "professions",
+    "sku": "A255",
+    "role": "current",
+    "file": "20261226T104844Z-professions-A255-current.jpg",
+    "bytes": 475282,
+    "scene_stddev": 38.9
+  },
+  {
+    "room": "professions",
+    "sku": "A255",
+    "role": "pair",
+    "file": "professions-A255.jpg",
+    "bytes": 319106,
+    "scene_stddev": 37.54
+  },
+  {
+    "room": "professions",
+    "sku": "A260",
+    "role": "before",
+    "file": "20261226T083304Z-professions-A260-before.jpg",
+    "bytes": 510693,
+    "scene_stddev": 55.81
+  },
+  {
+    "room": "professions",
+    "sku": "A260",
+    "role": "current",
+    "file": "20261226T104844Z-professions-A260-current.jpg",
+    "bytes": 450702,
+    "scene_stddev": 46.79
+  },
+  {
+    "room": "professions",
+    "sku": "A260",
+    "role": "pair",
+    "file": "professions-A260.jpg",
+    "bytes": 380262,
+    "scene_stddev": 52.45
+  },
+  {
+    "room": "professions",
+    "sku": "A050",
+    "role": "before",
+    "file": "20261226T083302Z-professions-A050-before.jpg",
+    "bytes": 442967,
+    "scene_stddev": 35.49
+  },
+  {
+    "room": "professions",
+    "sku": "A050",
+    "role": "current",
+    "file": "20261226T104844Z-professions-A050-current.jpg",
+    "bytes": 550781,
+    "scene_stddev": 57.33
+  },
+  {
+    "room": "professions",
+    "sku": "A050",
+    "role": "pair",
+    "file": "professions-A050.jpg",
+    "bytes": 376789,
+    "scene_stddev": 48.96
+  },
+  {
+    "room": "professions",
+    "sku": "A280",
+    "role": "before",
+    "file": "20261226T083303Z-professions-A280-before.jpg",
+    "bytes": 421461,
+    "scene_stddev": 41.52
+  },
+  {
+    "room": "professions",
+    "sku": "A280",
+    "role": "current",
+    "file": "20261226T104846Z-professions-A280-current.jpg",
+    "bytes": 356027,
+    "scene_stddev": 35.63
+  },
+  {
+    "room": "professions",
+    "sku": "A280",
+    "role": "pair",
+    "file": "professions-A280.jpg",
+    "bytes": 296316,
+    "scene_stddev": 40.44
+  },
+  {
+    "room": "professions",
+    "sku": "A250",
+    "role": "before",
+    "file": "20261226T083304Z-professions-A250-before.jpg",
+    "bytes": 547184,
+    "scene_stddev": 55.93
+  },
+  {
+    "room": "professions",
+    "sku": "A250",
+    "role": "current",
+    "file": "20261226T104846Z-professions-A250-current.jpg",
+    "bytes": 506846,
+    "scene_stddev": 57.34
+  },
+  {
+    "room": "professions",
+    "sku": "A250",
+    "role": "pair",
+    "file": "professions-A250.jpg",
+    "bytes": 400174,
+    "scene_stddev": 57.9
+  },
+  {
+    "room": "professions",
+    "sku": "A240",
+    "role": "before",
+    "file": "20261226T083305Z-professions-A240-before.jpg",
+    "bytes": 355156,
+    "scene_stddev": 39.51
+  },
+  {
+    "room": "professions",
+    "sku": "A240",
+    "role": "current",
+    "file": "20261226T104846Z-professions-A240-current.jpg",
+    "bytes": 424023,
+    "scene_stddev": 41.54
+  },
+  {
+    "room": "professions",
+    "sku": "A240",
+    "role": "pair",
+    "file": "professions-A240.jpg",
+    "bytes": 305829,
+    "scene_stddev": 42.28
+  },
+  {
+    "room": "professions",
+    "sku": "A290",
+    "role": "before",
+    "file": "20261226T083304Z-professions-A290-before.jpg",
+    "bytes": 446715,
+    "scene_stddev": 48.86
+  },
+  {
+    "room": "professions",
+    "sku": "A290",
+    "role": "current",
+    "file": "20261226T104846Z-professions-A290-current.jpg",
+    "bytes": 656195,
+    "scene_stddev": 52.25
+  },
+  {
+    "room": "professions",
+    "sku": "A290",
+    "role": "pair",
+    "file": "professions-A290.jpg",
+    "bytes": 419272,
+    "scene_stddev": 51.98
+  },
+  {
+    "room": "professions",
+    "sku": "A380",
+    "role": "before",
+    "file": "20261226T083305Z-professions-A380-before.jpg",
+    "bytes": 657614,
+    "scene_stddev": 51.67
+  },
+  {
+    "room": "professions",
+    "sku": "A380",
+    "role": "current",
+    "file": "20261226T104847Z-professions-A380-current.jpg",
+    "bytes": 359591,
+    "scene_stddev": 40.22
+  },
+  {
+    "room": "professions",
+    "sku": "A380",
+    "role": "pair",
+    "file": "professions-A380.jpg",
+    "bytes": 382854,
+    "scene_stddev": 49.86
+  },
+  {
+    "room": "professions",
+    "sku": "A200",
+    "role": "before",
+    "file": "20261226T104639Z-professions-A200-before.jpg",
+    "bytes": 401516,
+    "scene_stddev": 39.35
+  },
+  {
+    "room": "professions",
+    "sku": "A200",
+    "role": "current",
+    "file": "20261226T104844Z-professions-A200-current.jpg",
+    "bytes": 413204,
+    "scene_stddev": 39.35
+  },
+  {
+    "room": "professions",
+    "sku": "A200",
+    "role": "pair",
+    "file": "professions-A200.jpg",
+    "bytes": 321691,
+    "scene_stddev": 41.05
+  },
+  {
+    "room": "jewellery",
+    "sku": "_entrance",
+    "role": "before",
+    "file": "20261226T104646Z-jewellery-_entrance-before.jpg",
+    "bytes": 415248,
+    "scene_stddev": 29.39
+  },
+  {
+    "room": "jewellery",
+    "sku": "_entrance",
+    "role": "current",
+    "file": "20261226T104856Z-jewellery-_entrance-current.jpg",
+    "bytes": 427410,
+    "scene_stddev": 29.74
+  },
+  {
+    "room": "jewellery",
+    "sku": "_entrance",
+    "role": "pair",
+    "file": "jewellery-_entrance.jpg",
+    "bytes": 295515,
+    "scene_stddev": 31.14
+  },
+  {
+    "room": "jewellery",
+    "sku": "C005A",
+    "role": "before",
+    "file": "20261226T072127Z-jewellery-C005A-before.jpg",
+    "bytes": 366574,
+    "scene_stddev": 74.2
+  },
+  {
+    "room": "jewellery",
+    "sku": "C005A",
+    "role": "current",
+    "file": "20261226T104905Z-jewellery-C005A-current.jpg",
+    "bytes": 371442,
+    "scene_stddev": 65.37
+  },
+  {
+    "room": "jewellery",
+    "sku": "C005A",
+    "role": "pair",
+    "file": "jewellery-C005A.jpg",
+    "bytes": 289095,
+    "scene_stddev": 71.9
+  },
+  {
+    "room": "jewellery",
+    "sku": "C015",
+    "role": "before",
+    "file": "20261226T083313Z-jewellery-C015-before.jpg",
+    "bytes": 358989,
+    "scene_stddev": 84.83
+  },
+  {
+    "room": "jewellery",
+    "sku": "C015",
+    "role": "current",
+    "file": "20261226T104906Z-jewellery-C015-current.jpg",
+    "bytes": 306435,
+    "scene_stddev": 92.55
+  },
+  {
+    "room": "jewellery",
+    "sku": "C015",
+    "role": "pair",
+    "file": "jewellery-C015.jpg",
+    "bytes": 256223,
+    "scene_stddev": 90.03
+  },
+  {
+    "room": "jewellery",
+    "sku": "C100B",
+    "role": "before",
+    "file": "20261226T083311Z-jewellery-C100B-before.jpg",
+    "bytes": 306886,
+    "scene_stddev": 70.43
+  },
+  {
+    "room": "jewellery",
+    "sku": "C100B",
+    "role": "current",
+    "file": "20261226T104907Z-jewellery-C100B-current.jpg",
+    "bytes": 307417,
+    "scene_stddev": 48.03
+  },
+  {
+    "room": "jewellery",
+    "sku": "C100B",
+    "role": "pair",
+    "file": "jewellery-C100B.jpg",
+    "bytes": 238282,
+    "scene_stddev": 61.93
+  },
+  {
+    "room": "jewellery",
+    "sku": "C100A",
+    "role": "before",
+    "file": "20261226T083312Z-jewellery-C100A-before.jpg",
+    "bytes": 162420,
+    "scene_stddev": 36.26
+  },
+  {
+    "room": "jewellery",
+    "sku": "C100A",
+    "role": "current",
+    "file": "20261226T104909Z-jewellery-C100A-current.jpg",
+    "bytes": 310236,
+    "scene_stddev": 48.56
+  },
+  {
+    "room": "jewellery",
+    "sku": "C100A",
+    "role": "pair",
+    "file": "jewellery-C100A.jpg",
+    "bytes": 179313,
+    "scene_stddev": 44.58
+  },
+  {
+    "room": "jewellery",
+    "sku": "C100",
+    "role": "before",
+    "file": "20261226T083312Z-jewellery-C100-before.jpg",
+    "bytes": 310788,
+    "scene_stddev": 60.27
+  },
+  {
+    "room": "jewellery",
+    "sku": "C100",
+    "role": "current",
+    "file": "20261226T104910Z-jewellery-C100-current.jpg",
+    "bytes": 265170,
+    "scene_stddev": 86.24
+  },
+  {
+    "room": "jewellery",
+    "sku": "C100",
+    "role": "pair",
+    "file": "jewellery-C100.jpg",
+    "bytes": 224238,
+    "scene_stddev": 75.57
+  },
+  {
+    "room": "jewellery",
+    "sku": "C021",
+    "role": "before",
+    "file": "20261226T083313Z-jewellery-C021-before.jpg",
+    "bytes": 208658,
+    "scene_stddev": 18.52
+  },
+  {
+    "room": "jewellery",
+    "sku": "C021",
+    "role": "current",
+    "file": "20261226T104912Z-jewellery-C021-current.jpg",
+    "bytes": 366776,
+    "scene_stddev": 86.87
+  },
+  {
+    "room": "jewellery",
+    "sku": "C021",
+    "role": "pair",
+    "file": "jewellery-C021.jpg",
+    "bytes": 212527,
+    "scene_stddev": 77.82
+  },
+  {
+    "room": "jewellery",
+    "sku": "CK027",
+    "role": "before",
+    "file": "20261226T104647Z-jewellery-CK027-before.jpg",
+    "bytes": 262688,
+    "scene_stddev": 34.17
+  },
+  {
+    "room": "jewellery",
+    "sku": "CK027",
+    "role": "current",
+    "file": "20261226T104857Z-jewellery-CK027-current.jpg",
+    "bytes": 274392,
+    "scene_stddev": 34.16
+  },
+  {
+    "room": "jewellery",
+    "sku": "CK027",
+    "role": "pair",
+    "file": "jewellery-CK027.jpg",
+    "bytes": 204136,
+    "scene_stddev": 35.98
+  },
+  {
+    "room": "jewellery",
+    "sku": "CK08",
+    "role": "before",
+    "file": "20261226T104648Z-jewellery-CK08-before.jpg",
+    "bytes": 231968,
+    "scene_stddev": 14.59
+  },
+  {
+    "room": "jewellery",
+    "sku": "CK08",
+    "role": "current",
+    "file": "20261226T104859Z-jewellery-CK08-current.jpg",
+    "bytes": 244133,
+    "scene_stddev": 14.59
+  },
+  {
+    "room": "jewellery",
+    "sku": "CK08",
+    "role": "pair",
+    "file": "jewellery-CK08.jpg",
+    "bytes": 170962,
+    "scene_stddev": 17.37
+  },
+  {
+    "room": "jewellery",
+    "sku": "CK03",
+    "role": "before",
+    "file": "20261226T104648Z-jewellery-CK03-before.jpg",
+    "bytes": 270170,
+    "scene_stddev": 16.38
+  },
+  {
+    "room": "jewellery",
+    "sku": "CK03",
+    "role": "current",
+    "file": "20261226T104900Z-jewellery-CK03-current.jpg",
+    "bytes": 282075,
+    "scene_stddev": 16.35
+  },
+  {
+    "room": "jewellery",
+    "sku": "CK03",
+    "role": "pair",
+    "file": "jewellery-CK03.jpg",
+    "bytes": 195999,
+    "scene_stddev": 18.54
+  },
+  {
+    "room": "jewellery",
+    "sku": "C024",
+    "role": "before",
+    "file": "20261226T104648Z-jewellery-C024-before.jpg",
+    "bytes": 263306,
+    "scene_stddev": 29.31
+  },
+  {
+    "room": "jewellery",
+    "sku": "C024",
+    "role": "current",
+    "file": "20261226T104902Z-jewellery-C024-current.jpg",
+    "bytes": 274652,
+    "scene_stddev": 29.28
+  },
+  {
+    "room": "jewellery",
+    "sku": "C024",
+    "role": "pair",
+    "file": "jewellery-C024.jpg",
+    "bytes": 211733,
+    "scene_stddev": 31.34
+  },
+  {
+    "room": "jewellery",
+    "sku": "C028",
+    "role": "before",
+    "file": "20261226T104649Z-jewellery-C028-before.jpg",
+    "bytes": 278310,
+    "scene_stddev": 26.89
+  },
+  {
+    "room": "jewellery",
+    "sku": "C028",
+    "role": "current",
+    "file": "20261226T104903Z-jewellery-C028-current.jpg",
+    "bytes": 290612,
+    "scene_stddev": 27.0
+  },
+  {
+    "room": "jewellery",
+    "sku": "C028",
+    "role": "pair",
+    "file": "jewellery-C028.jpg",
+    "bytes": 215302,
+    "scene_stddev": 28.87
+  },
+  {
+    "room": "jewish-figures",
+    "sku": "_entrance",
+    "role": "before",
+    "file": "20261226T104700Z-jewish-figures-_entrance-before.jpg",
+    "bytes": 447879,
+    "scene_stddev": 46.03
+  },
+  {
+    "room": "jewish-figures",
+    "sku": "_entrance",
+    "role": "current",
+    "file": "20261226T104923Z-jewish-figures-_entrance-current.jpg",
+    "bytes": 458534,
+    "scene_stddev": 48.98
+  },
+  {
+    "room": "jewish-figures",
+    "sku": "_entrance",
+    "role": "pair",
+    "file": "jewish-figures-_entrance.jpg",
+    "bytes": 321677,
+    "scene_stddev": 49.07
+  },
+  {
+    "room": "jewish-figures",
+    "sku": "P220",
+    "role": "before",
+    "file": "20261226T104701Z-jewish-figures-P220-before.jpg",
+    "bytes": 414346,
+    "scene_stddev": 42.34
+  },
+  {
+    "room": "jewish-figures",
+    "sku": "P220",
+    "role": "current",
+    "file": "20261226T104923Z-jewish-figures-P220-current.jpg",
+    "bytes": 426157,
+    "scene_stddev": 42.34
+  },
+  {
+    "room": "jewish-figures",
+    "sku": "P220",
+    "role": "pair",
+    "file": "jewish-figures-P220.jpg",
+    "bytes": 331101,
+    "scene_stddev": 44.04
+  },
+  {
+    "room": "jewish-figures",
+    "sku": "A025",
+    "role": "before",
+    "file": "20261226T104702Z-jewish-figures-A025-before.jpg",
+    "bytes": 333319,
+    "scene_stddev": 43.03
+  },
+  {
+    "room": "jewish-figures",
+    "sku": "A025",
+    "role": "current",
+    "file": "20261226T104924Z-jewish-figures-A025-current.jpg",
+    "bytes": 345069,
+    "scene_stddev": 43.02
+  },
+  {
+    "room": "jewish-figures",
+    "sku": "A025",
+    "role": "pair",
+    "file": "jewish-figures-A025.jpg",
+    "bytes": 254262,
+    "scene_stddev": 44.75
+  },
+  {
+    "room": "jewish-figures",
+    "sku": "P180",
+    "role": "before",
+    "file": "20261226T104702Z-jewish-figures-P180-before.jpg",
+    "bytes": 308734,
+    "scene_stddev": 38.56
+  },
+  {
+    "room": "jewish-figures",
+    "sku": "P180",
+    "role": "current",
+    "file": "20261226T104924Z-jewish-figures-P180-current.jpg",
+    "bytes": 320795,
+    "scene_stddev": 38.54
+  },
+  {
+    "room": "jewish-figures",
+    "sku": "P180",
+    "role": "pair",
+    "file": "jewish-figures-P180.jpg",
+    "bytes": 232066,
+    "scene_stddev": 40.08
+  },
+  {
+    "room": "jewish-artifact",
+    "sku": "_entrance",
+    "role": "before",
+    "file": "20261226T104711Z-jewish-artifact-_entrance-before.jpg",
+    "bytes": 428360,
+    "scene_stddev": 38.71
+  },
+  {
+    "room": "jewish-artifact",
+    "sku": "_entrance",
+    "role": "current",
+    "file": "20261226T104933Z-jewish-artifact-_entrance-current.jpg",
+    "bytes": 443053,
+    "scene_stddev": 38.99
+  },
+  {
+    "room": "jewish-artifact",
+    "sku": "_entrance",
+    "role": "pair",
+    "file": "jewish-artifact-_entrance.jpg",
+    "bytes": 308536,
+    "scene_stddev": 40.35
+  },
+  {
+    "room": "jewish-artifact",
+    "sku": "L130",
+    "role": "before",
+    "file": "20261226T104711Z-jewish-artifact-L130-before.jpg",
+    "bytes": 398301,
+    "scene_stddev": 39.58
+  },
+  {
+    "room": "jewish-artifact",
+    "sku": "L130",
+    "role": "current",
+    "file": "20261226T104933Z-jewish-artifact-L130-current.jpg",
+    "bytes": 409922,
+    "scene_stddev": 39.58
+  },
+  {
+    "room": "jewish-artifact",
+    "sku": "L130",
+    "role": "pair",
+    "file": "jewish-artifact-L130.jpg",
+    "bytes": 317613,
+    "scene_stddev": 41.24
+  },
+  {
+    "room": "jewish-artifact",
+    "sku": "E160",
+    "role": "before",
+    "file": "20261226T104711Z-jewish-artifact-E160-before.jpg",
+    "bytes": 334282,
+    "scene_stddev": 47.4
+  },
+  {
+    "room": "jewish-artifact",
+    "sku": "E160",
+    "role": "current",
+    "file": "20261226T104933Z-jewish-artifact-E160-current.jpg",
+    "bytes": 346326,
+    "scene_stddev": 47.39
+  },
+  {
+    "room": "jewish-artifact",
+    "sku": "E160",
+    "role": "pair",
+    "file": "jewish-artifact-E160.jpg",
+    "bytes": 253418,
+    "scene_stddev": 49.06
+  },
+  {
+    "room": "jewish-artifact",
+    "sku": "C111",
+    "role": "before",
+    "file": "20261226T104711Z-jewish-artifact-C111-before.jpg",
+    "bytes": 278765,
+    "scene_stddev": 53.28
+  },
+  {
+    "room": "jewish-artifact",
+    "sku": "C111",
+    "role": "current",
+    "file": "20261226T104933Z-jewish-artifact-C111-current.jpg",
+    "bytes": 290268,
+    "scene_stddev": 53.25
+  },
+  {
+    "room": "jewish-artifact",
+    "sku": "C111",
+    "role": "pair",
+    "file": "jewish-artifact-C111.jpg",
+    "bytes": 208626,
+    "scene_stddev": 54.92
+  },
+  {
+    "room": "candlesticks",
+    "sku": "_entrance",
+    "role": "before",
+    "file": "20261226T104716Z-candlesticks-_entrance-before.jpg",
+    "bytes": 399806,
+    "scene_stddev": 29.84
+  },
+  {
+    "room": "candlesticks",
+    "sku": "_entrance",
+    "role": "current",
+    "file": "20261226T104941Z-candlesticks-_entrance-current.jpg",
+    "bytes": 414564,
+    "scene_stddev": 30.42
+  },
+  {
+    "room": "candlesticks",
+    "sku": "_entrance",
+    "role": "pair",
+    "file": "candlesticks-_entrance.jpg",
+    "bytes": 283525,
+    "scene_stddev": 31.7
+  },
+  {
+    "room": "candlesticks",
+    "sku": "G070",
+    "role": "before",
+    "file": "20261226T104716Z-candlesticks-G070-before.jpg",
+    "bytes": 359593,
+    "scene_stddev": 40.5
+  },
+  {
+    "room": "candlesticks",
+    "sku": "G070",
+    "role": "current",
+    "file": "20261226T104941Z-candlesticks-G070-current.jpg",
+    "bytes": 371266,
+    "scene_stddev": 40.5
+  },
+  {
+    "room": "candlesticks",
+    "sku": "G070",
+    "role": "pair",
+    "file": "candlesticks-G070.jpg",
+    "bytes": 285397,
+    "scene_stddev": 42.24
+  },
+  {
+    "room": "candlesticks",
+    "sku": "G120",
+    "role": "before",
+    "file": "20261226T104717Z-candlesticks-G120-before.jpg",
+    "bytes": 315908,
+    "scene_stddev": 52.93
+  },
+  {
+    "room": "candlesticks",
+    "sku": "G120",
+    "role": "current",
+    "file": "20261226T104941Z-candlesticks-G120-current.jpg",
+    "bytes": 327699,
+    "scene_stddev": 52.92
+  },
+  {
+    "room": "candlesticks",
+    "sku": "G120",
+    "role": "pair",
+    "file": "candlesticks-G120.jpg",
+    "bytes": 244806,
+    "scene_stddev": 54.6
+  },
+  {
+    "room": "klezmers",
+    "sku": "_entrance",
+    "role": "before",
+    "file": "20261226T104727Z-klezmers-_entrance-before.jpg",
+    "bytes": 437327,
+    "scene_stddev": 41.78
+  },
+  {
+    "room": "klezmers",
+    "sku": "_entrance",
+    "role": "current",
+    "file": "20261226T104952Z-klezmers-_entrance-current.jpg",
+    "bytes": 448630,
+    "scene_stddev": 45.31
+  },
+  {
+    "room": "klezmers",
+    "sku": "_entrance",
+    "role": "pair",
+    "file": "klezmers-_entrance.jpg",
+    "bytes": 312814,
+    "scene_stddev": 45.13
+  },
+  {
+    "room": "klezmers",
+    "sku": "S15A",
+    "role": "before",
+    "file": "20261226T104729Z-klezmers-S15A-before.jpg",
+    "bytes": 351480,
+    "scene_stddev": 50.09
+  },
+  {
+    "room": "klezmers",
+    "sku": "S15A",
+    "role": "current",
+    "file": "20261226T104952Z-klezmers-S15A-current.jpg",
+    "bytes": 363015,
+    "scene_stddev": 50.08
+  },
+  {
+    "room": "klezmers",
+    "sku": "S15A",
+    "role": "pair",
+    "file": "klezmers-S15A.jpg",
+    "bytes": 276414,
+    "scene_stddev": 51.8
+  },
+  {
+    "room": "klezmers",
+    "sku": "S12A",
+    "role": "before",
+    "file": "20261226T104730Z-klezmers-S12A-before.jpg",
+    "bytes": 316108,
+    "scene_stddev": 47.8
+  },
+  {
+    "room": "klezmers",
+    "sku": "S12A",
+    "role": "current",
+    "file": "20261226T104952Z-klezmers-S12A-current.jpg",
+    "bytes": 327886,
+    "scene_stddev": 47.8
+  },
+  {
+    "room": "klezmers",
+    "sku": "S12A",
+    "role": "pair",
+    "file": "klezmers-S12A.jpg",
+    "bytes": 241149,
+    "scene_stddev": 49.57
+  },
+  {
+    "room": "klezmers",
+    "sku": "S09A",
+    "role": "before",
+    "file": "20261226T104730Z-klezmers-S09A-before.jpg",
+    "bytes": 315392,
+    "scene_stddev": 49.68
+  },
+  {
+    "room": "klezmers",
+    "sku": "S09A",
+    "role": "current",
+    "file": "20261226T104953Z-klezmers-S09A-current.jpg",
+    "bytes": 327132,
+    "scene_stddev": 49.67
+  },
+  {
+    "room": "klezmers",
+    "sku": "S09A",
+    "role": "pair",
+    "file": "klezmers-S09A.jpg",
+    "bytes": 242839,
+    "scene_stddev": 51.37
+  },
+  {
+    "room": "klezmers",
+    "sku": "S02A",
+    "role": "before",
+    "file": "20261226T104730Z-klezmers-S02A-before.jpg",
+    "bytes": 331746,
+    "scene_stddev": 47.01
+  },
+  {
+    "room": "klezmers",
+    "sku": "S02A",
+    "role": "current",
+    "file": "20261226T104953Z-klezmers-S02A-current.jpg",
+    "bytes": 342941,
+    "scene_stddev": 47.02
+  },
+  {
+    "room": "klezmers",
+    "sku": "S02A",
+    "role": "pair",
+    "file": "klezmers-S02A.jpg",
+    "bytes": 268375,
+    "scene_stddev": 48.83
+  },
+  {
+    "room": "animals-safari",
+    "sku": "_entrance",
+    "role": "before",
+    "file": "20261226T104733Z-animals-safari-_entrance-before.jpg",
+    "bytes": 400890,
+    "scene_stddev": 30.53
+  },
+  {
+    "room": "animals-safari",
+    "sku": "_entrance",
+    "role": "current",
+    "file": "20261226T105004Z-animals-safari-_entrance-current.jpg",
+    "bytes": 415617,
+    "scene_stddev": 30.97
+  },
+  {
+    "room": "animals-safari",
+    "sku": "_entrance",
+    "role": "pair",
+    "file": "animals-safari-_entrance.jpg",
+    "bytes": 286225,
+    "scene_stddev": 32.3
+  },
+  {
+    "room": "animals-safari",
+    "sku": "D490",
+    "role": "before",
+    "file": "20261226T104735Z-animals-safari-D490-before.jpg",
+    "bytes": 416579,
+    "scene_stddev": 54.06
+  },
+  {
+    "room": "animals-safari",
+    "sku": "D490",
+    "role": "current",
+    "file": "20261226T105004Z-animals-safari-D490-current.jpg",
+    "bytes": 428388,
+    "scene_stddev": 54.06
+  },
+  {
+    "room": "animals-safari",
+    "sku": "D490",
+    "role": "pair",
+    "file": "animals-safari-D490.jpg",
+    "bytes": 339798,
+    "scene_stddev": 55.74
+  },
+  {
+    "room": "animals-safari",
+    "sku": "D437-1",
+    "role": "before",
+    "file": "20261226T104735Z-animals-safari-D437-1-before.jpg",
+    "bytes": 385804,
+    "scene_stddev": 61.01
+  },
+  {
+    "room": "animals-safari",
+    "sku": "D437-1",
+    "role": "current",
+    "file": "20261226T105004Z-animals-safari-D437-1-current.jpg",
+    "bytes": 397878,
+    "scene_stddev": 61.01
+  },
+  {
+    "room": "animals-safari",
+    "sku": "D437-1",
+    "role": "pair",
+    "file": "animals-safari-D437-1.jpg",
+    "bytes": 305921,
+    "scene_stddev": 62.57
+  },
+  {
+    "room": "animals-safari",
+    "sku": "P050B",
+    "role": "before",
+    "file": "20261226T104735Z-animals-safari-P050B-before.jpg",
+    "bytes": 307984,
+    "scene_stddev": 50.67
+  },
+  {
+    "room": "animals-safari",
+    "sku": "P050B",
+    "role": "current",
+    "file": "20261226T105004Z-animals-safari-P050B-current.jpg",
+    "bytes": 320253,
+    "scene_stddev": 50.64
+  },
+  {
+    "room": "animals-safari",
+    "sku": "P050B",
+    "role": "pair",
+    "file": "animals-safari-P050B.jpg",
+    "bytes": 236776,
+    "scene_stddev": 52.24
+  },
+  {
+    "room": "animals-equestrian",
+    "sku": "_entrance",
+    "role": "before",
+    "file": "20261226T104738Z-animals-equestrian-_entrance-before.jpg",
+    "bytes": 419680,
+    "scene_stddev": 33.37
+  },
+  {
+    "room": "animals-equestrian",
+    "sku": "_entrance",
+    "role": "current",
+    "file": "20261226T105012Z-animals-equestrian-_entrance-current.jpg",
+    "bytes": 432706,
+    "scene_stddev": 33.74
+  },
+  {
+    "room": "animals-equestrian",
+    "sku": "_entrance",
+    "role": "pair",
+    "file": "animals-equestrian-_entrance.jpg",
+    "bytes": 303205,
+    "scene_stddev": 35.08
+  },
+  {
+    "room": "animals-equestrian",
+    "sku": "D290-G",
+    "role": "before",
+    "file": "20261226T104739Z-animals-equestrian-D290-G-before.jpg",
+    "bytes": 400424,
+    "scene_stddev": 41.24
+  },
+  {
+    "room": "animals-equestrian",
+    "sku": "D290-G",
+    "role": "current",
+    "file": "20261226T105012Z-animals-equestrian-D290-G-current.jpg",
+    "bytes": 412171,
+    "scene_stddev": 41.24
+  },
+  {
+    "room": "animals-equestrian",
+    "sku": "D290-G",
+    "role": "pair",
+    "file": "animals-equestrian-D290-G.jpg",
+    "bytes": 317111,
+    "scene_stddev": 42.94
+  },
+  {
+    "room": "animals-equestrian",
+    "sku": "D320",
+    "role": "before",
+    "file": "20261226T104739Z-animals-equestrian-D320-before.jpg",
+    "bytes": 345885,
+    "scene_stddev": 53.01
+  },
+  {
+    "room": "animals-equestrian",
+    "sku": "D320",
+    "role": "current",
+    "file": "20261226T105013Z-animals-equestrian-D320-current.jpg",
+    "bytes": 357582,
+    "scene_stddev": 53.01
+  },
+  {
+    "room": "animals-equestrian",
+    "sku": "D320",
+    "role": "pair",
+    "file": "animals-equestrian-D320.jpg",
+    "bytes": 266947,
+    "scene_stddev": 54.73
+  },
+  {
+    "room": "animals-companions",
+    "sku": "_entrance",
+    "role": "before",
+    "file": "20261226T104744Z-animals-companions-_entrance-before.jpg",
+    "bytes": 398683,
+    "scene_stddev": 28.87
+  },
+  {
+    "room": "animals-companions",
+    "sku": "_entrance",
+    "role": "current",
+    "file": "20261226T105021Z-animals-companions-_entrance-current.jpg",
+    "bytes": 414833,
+    "scene_stddev": 29.68
+  },
+  {
+    "room": "animals-companions",
+    "sku": "_entrance",
+    "role": "pair",
+    "file": "animals-companions-_entrance.jpg",
+    "bytes": 283877,
+    "scene_stddev": 30.86
+  },
+  {
+    "room": "animals-companions",
+    "sku": "D160",
+    "role": "before",
+    "file": "20261226T104744Z-animals-companions-D160-before.jpg",
+    "bytes": 370943,
+    "scene_stddev": 48.77
+  },
+  {
+    "room": "animals-companions",
+    "sku": "D160",
+    "role": "current",
+    "file": "20261226T105021Z-animals-companions-D160-current.jpg",
+    "bytes": 382818,
+    "scene_stddev": 48.77
+  },
+  {
+    "room": "animals-companions",
+    "sku": "D160",
+    "role": "pair",
+    "file": "animals-companions-D160.jpg",
+    "bytes": 302153,
+    "scene_stddev": 50.47
+  },
+  {
+    "room": "animals-companions",
+    "sku": "D460",
+    "role": "before",
+    "file": "20261226T104745Z-animals-companions-D460-before.jpg",
+    "bytes": 366669,
+    "scene_stddev": 66.15
+  },
+  {
+    "room": "animals-companions",
+    "sku": "D460",
+    "role": "current",
+    "file": "20261226T105021Z-animals-companions-D460-current.jpg",
+    "bytes": 378421,
+    "scene_stddev": 66.14
+  },
+  {
+    "room": "animals-companions",
+    "sku": "D460",
+    "role": "pair",
+    "file": "animals-companions-D460.jpg",
+    "bytes": 283282,
+    "scene_stddev": 67.79
+  },
+  {
+    "room": "animals-companions",
+    "sku": "P060C",
+    "role": "before",
+    "file": "20261226T104745Z-animals-companions-P060C-before.jpg",
+    "bytes": 301652,
+    "scene_stddev": 40.26
+  },
+  {
+    "room": "animals-companions",
+    "sku": "P060C",
+    "role": "current",
+    "file": "20261226T105022Z-animals-companions-P060C-current.jpg",
+    "bytes": 314087,
+    "scene_stddev": 40.22
+  },
+  {
+    "room": "animals-companions",
+    "sku": "P060C",
+    "role": "pair",
+    "file": "animals-companions-P060C.jpg",
+    "bytes": 226513,
+    "scene_stddev": 41.81
+  },
+  {
+    "room": "animals-marine",
+    "sku": "_entrance",
+    "role": "before",
+    "file": "20261226T104748Z-animals-marine-_entrance-before.jpg",
+    "bytes": 393879,
+    "scene_stddev": 30.29
+  },
+  {
+    "room": "animals-marine",
+    "sku": "_entrance",
+    "role": "current",
+    "file": "20261226T105028Z-animals-marine-_entrance-current.jpg",
+    "bytes": 407974,
+    "scene_stddev": 30.84
+  },
+  {
+    "room": "animals-marine",
+    "sku": "_entrance",
+    "role": "pair",
+    "file": "animals-marine-_entrance.jpg",
+    "bytes": 280493,
+    "scene_stddev": 32.15
+  },
+  {
+    "room": "animals-marine",
+    "sku": "N060",
+    "role": "before",
+    "file": "20261226T104748Z-animals-marine-N060-before.jpg",
+    "bytes": 402983,
+    "scene_stddev": 52.07
+  },
+  {
+    "room": "animals-marine",
+    "sku": "N060",
+    "role": "current",
+    "file": "20261226T105028Z-animals-marine-N060-current.jpg",
+    "bytes": 414828,
+    "scene_stddev": 52.07
+  },
+  {
+    "room": "animals-marine",
+    "sku": "N060",
+    "role": "pair",
+    "file": "animals-marine-N060.jpg",
+    "bytes": 328153,
+    "scene_stddev": 53.74
+  },
+  {
+    "room": "animals-marine",
+    "sku": "P020",
+    "role": "before",
+    "file": "20261226T104748Z-animals-marine-P020-before.jpg",
+    "bytes": 277999,
+    "scene_stddev": 42.12
+  },
+  {
+    "room": "animals-marine",
+    "sku": "P020",
+    "role": "current",
+    "file": "20261226T105028Z-animals-marine-P020-current.jpg",
+    "bytes": 290267,
+    "scene_stddev": 42.09
+  },
+  {
+    "room": "animals-marine",
+    "sku": "P020",
+    "role": "pair",
+    "file": "animals-marine-P020.jpg",
+    "bytes": 204623,
+    "scene_stddev": 43.71
+  },
+  {
+    "room": "universal-sculptures",
+    "sku": "_entrance",
+    "role": "before",
+    "file": "20261226T104756Z-universal-sculptures-_entrance-before.jpg",
+    "bytes": 490485,
+    "scene_stddev": 51.18
+  },
+  {
+    "room": "universal-sculptures",
+    "sku": "_entrance",
+    "role": "current",
+    "file": "20261226T105041Z-universal-sculptures-_entrance-current.jpg",
+    "bytes": 501941,
+    "scene_stddev": 53.34
+  },
+  {
+    "room": "universal-sculptures",
+    "sku": "_entrance",
+    "role": "pair",
+    "file": "universal-sculptures-_entrance.jpg",
+    "bytes": 359505,
+    "scene_stddev": 53.71
+  },
+  {
+    "room": "universal-sculptures",
+    "sku": "B390",
+    "role": "before",
+    "file": "20261226T104757Z-universal-sculptures-B390-before.jpg",
+    "bytes": 427610,
+    "scene_stddev": 43.9
+  },
+  {
+    "room": "universal-sculptures",
+    "sku": "B390",
+    "role": "current",
+    "file": "20261226T105042Z-universal-sculptures-B390-current.jpg",
+    "bytes": 439595,
+    "scene_stddev": 43.9
+  },
+  {
+    "room": "universal-sculptures",
+    "sku": "B390",
+    "role": "pair",
+    "file": "universal-sculptures-B390.jpg",
+    "bytes": 344467,
+    "scene_stddev": 45.61
+  },
+  {
+    "room": "universal-sculptures",
+    "sku": "P035",
+    "role": "before",
+    "file": "20261226T104758Z-universal-sculptures-P035-before.jpg",
+    "bytes": 300104,
+    "scene_stddev": 53.01
+  },
+  {
+    "room": "universal-sculptures",
+    "sku": "P035",
+    "role": "current",
+    "file": "20261226T105043Z-universal-sculptures-P035-current.jpg",
+    "bytes": 311884,
+    "scene_stddev": 53.06
+  },
+  {
+    "room": "universal-sculptures",
+    "sku": "P035",
+    "role": "pair",
+    "file": "universal-sculptures-P035.jpg",
+    "bytes": 229280,
+    "scene_stddev": 54.78
+  },
+  {
+    "room": "modern",
+    "sku": "_entrance",
+    "role": "before",
+    "file": "20261226T104800Z-modern-_entrance-before.jpg",
+    "bytes": 382610,
+    "scene_stddev": 33.2
+  },
+  {
+    "room": "modern",
+    "sku": "_entrance",
+    "role": "current",
+    "file": "20261226T105045Z-modern-_entrance-current.jpg",
+    "bytes": 395586,
+    "scene_stddev": 34.05
+  },
+  {
+    "room": "modern",
+    "sku": "_entrance",
+    "role": "pair",
+    "file": "modern-_entrance.jpg",
+    "bytes": 267800,
+    "scene_stddev": 35.19
+  },
+  {
+    "room": "modern",
+    "sku": "MM-004",
+    "role": "before",
+    "file": "20261226T104801Z-modern-MM-004-before.jpg",
+    "bytes": 386157,
+    "scene_stddev": 62.53
+  },
+  {
+    "room": "modern",
+    "sku": "MM-004",
+    "role": "current",
+    "file": "20261226T105046Z-modern-MM-004-current.jpg",
+    "bytes": 397875,
+    "scene_stddev": 62.53
+  },
+  {
+    "room": "modern",
+    "sku": "MM-004",
+    "role": "pair",
+    "file": "modern-MM-004.jpg",
+    "bytes": 306055,
+    "scene_stddev": 64.2
+  }
+]
