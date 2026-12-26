@@ -9,7 +9,7 @@ from check_motion import check_image, check_sequence
 class ClipTest(unittest.TestCase):
     def setUp(self):
         self.rows = []
-        for i in range(26):
+        for i in range(27):
             t = max(0, min(1, (i - 3) / 19))
             self.rows.append(
                 {
@@ -23,18 +23,64 @@ class ClipTest(unittest.TestCase):
                     "active": ["x"] if 3 <= i < 18 else [],
                     "phase": (i - 3) / 15 if 3 <= i < 18 else 1,
                     "waiting": [],
+                    "pending": 0,
+                    "pomSteps": 64,
+                    "streamTick": i * 45,
                 }
             )
 
     def test_continuity(self):
         self.assertEqual(check_sequence(self.rows, 20, 2)["final_active"], [])
+        self.assertEqual(check_sequence(self.rows, 20, 2)["extra_frames"], 1)
+
+    def test_quiet_hold(self):
+        for key, value in [("pending", 1), ("waiting", ["y"]), ("levels", "10")]:
+            with (
+                self.subTest(key=key),
+                self.assertRaisesRegex(ValueError, "final hold"),
+            ):
+                rows = self.rows.copy()
+                rows[-4] = {**rows[-4], key: value}
+                check_sequence(rows, 20, 2)
         self.rows[-1].update(active=["y"], phase=0, waiting=["x"])
+        with self.assertRaisesRegex(ValueError, "final hold"):
+            check_sequence(self.rows, 20, 2)
+
+    def test_stale_endpoint(self):
+        for row in self.rows[-4:]:
+            row["streamTick"] = self.rows[-5]["streamTick"]
+        with self.assertRaisesRegex(ValueError, "no stream tick"):
+            check_sequence(self.rows, 20, 2)
+
+    def test_late_blend(self):
+        # Start a new group at the former end of the clip, then settle.
+        self.rows[-1].update(active=["y"], phase=0)
+        for i in range(1, 20):
+            row = dict(
+                self.rows[-1],
+                streamTick=45 * (i + 26),
+                index=i + 26,
+                elapsed=45 * (i + 26),
+                before=["y"] if i <= 15 else [],
+                active=["y"] if i < 15 else [],
+                phase=min(i / 15, 1),
+            )
+            self.rows.append(row)
         report = check_sequence(self.rows, 20, 2)
-        self.assertEqual(report["final_active"], ["y"])
-        self.assertEqual(report["final_queue"], ["x"])
+        self.assertEqual(report["extra_frames"], 20)
+        self.assertEqual(report["final_hold_peaks"], [10, 10, 10])
+        with self.assertRaisesRegex(ValueError, "final hold"):
+            check_sequence(self.rows[:-1], 20, 2)
 
     def test_faults(self):
         for i, key, value in [
+            (6, "pomSteps", 32),
+            (7, "pomSteps", None),
+            (2, "streamTick", 0),
+            (4, "streamTick", np.inf),
+            (6, "pending", -1),
+            (2, "pending", False),
+            (1, "pending", None),
             (6, "phase", 0.7),
             (1, "t", np.nan),
             (2, "elapsed", 0),

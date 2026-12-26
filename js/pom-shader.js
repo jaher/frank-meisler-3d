@@ -3,7 +3,7 @@
  *
  * Implements up to 64-step steep parallax ray-marching with linear/secant refinement,
  * directional gallery key-light soft self-shadowing, distance-based LOD attenuation,
- * and automatic hardware/software quality tiering + runtime FPS fallback.
+ * and automatic hardware/software quality selection at startup.
  *
  * Hooks cleanly into Three.js MeshStandardMaterial and MeshPhysicalMaterial via
  * `onBeforeCompile`, keeping 100% native PBR shading (IBL, clearcoat, normalMap,
@@ -29,11 +29,7 @@ const _SHARED_UNIFORMS = {
 };
 
 let _pomTier = 'high';
-let _pomModeOverride = null;
 let _rendererDetected = false;
-let _fpsAccum = 0;
-let _fpsFrames = 0;
-let _slowWindows = 0;
 
 /**
  * Detect WebGL GPU tier and apply any URL `?pom=` override.
@@ -44,7 +40,6 @@ export function initPomSystem(renderer) {
   const q = (params.get('pom') || '').toLowerCase();
 
   if (q === '0' || q === 'off' || q === 'false') {
-    _pomModeOverride = 'off';
     _pomTier = 'off';
     _SHARED_UNIFORMS.uPomEnabled.value = 0.0;
     _SHARED_UNIFORMS.uPomQuality.value = 0.0;
@@ -52,7 +47,6 @@ export function initPomSystem(renderer) {
     return getPomStatus();
   }
   if (q === 'high' || q === '64') {
-    _pomModeOverride = 'high';
     _pomTier = 'high';
     _SHARED_UNIFORMS.uPomEnabled.value = 1.0;
     _SHARED_UNIFORMS.uPomQuality.value = 1.0;
@@ -60,7 +54,6 @@ export function initPomSystem(renderer) {
     return getPomStatus();
   }
   if (q === 'medium' || q === '32') {
-    _pomModeOverride = 'medium';
     _pomTier = 'medium';
     _SHARED_UNIFORMS.uPomEnabled.value = 1.0;
     _SHARED_UNIFORMS.uPomQuality.value = 0.5;
@@ -68,7 +61,6 @@ export function initPomSystem(renderer) {
     return getPomStatus();
   }
   if (q === 'low' || q === '16') {
-    _pomModeOverride = 'low';
     _pomTier = 'low';
     _SHARED_UNIFORMS.uPomEnabled.value = 1.0;
     _SHARED_UNIFORMS.uPomQuality.value = 0.25;
@@ -110,58 +102,23 @@ export function initPomSystem(renderer) {
   return { ...getPomStatus(), rendererName };
 }
 
-/**
- * Lightweight rolling frame-time watchdog: smoothly steps down POM ray-march budget
- * if sustained interactive frame time exceeds 42 ms (< 24 fps) on slow GPUs.
- * Respects explicit `?pom=` overrides so benchmark captures stay deterministic.
- */
-export function updatePomPerfWatchdog(deltaSec) {
-  if (_pomModeOverride || _SHARED_UNIFORMS.uPomEnabled.value <= 0.0) return;
-  if (!(deltaSec > 0 && deltaSec < 0.5)) return;
-
-  _fpsAccum += deltaSec;
-  _fpsFrames += 1;
-  if (_fpsAccum >= 1.5 && _fpsFrames >= 12) {
-    const avgMs = (_fpsAccum / _fpsFrames) * 1000.0;
-    if (avgMs > 42.0) {
-      _slowWindows += 1;
-      if (_slowWindows >= 2) {
-        if (_SHARED_UNIFORMS.uPomQuality.value > 0.55) {
-          _SHARED_UNIFORMS.uPomQuality.value = 0.5;
-          _pomTier = 'medium';
-        } else if (_SHARED_UNIFORMS.uPomQuality.value > 0.3) {
-          _SHARED_UNIFORMS.uPomQuality.value = 0.25;
-          _pomTier = 'low';
-        }
-        _slowWindows = 0;
-      }
-    } else {
-      _slowWindows = 0;
-    }
-    _fpsAccum = 0;
-    _fpsFrames = 0;
-  }
-}
-
+// A different ray budget changes intersections and self-shadowing even at
+// a fixed camera pose. Keep the startup tier until an explicit mode change.
 export function setPomMode(mode) {
   const m = String(mode || '').toLowerCase();
   if (m === '0' || m === 'off' || m === 'false') {
-    _pomModeOverride = 'off';
     _pomTier = 'off';
     _SHARED_UNIFORMS.uPomEnabled.value = 0.0;
     _SHARED_UNIFORMS.uPomQuality.value = 0.0;
   } else if (m === 'low' || m === '16') {
-    _pomModeOverride = 'low';
     _pomTier = 'low';
     _SHARED_UNIFORMS.uPomEnabled.value = 1.0;
     _SHARED_UNIFORMS.uPomQuality.value = 0.25;
   } else if (m === 'medium' || m === '32') {
-    _pomModeOverride = 'medium';
     _pomTier = 'medium';
     _SHARED_UNIFORMS.uPomEnabled.value = 1.0;
     _SHARED_UNIFORMS.uPomQuality.value = 0.5;
   } else if (m === 'high' || m === '64') {
-    _pomModeOverride = 'high';
     _pomTier = 'high';
     _SHARED_UNIFORMS.uPomEnabled.value = 1.0;
     _SHARED_UNIFORMS.uPomQuality.value = 1.0;

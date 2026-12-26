@@ -24,7 +24,7 @@ def inspect_take(path, setup, sheet, y):
     previous = None
     still = []
     moving = []
-    indices = [0, (len(rows) - 1) // 2, len(rows) - 1]
+    indices = [0, 3 + (setup["steps"] - 1) // 2, len(rows) - 1]
     if len(list(path.glob("*.png"))) != len(rows):
         raise ValueError(f"{path} wrong frame count")
     for i, row in enumerate(rows):
@@ -81,7 +81,10 @@ def inspect_take(path, setup, sheet, y):
         hold_peak=max(v[0] for v in still),
         hold_max_pixels_over_10=max(v[1] for v in still),
         moving_max_mean_abs=max(v[2] for v in moving),
-        **{k: " ".join(v) for k, v in boundary.items()},
+        **{
+            k: " ".join(map(str, v)) if isinstance(v, list) else v
+            for k, v in boundary.items()
+        },
         visual_review="OPEN",
     )
 
@@ -108,6 +111,8 @@ def summarize(folder, output):
         inspect_take(folder / kind, meta, sheet, 70 + 480 * i)
         for i, kind in enumerate(("walk", "orbit"))
     ]
+    if rows[0]["pom_steps"] != rows[1]["pom_steps"]:
+        raise ValueError("parallax budget changed between takes")
     file = output / f"{folder.name}.jpg"
     sheet.save(file, quality=92, subsampling=0)
     with Image.open(file) as image:

@@ -18,8 +18,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261226-10';
-import { BASE_CENTER_OFFSETS } from './base-centers.js?v=20261226-10';
+import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261226-11';
+import { BASE_CENTER_OFFSETS } from './base-centers.js?v=20261226-11';
 
 const DRACO_DECODER_PATH = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 
@@ -548,6 +548,11 @@ export function getGlbMemoryStats() {
     roomEpoch: _roomEpoch,
     lod1Cached: _lod1Cache.size,
     fullResCached: _fullResCache.size,
+    // Include active-room work before the measured upload charge is known.
+    // Neighbor preloads have a separate cache and do not block the current view.
+    pendingFullRes: Array.from(_fullResCache.values()).filter(
+      rec => !rec.scene && rec.epoch === _roomEpoch && rec.roomId === _activeRoomId
+    ).length + (_focusDecode && _focusDecode.epoch === _roomEpoch ? 1 : 0),
     // Eventual upload charge of held CPU results, not an additional GPU allocation.
     pendingUploadBytes: Array.from(_fullResCache.values()).reduce(
       (bytes, rec) => bytes + (rec.scene ? 0 : rec.uploadBytes || 0), _focusDecode?.uploadBytes || 0

@@ -16,6 +16,7 @@ function setup(src = source) {
     return src.slice(i, j).replace(/^export /gm, "");
   };
   const snips = [
+    take("export function getGlbMemoryStats", "/**"),
     take("function getFullResVramBytes", "function pumpQueue"),
     take("function disposeNonAdjacentRooms", "export function getPreloadStats"),
     take("function loadCachedFullResGltf", "function productBounds"),
@@ -32,6 +33,9 @@ function setup(src = source) {
   // Fake completed downloads have a measured cost but need no geometry or textures.
   const env = {
     _preloadEpoch: 0,
+    _preloadedRoomIds: new Set(),
+    _primaryPreloadRoomId: null,
+    _inFlight: 0,
     resetPreloadStats() {},
     getLod1GlbUrl: (r, p) => p.sku,
     _roomEpoch: 1,
@@ -161,3 +165,21 @@ for (const [name, action] of Object.entries(cancel)) {
     assert.equal(env._focusDecode, null);
   });
 }
+
+test("count unresolved room detail before upload sizes are measured", async () => {
+  for (const staged of [false, true]) {
+    const { env, profile, b, links, drain, a, vis } = setup();
+    env._nextRoomFullResCache.set("Y:A", { roomId: "Y", scene: null });
+    if (staged) profile.maxFullResSkus = 1;
+    assert.equal(env.getGlbMemoryStats().pendingFullRes, 0);
+    const loaded = env.ensureFullResForContainer(b);
+    assert.equal(env.getGlbMemoryStats().pendingFullRes, 1);
+    assert.equal(env.getGlbMemoryStats().pendingUploadBytes, 0);
+    links.get("B")(30);
+    a.userData.detailBlendActive = false;
+    vis.clear();
+    await drain();
+    assert.equal(await loaded, true);
+    assert.equal(env.getGlbMemoryStats().pendingFullRes, 0);
+  }
+});

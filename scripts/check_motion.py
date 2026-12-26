@@ -40,6 +40,9 @@ RECORD = """async ({sku, steps, kind}) => {
   const up = eye.clone().set(0,1,0);
   const frames = window.motionFrames = [];
   const original = app.renderFrame;
+  // Include every visible hand-off. Ignore background preloads for other
+  // rooms, which are unrelated to the active room's detail transitions.
+  let quiet = 0, lastBusyTick;
   const started = performance.now();
   await new Promise((resolve, reject) => {
     app.renderFrame = function(...args) {
@@ -66,15 +69,27 @@ RECORD = """async ({sku, steps, kind}) => {
         const before = list(detail.active);
         original.apply(this,args);
         const active = list(detail.active);
+        const budget = app.getMemoryStats();
+        const pending = budget.pendingFullRes;
+        const waiting = list(detail.waiting);
+        // The streamer runs before this hook. Its first tick after the
+        // endpoint is the earliest one that can observe our final pose.
+        const streamTick = app._lastStreamAt;
+        if (t < 1 || !frames.length || frames[frames.length-1].t < 1 ||
+            before.length || active.length || waiting.length || pending !== 0) {
+          lastBusyTick = streamTick;
+        }
+        quiet = streamTick > lastBusyTick ? quiet + 1 : 0;
         frames.push({
-          index:frames.length, t, before, active, waiting:list(detail.waiting),
+          index:frames.length, t, before, active, waiting, pending, streamTick,
+          pomSteps:app.getPomStatus().maxSteps,
           phase:active.length ? detail.phase : 1,
           elapsed:performance.now()-started,
           camera:[...cam.matrixWorld.elements,...cam.projectionMatrix.elements],
           levels:items.map(i=>i.sculpture.userData.lodLevel).join(''),
           data:app.canvas.toDataURL('image/png').split(',')[1]
         });
-        if (frames.length === steps+6) {
+        if (quiet === 4 || frames.length === steps + 102) {
           app.renderFrame = original;
           resolve();
         } else app.requestRender();
@@ -93,10 +108,11 @@ def check_image(rgb):
 
 
 def check_sequence(rows, steps, count):
-    """Check one take only. Pending loads can continue outside the clip."""
+    """Check the camera sweep and the full tail of visible detail transitions."""
 
-    if len(rows) != steps + 6:
+    if not steps + 7 <= len(rows) <= steps + 102:
         raise ValueError("incomplete capture")
+    last_busy_tick = None
     for index, row in enumerate(rows):
         t = max(0, min(1, (index - 3) / (steps - 1)))
         if (
@@ -136,11 +152,48 @@ def check_sequence(rows, steps, count):
                     raise ValueError("skipped transition phase")
             elif prior["active"] and prior["phase"] < 1 - 0.067001:
                 raise ValueError("interrupted blend")
+        steps_now = row.get("pomSteps")
+        if (
+            type(steps_now) is not int
+            or steps_now not in (0, 16, 32, 64)
+            or steps_now != rows[0]["pomSteps"]
+        ):
+            raise ValueError("unstable parallax budget")
+        tick = row.get("streamTick")
+        if (
+            type(tick) not in (int, float)
+            or not np.isfinite(tick)
+            or tick < 0
+            or index
+            and tick < rows[index - 1]["streamTick"]
+        ):
+            raise ValueError("invalid stream tick")
+        pending = row.get("pending")
+        if type(pending) is not int or pending < 0:
+            raise ValueError("invalid pending full-detail count")
+        if (
+            index <= steps + 2
+            or row["before"]
+            or row["active"]
+            or row["waiting"]
+            or pending
+        ):
+            last_busy_tick = tick
         if not row["active"] and row["phase"] != 1:
             raise ValueError("missing active blend")
         if row["active"] and row["active"] != row["before"] and row["phase"] != 0:
             raise ValueError("missing initial blend phase")
+    for row in rows[-4:]:
+        if row["before"] or row["active"] or row["waiting"] or row["pending"]:
+            raise ValueError("detail transition still pending on final hold")
+        if row["levels"] != rows[-1]["levels"]:
+            raise ValueError("detail levels changed on final hold")
+    if rows[-4]["streamTick"] <= last_busy_tick:
+        raise ValueError("no stream tick before final hold")
     return {
+        "pom_steps": rows[0]["pomSteps"],
+        "extra_frames": len(rows) - steps - 6,
+        "final_hold_peaks": [row["peak"] for row in rows[-3:]],
         "initial_active": rows[0]["before"],
         "final_active": rows[-1]["active"],
         "final_queue": rows[-1]["waiting"],
