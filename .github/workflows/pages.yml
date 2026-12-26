@@ -27,6 +27,7 @@ jobs:
       - name: Check gallery imports and private media exclusions
         run: |
           python3 scripts/test_release_guards.py
+          python3 scripts/test_cycles_check.py
           node --test scripts/test_focus_lifecycle.cjs
           node --test scripts/test_framing.cjs
           node --test scripts/test_pom_budget.cjs
