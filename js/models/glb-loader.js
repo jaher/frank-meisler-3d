@@ -18,8 +18,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261226-09';
-import { BASE_CENTER_OFFSETS } from './base-centers.js?v=20261226-09';
+import { applyParallaxOcclusionMapping } from '../pom-shader.js?v=20261226-10';
+import { BASE_CENTER_OFFSETS } from './base-centers.js?v=20261226-10';
 
 const DRACO_DECODER_PATH = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
 
@@ -27,6 +27,9 @@ let _loader = null;
 let _roomEpoch = 0;
 let _activeRoomId = null;
 let _focusedSkuKey = null;
+// One CPU-only candidate can decode during someone else's fade.
+// It has no renderer handle, live scene reference or GPU reservation.
+let _focusDecode = null;
 let _desiredSkuKeys = new Set();
 const visibleResident = new Set();
 // Retain cost, never a texture reference. Otherwise a large asset can be
@@ -151,6 +154,20 @@ export function setFocusedContainer(container) {
   _focusedSkuKey = container?.userData?.skuKey || null;
 }
 
+function blending(key) {
+  const peers = _skuContainers.get(key);
+  if (peers) for (const c of peers) if (c.userData.detailBlendActive) return true;
+  return false;
+}
+
+function blockedByBlend(bytes, count) {
+  const p = getMemoryProfile();
+  if (p.forceFull || (_fullResCache.size + count <= p.maxFullResSkus &&
+      getFullResVramBytes() + bytes <= p.maxFullResVramBytes)) return false;
+  for (const key of _fullResCache.keys()) if (blending(key)) return true;
+  return false;
+}
+
 function enforceFullResBudget(pinnedKeys = new Set(), reserveBytes = 0, reserveCount = 0, keepKeys = new Set(), onSwap = null) {
   const profile = getMemoryProfile();
   if (profile.forceFull) return;
@@ -160,8 +177,7 @@ function enforceFullResBudget(pinnedKeys = new Set(), reserveBytes = 0, reserveC
     if (pinnedKeys.has(k) || (_focusedSkuKey && k === _focusedSkuKey)) continue;
     // Pin only for the duration of an active fade, even if the camera
     // turns away. A background request retries after the last frame.
-    const peers = _skuContainers.get(k);
-    if (peers && Array.from(peers).some(c => c.userData.detailBlendActive)) continue;
+    if (blending(k)) continue;
     // The reservation of a pending request counts against the same
     // budget as a resident asset. Its completion checks record identity.
     if (rec.scene || rec.promise) {
@@ -302,6 +318,9 @@ export function disposePreloadedRoom() {
 export function disposeNonAdjacentRooms(allowedRoomIds, activeRoomId) {
   const allowed = allowedRoomIds instanceof Set ? allowedRoomIds : new Set(allowedRoomIds || []);
   if (activeRoomId) allowed.add(activeRoomId);
+  // Like an unfinished cache entry, a staged decode must be retired
+  // before its height texture is released, even if the room stays active.
+  _focusDecode = null;
 
   _preloadEpoch++;
   resetPreloadStats();
@@ -400,6 +419,7 @@ export function disposeAllExceptRoom(keepRoomId) {
  */
 export function beginRoomSession(roomId) {
   _roomEpoch++;
+  _focusDecode = null;
   _activeRoomId = roomId;
   _focusedSkuKey = null;
   _desiredSkuKeys.clear();visibleResident.clear();
@@ -452,6 +472,7 @@ export function beginRoomSession(roomId) {
  * (or all rooms when `roomId` is omitted). Verifiably frees WebGL textures & geometries!
  */
 export function disposeRoomGlbAssets(roomId = null) {
+  if (!roomId || _focusDecode?.roomId === roomId) _focusDecode = null;
   for (const [url, rec] of Array.from(_lod1Cache.entries())) {
     if (!roomId || rec.roomId === roomId) {
       _lod1Cache.delete(url);
@@ -527,6 +548,10 @@ export function getGlbMemoryStats() {
     roomEpoch: _roomEpoch,
     lod1Cached: _lod1Cache.size,
     fullResCached: _fullResCache.size,
+    // Eventual upload charge of held CPU results, not an additional GPU allocation.
+    pendingUploadBytes: Array.from(_fullResCache.values()).reduce(
+      (bytes, rec) => bytes + (rec.scene ? 0 : rec.uploadBytes || 0), _focusDecode?.uploadBytes || 0
+    ),
     nextRoomFullResCached: _nextRoomFullResCache.size,
     fullResVramMB: +(getFullResVramBytes() / 1048576).toFixed(1),
     heightMapsCached: _heightTexCache.size,
@@ -1643,6 +1668,7 @@ function loadCachedFullResGltf(roomId, product, assetVersion, epoch, priority = 
     return existing.promise;
   }
 
+  if (_focusDecode?.skuKey === skuKey && _focusDecode.epoch === epoch) return _focusDecode.promise;
   const url = getGlbUrl(roomId, product, assetVersion);
   const skuUpper = String(product.sku || '').toUpperCase();
   const reg = POM_HEIGHT_REGISTRY[fn] || POM_HEIGHT_REGISTRY[skuUpper] || null;
@@ -1667,9 +1693,15 @@ function loadCachedFullResGltf(roomId, product, assetVersion, epoch, priority = 
         .then((texture) => (texture ? { ...reg, texture } : null))
     : Promise.resolve(null);
 
+  // If even the initial reservation cannot be made while fading,
+  // allow one requested focus to decode outside the renderer cache.
+  const staging = isFocused && blockedByBlend(rec.estBytes, 1);
+  const valid = () => epoch === _roomEpoch && (staging
+    ? _focusDecode === rec && _focusedSkuKey === skuKey && !_fullResCache.has(skuKey)
+    : _fullResCache.get(skuKey) === rec);
   rec.promise = Promise.all([loadRawGltfQueued(url, epoch, priority), heightPromise])
-    .then(([scene, pomHeightInfo]) => {
-      if (!scene || epoch !== _roomEpoch || _fullResCache.get(skuKey) !== rec) {
+    .then(async ([scene, pomHeightInfo]) => {
+      if (!scene || !valid()) {
         if (scene) disposeObject3DGpu(scene);
         return null;
       }
@@ -1684,8 +1716,33 @@ function loadCachedFullResGltf(roomId, product, assetVersion, epoch, priority = 
           obj.material = calibratePbrMaterial(obj.material, hasVC, product.sku, pomHeightInfo, { isLod1: false, isFocused });
         }
       });
+      const bytes = estimateSceneVramBytes(scene) + (pomHeightInfo?.texture ? estimateTextureVramBytes(pomHeightInfo.texture) : 0);
+      rec.uploadBytes = bytes;
+      const extra = staging ? bytes : bytes - rec.estBytes;
+      const slots = staging ? 1 : 0;
+      // A CPU decode can be larger than its reservation. Recheck even
+      // when the camera has stopped streaming. The prior fade keeps
+      // requesting frames, and the full mesh is still invisible here.
+      while (blockedByBlend(extra, slots)) {
+        // Only the current focus can reserve ahead of desired peers.
+        // For a background decode, retain the ordered reservations below,
+        // including higher priority models still being downloaded.
+        if (_focusedSkuKey === skuKey) {
+          enforceFullResBudget(new Set([skuKey, ...visibleResident]), extra, slots, _desiredSkuKeys);
+          if (!blockedByBlend(extra, slots)) break;
+        }
+        await new Promise(requestAnimationFrame);
+        if (!valid()) {
+          disposeObject3DGpu(scene);
+          return null;
+        }
+      }
+      if (staging) {
+        _fullResCache.set(skuKey, rec);
+        _focusDecode = null;
+      }
       rec.scene = scene;
-      rec.vramBytes = estimateSceneVramBytes(scene) + (pomHeightInfo?.texture ? estimateTextureVramBytes(pomHeightInfo.texture) : 0);
+      rec.vramBytes = bytes;
       rec.lastUsed = performance.now();
       // Trim any over-budget distant LOD0 entries after actual texture size is known
       // (ALWAYS protect newly loaded SKU, active focused SKU, AND currently visible nearby desired SKUs!)
@@ -1709,7 +1766,14 @@ function loadCachedFullResGltf(roomId, product, assetVersion, epoch, priority = 
       throw err;
     });
 
-  _fullResCache.set(skuKey, rec);
+  if (staging) {
+    _focusDecode = rec;
+    rec.promise = rec.promise.finally(() => {
+      if (_focusDecode === rec) _focusDecode = null;
+    });
+  } else {
+    _fullResCache.set(skuKey, rec);
+  }
   return rec.promise;
 }
 
@@ -1926,6 +1990,7 @@ export function ensureFullResForContainer(container, { priority = 0, immediate =
     const pinBefore = new Set([skuKey, ...visibleResident]);
     if (_focusedSkuKey) pinBefore.add(_focusedSkuKey);
     enforceFullResBudget(pinBefore, estBytes, 1, _desiredSkuKeys, onSwap);
+    if (!isFocused && blockedByBlend(estBytes, 1)) return Promise.resolve(false);
   }
 
   return loadCachedFullResGltf(roomId, product, assetVersion, roomEpoch, priority, { isFocused })

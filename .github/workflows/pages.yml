@@ -27,6 +27,7 @@ jobs:
       - name: Check gallery imports and private media exclusions
         run: |
           python3 scripts/test_release_guards.py
+          node --test scripts/test_focus_lifecycle.cjs
           python3 scripts/verify_imports.py
       - name: Setup Pages
         uses: actions/configure-pages@v5
