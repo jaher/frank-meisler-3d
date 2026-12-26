@@ -77,3 +77,33 @@ With the gallery served locally, run the commands below from the repository root
 python3 scripts/check_corner_mirror.py /tmp/mirror-motion --url http://127.0.0.1:8000/ --motion
 python3 scripts/check_corner_mirror.py /tmp/mirror-filter --url http://127.0.0.1:8000/ --firefox --rooms klezmers --exercise
 ```
+
+## Polished silver trial for S02A
+
+The [official saxophonist photo](https://frank-meisler.com/product/orch-saxophonist/) shows polished silver beside the warmer instrument and vest. This private trial isolated the silver with the existing metal, brightness and chroma masks. A text-only Higgsfield request produced one 1024² PNG using nano_banana_3. The source hash is `63a7fb784e9c51228b09eb2ef6f21d0024fc4f99d4c531457b88719457e3e7d2` and its median sRGB values are 192, 187 and 179.
+
+> Photographic PBR texture scan of a single continuous 100 mm square of polished silver plating over cast sculpture metal, orthographic perpendicular unlit diffuse albedo. Bright slightly warm silver grey, a few scattered shallow pinprick casting pores, extremely fine non-directional burnishing scuffs and little irregular minute soft grey tarnish. Large quiet uniform areas. Lost wax casting cleaned and hand finished to a lustrous polish. Restrained granular variation only visible up close. Neutral sRGB 197 194 187 under cross polarized even studio lights. Seamless repeat to all four edges. No dramatic shading, no large scratch or mottled clouds, no deep pits, no visible reflections, light bands, shadows, highlights, bevels, seams, rivets, silhouettes, lettering, jewellery, sculpture or objects.
+
+The sample spans an assumed 100 mm. Positions, normals and tangents came from the decoded GLB. A triplanar projection blended the three grain fields by the fourth power of each normal component. A high-pass signal changed the albedo and roughness. The normal map uses central differences of an estimated height field bounded to ±0.0024 mm, projected onto the tangent and bitangent. Those values are trial settings only. The source photo cannot establish the metal's microscopic height profile.
+
+| Iteration | Finish | Full and reduced bytes | Full and reduced mean ΔE76 |
+| --- | --- | --- | --- |
+| 47 | Control | 2,670,048 / 1,051,232 | 11.59 / 11.51 |
+| 48 | Silver grain | 2,836,564 / 1,057,556 | 11.58 / 11.51 |
+| 49 | Control finish with revised lapel and cuff | 2,670,172 / 1,051,172 | 11.48 / 11.39 |
+
+The added grain cost 166,516 bytes in the full asset. At reduced detail the rounded mean colour error was unchanged. Both reviewers rejected the result. The garment and face remain in rework.
+
+## Firefox reflection diagnostics
+
+The [entrances](../../screenshots/20261226T1214Z-review/overview-entrances.jpg) and [corner mirrors](../../screenshots/20261226T1214Z-review/overview-mirrors.jpg) come from an uninterrupted Firefox replay of version 05 at commit `75956ad`. The [frame manifest](../../screenshots/20261226T1214Z-review/frames.csv) lists all 36 captures, UTC timestamps, product counts and file sizes. All 108 faces passed in this replay. This is a technical check of reflection coverage. Store lighting, product fidelity and moving edges require separate visual review.
+
+Other runs intermittently reported transparent texels on the first rows of some faces. One Equestrian check reported 35 empty samples. Twelve single-pixel reads from the unchanged attachment returned opaque colours at all twelve flagged locations. Waiting for GPU completion alone also produced a failure during repeated room changes. The underlying cause is unresolved.
+
+The verifier reads four rows per call, covering the entire face in 32 KiB transfers. Each texel is checked on its first transfer. A buffer of prefilled NaNs identifies unwritten values. The verifier now writes screenshots and failure evidence before returning an error. It records named faces, framebuffer status, invalid and empty texels, bounds, representative RGBA values and diagnostic rereads. A successful reread cannot override the first result. The interruption test checks the original render target, viewport, cube face, mip level, shadows and framebuffer bindings. The stress test repeats an ordered sequence without restarting the browser.
+
+```sh
+python3 scripts/check_corner_mirror.py /tmp/mirror-repeat --url http://127.0.0.1:8000/ --firefox --repeat 5 --rooms animals-safari animals-equestrian klezmers
+```
+
+The four-row control covered 90 ordinary faces and 18 faces under forced glass transmission in Firefox. It also rejected the deliberately broken renderer with 262,144 transparent samples on one face. These tests improve readback reliability. They leave the runtime unchanged, and they cannot establish that all reflections or products match the store photos.

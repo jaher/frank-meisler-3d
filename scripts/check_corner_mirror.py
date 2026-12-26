@@ -18,6 +18,7 @@ parser = ArgumentParser(description=__doc__)
 parser.add_argument("output", type=Path)
 parser.add_argument("--url", required=True)
 parser.add_argument("--rooms", nargs="+")
+parser.add_argument("--repeat", type=int, default=1, help="Repeat the room sequence in the same session")
 parser.add_argument("--three", type=Path)
 parser.add_argument("--firefox", action="store_true")
 parser.add_argument("--baseline", action="store_true")
@@ -32,6 +33,8 @@ parser.add_argument(
     help="Test renderer interruption, transmission and price filtering after saving screenshots",
 )
 args = parser.parse_args()
+if args.repeat < 1:
+    parser.error("--repeat must be positive")
 args.output.mkdir(parents=True, exist_ok=True)
 errors = []
 results = []
@@ -45,7 +48,64 @@ START = """async room=>{
   a.renderFrame();
   return a.currentRoom.interactables.length;
 }"""
-SNAP = """async ({detail,baseline,motion})=>{
+# Record first-read validity independently of any investigation of that read.
+# Coordinates use WebGL's bottom-left origin. Never substitute a retry for a failure.
+DIAGNOSTICS = """
+  function readFace(g, handle, size, index) {
+    const face={index,axis:['+X','-X','+Y','-Y','+Z','-Z'][index],size};
+    g.framebufferTexture2D(g.READ_FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_CUBE_MAP_POSITIVE_X+index,handle,0);
+    face.status=g.checkFramebufferStatus(g.READ_FRAMEBUFFER);
+    if(face.status!==g.FRAMEBUFFER_COMPLETE){
+      face.error=g.getError();
+      face.failure='Incomplete cube';
+      return face;
+    }
+    const data=new Float32Array(size*size*4);
+    data.fill(NaN); // Distinguish an unwritten destination from a cleared framebuffer.
+    const rows=4;
+    for(let y=0;y<size;y+=rows){
+      const n=Math.min(rows,size-y);
+      g.readPixels(0,y,size,n,g.RGBA,g.FLOAT,data.subarray(4*size*y,4*size*(y+n)));
+    }
+    face.error=g.getError();
+    if(face.error){
+      face.failure='Readback '+face.error;
+      return face;
+    }
+    let empty=0, black=0, invalid=0, energy=0, lit=false;
+    const samples=[];
+    let x0=size,y0=size,x1=-1,y1=-1;
+    for(let j=0;j<data.length;j+=4){
+      const v=(data[j]+data[j+1]+data[j+2])/3;
+      energy+=v;
+      if(!data[j+3])empty++;
+      if(v<.001)black++;
+      if(!Number.isFinite(v)||!Number.isFinite(data[j+3]))invalid++;
+      if(!lit)lit=data[j]>0||data[j+1]>0||data[j+2]>0||data[j+3]>0;
+      if(!data[j+3]||!Number.isFinite(v)||!Number.isFinite(data[j+3])||v<.001){
+        const x=j/4%size,y=Math.floor(j/4/size);
+        x0=Math.min(x0,x); x1=Math.max(x1,x);
+        y0=Math.min(y0,y); y1=Math.max(y1,y);
+        if(samples.length<12)samples.push({x,y,rgba:Array.from(data.subarray(j,j+4),String)});
+      }
+    }
+    Object.assign(face,{empty,black,invalid,lit,mean:Number.isFinite(energy)?energy/(size*size):null});
+    if(!(energy>0)||!Number.isFinite(energy)||empty>0||invalid>0||black===size*size){
+      face.failure='Unlit cube face '+index;
+      face.bounds=x1<0?null:[x0,y0,x1,y1];
+      face.samples=samples;
+      // Same attachment and same rendering. Check the flagged texels independently.
+      for(const s of samples){
+        const texel=new Float32Array(4);
+        g.readPixels(s.x,s.y,1,1,g.RGBA,g.FLOAT,texel);
+        s.reread=Array.from(texel,String);
+      }
+      face.rereadError=g.getError();
+    }
+    return face;
+  }
+"""
+SNAP = """async ({detail,baseline,motion},info)=>{
   const a=galleryApp,c=a.camera,r=a.currentRoom,rd=a.renderer,g=rd.getContext();
   const draw=()=>{
     a.renderFrame();
@@ -69,9 +129,9 @@ SNAP = """async ({detail,baseline,motion})=>{
     g.finish();draw();
   }
   draw();
-  const info={capture:a.canvas.toDataURL('image/jpeg',.96).split(',')[1],
+  Object.assign(info,{capture:a.canvas.toDataURL('image/jpeg',.96).split(',')[1],
               pixels:[a.canvas.width,a.canvas.height],camera:c.position.toArray(),
-              fov:c.fov,stats:r.getProbeStats?.()??null};
+              fov:c.fov,stats:r.getProbeStats?.()??null});
   if(!detail)return info;
   if(!baseline){
     const mirror=r.root.getObjectByName('corner-security-mirror');
@@ -89,23 +149,9 @@ SNAP = """async ({detail,baseline,motion})=>{
     info.faces=[];
     try{
       g.bindFramebuffer(g.READ_FRAMEBUFFER,fb);
-      for(let i=0;i<6;i++){
-        g.framebufferTexture2D(g.READ_FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_CUBE_MAP_POSITIVE_X+i,h,0);
-        if(g.checkFramebufferStatus(g.READ_FRAMEBUFFER)!==g.FRAMEBUFFER_COMPLETE)throw Error('Incomplete cube');
-        const data=new Float32Array(size*size*4);
-        g.readPixels(0,0,size,size,g.RGBA,g.FLOAT,data);
-        const e=g.getError();
-        if(e!==g.NO_ERROR)throw Error('Readback '+e);
-        let empty=0,black=0,energy=0;
-        for(let j=0;j<data.length;j+=4){
-          const v=(data[j]+data[j+1]+data[j+2])/3;
-          energy+=v;
-          if(!data[j+3])empty++;
-          if(v<.001)black++;
-        }
-        if(!(energy>0)||!Number.isFinite(energy)||empty>0||black===size*size)throw Error('Unlit cube face '+i);
-        info.faces.push({empty,black,mean:energy/(size*size)});
-      }
+      for(let i=0;i<6;i++)info.faces.push(readFace(g,h,size,i));
+      const failure=info.faces.find(f=>f.failure);
+      if(failure)throw Error(failure.failure);
     }finally{
       g.bindFramebuffer(g.READ_FRAMEBUFFER,saved);
       g.deleteFramebuffer(fb);
@@ -135,14 +181,14 @@ SNAP = """async ({detail,baseline,motion})=>{
     peak=Math.max(peak,d);
     if(d>8)count++;
   }
-  if(count) throw Error("Unstable camera hold, pixels over eight levels: "+count);
   info.hold={peak,count};
+  if(count) throw Error("Unstable camera hold, pixels over eight levels: "+count);
   info.steps=steps;
   info.after=r.getProbeStats?.()??null;
   if(!baseline && info.stats.captures!==info.after.captures)throw Error('Unexpected recapture during motion');
   return info;
 }"""
-EXERCISE = """async () => {
+EXERCISE = """async (_,info) => {
   const three=await import('three');
   const a=galleryApp,r=a.currentRoom,rd=a.renderer,g=rd.getContext();
   const mirror=r.root.getObjectByName('corner-security-mirror');
@@ -155,13 +201,27 @@ EXERCISE = """async () => {
   // A failed cube update must not strand the renderer on the failed
   // face. Simulate failure before the third directional render.
   const render=rd.render,bind=rd.setRenderTarget,active=rd.getRenderTarget();
-  const state=()=>[rd.getActiveMipmapLevel(),rd.getActiveCubeFace(),rd.xr.enabled,
-    rd.shadowMap.needsUpdate,mirror.visible,face.material.uniforms.roomProbe.value.generateMipmaps];
-  const saved=JSON.stringify(state());
+  const drawFB=g.getParameter(g.DRAW_FRAMEBUFFER_BINDING);
+  const readFB=g.getParameter(g.READ_FRAMEBUFFER_BINDING);
+  const state=()=>({
+    mip:rd.getActiveMipmapLevel(), face:rd.getActiveCubeFace(), xr:rd.xr.enabled,
+    shadows:rd.shadowMap.needsUpdate, visible:mirror.visible,
+    mipmaps:face.material.uniforms.roomProbe.value.generateMipmaps,
+    binderRestored:rd.setRenderTarget===bind, targetRestored:rd.getRenderTarget()===active,
+    drawRestored:g.getParameter(g.DRAW_FRAMEBUFFER_BINDING)===drawFB,
+    readRestored:g.getParameter(g.READ_FRAMEBUFFER_BINDING)===readFB,
+    drawStatus:g.checkFramebufferStatus(g.DRAW_FRAMEBUFFER),
+    readStatus:g.checkFramebufferStatus(g.READ_FRAMEBUFFER),
+    viewport:Array.from(g.getParameter(g.VIEWPORT)), lost:g.isContextLost(), error:g.getError()
+  });
+  const interruption=info.interruption={before:state()};
   let injected=false;
   try {
     rd.render=function(...args) {
-      if(rd.getRenderTarget()?.isWebGLCubeRenderTarget && rd.getActiveCubeFace()===2)throw Error('test interrupt');
+      if(rd.getRenderTarget()?.isWebGLCubeRenderTarget && rd.getActiveCubeFace()===2){
+        interruption.during=state();
+        throw Error('test interrupt');
+      }
       return render.apply(this,args);
     };
     refresh();
@@ -170,8 +230,12 @@ EXERCISE = """async () => {
     injected=true;
   } finally {
     rd.render=render;
+    interruption.after=state();
   }
-  if(!injected || saved!==JSON.stringify(state()) || rd.setRenderTarget!==bind || rd.getRenderTarget()!==active)throw Error('Renderer state not restored');
+  info.interrupted=injected;
+  if(!injected || Object.values(interruption).some(s=>s.error||s.lost||
+     s.drawStatus!==g.FRAMEBUFFER_COMPLETE||s.readStatus!==g.FRAMEBUFFER_COMPLETE) ||
+     JSON.stringify(interruption.before)!==JSON.stringify(interruption.after))throw Error('Renderer state not restored');
   refresh();
   // Exercise the r170 transmission pass even in a release with no glass
   // models in this room. Use the existing ceiling for this test only.
@@ -180,21 +244,20 @@ EXERCISE = """async () => {
   const transmission=new three.MeshPhysicalMaterial({transmission:.7,side:three.DoubleSide});
   const fb=g.createFramebuffer();
   const old=g.getParameter(g.READ_FRAMEBUFFER_BINDING);
-  let blanks=[];
+  const blanks=info.blanks=[], faces=info.transmissionFaces=[];
   try {
     wall.material=transmission;
     refresh();
     const tex=face.material.uniforms.roomProbe.value;
     const handle=rd.properties.get(tex).__webglTexture;
     const size=tex.image[0].width;
-    const data=new Float32Array(size*size*4);
     g.bindFramebuffer(g.READ_FRAMEBUFFER,fb);
-    for(let i=0;i<6;i++) {
-      g.framebufferTexture2D(g.READ_FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_CUBE_MAP_POSITIVE_X+i,handle,0);
-      g.readPixels(0,0,size,size,g.RGBA,g.FLOAT,data);
-      if(g.getError())throw Error('Transmission diagnostic unreadable');
-      if(!data.some(x=>x>0))blanks.push(i);
+    for(let i=0;i<6;i++){
+      const f=readFace(g,handle,size,i);
+      faces.push(f);
+      if(!f.lit)blanks.push(i);
     }
+    if(faces.some(f=>f.error||f.status!==g.FRAMEBUFFER_COMPLETE))throw Error('Transmission diagnostic unreadable');
   } finally {
     g.bindFramebuffer(g.READ_FRAMEBUFFER,old);
     g.deleteFramebuffer(fb);
@@ -203,7 +266,7 @@ EXERCISE = """async () => {
     refresh();
   }
   if(blanks.length)throw Error('Missing transmission faces '+blanks);
-  const counts=[r.getProbeStats()];
+  const counts=info.counts=[r.getProbeStats()];
   for(const show of [false,true]){
     r.applyPriceVisibility(()=>show);
     await new Promise(resolve=>setTimeout(resolve,250));
@@ -213,9 +276,35 @@ EXERCISE = """async () => {
   if(counts[1].captures!==counts[0].captures+1||
      counts[2].captures+counts[2].restores!==counts[1].captures+counts[1].restores+1||
      counts[2].saved || counts[2].probeDirty || g.getError())throw Error('Filter capture or restore failed');
-  return {interrupted:injected,blanks,counts};
+  return info;
 }
 """
+
+
+# Export partial measurements to Python before failing the gate.
+def measured(page, operation, arg=None):
+    return page.evaluate(
+        "async arg=>{const info={};"
+        + DIAGNOSTICS
+        + "try{return await ("
+        + operation
+        + ")(arg,info)}"
+        + "catch(e){info.failure=String(e);return info;}}",
+        arg,
+    )
+
+
+def persist(result, root, phase):
+    (root / "result.json").write_text(json.dumps(result, indent=2))
+    failure = result[phase].get("failure")
+    if failure:
+        errors.append(f"{result['room']} {phase}: {failure}")
+        (args.output / "summary.json").write_text(
+            json.dumps({"results": results, "errors": errors}, indent=2)
+        )
+        raise RuntimeError(errors[-1])
+
+
 with sync_playwright() as p:
     if args.firefox:
         browser = p.firefox.launch(
@@ -256,8 +345,8 @@ with sync_playwright() as p:
     )
     ids = args.rooms or page.evaluate("[...galleryApp.catalog.byRoom.keys()]")
     print(browser.version, ids, flush=True)
-    for room in ids:
-        root = args.output / room
+    for turn, room in enumerate(ids * args.repeat):
+        root = args.output / (f"{turn:03d}-{room}" if args.repeat > 1 else room)
         root.mkdir(exist_ok=True)
         count = page.evaluate(START, room)
         page.wait_for_timeout(600)
@@ -267,19 +356,24 @@ with sync_playwright() as p:
             "browser": browser.version,
             "utc": datetime.now(UTC).isoformat(),
         }
+        results.append(result)
         for detail, name in [(False, "entrance"), (True, "mirror")]:
-            data = page.evaluate(
+            data = measured(
+                page,
                 SNAP,
                 {"detail": detail, "baseline": args.baseline, "motion": args.motion},
             )
-            (root / (name + ".jpg")).write_bytes(base64.b64decode(data.pop("capture")))
+            if "capture" in data:
+                (root / (name + ".jpg")).write_bytes(
+                    base64.b64decode(data.pop("capture"))
+                )
             for i, b64 in enumerate(data.pop("motion", [])):
                 (root / f"frame-{i:02d}.png").write_bytes(base64.b64decode(b64))
             result[name] = data
+            persist(result, root, name)
         if args.exercise and not args.baseline:
-            result["exercise"] = page.evaluate(EXERCISE)
-        (root / "result.json").write_text(json.dumps(result, indent=2))
-        results.append(result)
+            result["exercise"] = measured(page, EXERCISE)
+            persist(result, root, "exercise")
         print(room, count, data["stats"], data["hold"], flush=True)
     browser.close()
 (args.output / "summary.json").write_text(
