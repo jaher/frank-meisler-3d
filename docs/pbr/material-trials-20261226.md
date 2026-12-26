@@ -107,3 +107,15 @@ python3 scripts/check_corner_mirror.py /tmp/mirror-repeat --url http://127.0.0.1
 ```
 
 The four-row control covered 90 ordinary faces and 18 faces under forced glass transmission in Firefox. It also rejected the deliberately broken renderer with 262,144 transparent samples on one face. These tests improve readback reliability. They leave the runtime unchanged, and they cannot establish that all reflections or products match the store photos.
+
+## Cream cabinet paint
+
+Trial 44 used Higgsfield nano_banana_3 with one 1024 × 1024 sample. The job f5555a76-f4e8-4057-8b78-cff8a425eda1 cost 0 credits under the unlimited plan. Its SHA-256 was `77c4f8cae4cc6affc1dc9c99ec35fda49a758761b6a45a264ab01e8df62308bc`. The source averaged 228.48, 219.87 and 200.98 in sRGB. No photographs were supplied to the generator.
+
+> A small photographic materials library scan, diffuse albedo only. Square full-bleed 700 millimetre panel of old painted cabinet wood with an opaque warm ivory satin enamel finish. Almost solid uniform pale cream sRGB 229 222 205. Extremely fine low contrast irregular vertical timber pores barely perceptible through enamel, subtle orange-peel lacquer at microscopic scale. Broad quiet fields. Orthographic front-facing cross polarised, perfectly even flat illumination, seamless tillable to all edges. No unpainted streaks, wood knots, cracks, boards, joins, gaps, grunge, stains, highlights, gradients, shadows, cast shadows, furniture, trim, text, objects, sculpture or scenery.
+
+The study removed the broad light gradient and corrected opposite texture edges. A 700 mm repeat anchored the height derivatives, with displacement limited to 0.08 mm in either direction. The shader uses tangent normals, local occlusion, dielectric paint and a separate clearcoat lobe. The three lossless WebPs weighed 362,312, 780,252 and 518,034 bytes respectively for colour, normals and packed occlusion, roughness and metalness.
+
+Qwen and Glimmer both preferred trial 44 to trial 41 in Klezmers and Equestrian against `meisler-store-refs/ref1.jpg`. Both rejected the finish. They disagreed about gloss and the distance made it difficult to distinguish wood grain from the edges of the turned columns. The study also incorporated the previously released convex mirror repair. Compare only the visible painted surfaces.
+
+Trials 45 and 46 replaced the three framed fronts with four flush fronts and one top fitting, curved the feet and varied the lacquer, drawer gap and floor shadow. The initial Klezmers close view returned to the entrance between setting the camera and capturing the frame. Reviewers reassessed the three finishes with both operations inside a single synchronous draw. Both preferred the four-front profile in the locked views. The final gloss comparison split, and neither room received an exact-match verdict. The public gallery retains its previous cabinets.
