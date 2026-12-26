@@ -10,12 +10,12 @@
  * - Esc, ✕, or backdrop click closes cleanly and returns to the room
  */
 
-import { ROOM_META_MAP, formatPrice } from './catalog.js?v=20261226-12';
+import { ROOM_META_MAP, formatPrice } from './catalog.js?v=20261226-13';
 import {
   acquirePrefetchedImage,
   releaseMountedProductImage,
   prefetchProductImmediate,
-} from './product-image-prefetch.js?v=20261226-12';
+} from './product-image-prefetch.js?v=20261226-13';
 
 export function formatDimsCmAndInches(d) {
   if (!d) return { cm: '—', inches: '' };

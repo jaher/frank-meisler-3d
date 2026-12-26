@@ -1,4 +1,4 @@
-import { loadDoorwayDisplays } from './models/glb-loader.js?v=20261226-12';
+import { loadDoorwayDisplays } from './models/glb-loader.js?v=20261226-13';
 /**
  * Frank Meisler 3D Fine Art Gallery — Main Interactive Application (100% PBR + Mezzanine)
  *
@@ -11,12 +11,14 @@ import { loadDoorwayDisplays } from './models/glb-loader.js?v=20261226-12';
  */
 
 import * as THREE from 'three';
-import { DetailTransition } from './detail-transition.js?v=20261226-12';
+import { DetailTransition } from './detail-transition.js?v=20261226-13';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
-import { buildGalleryEnvironment } from './shaders.js?v=20261226-12';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { areaResolve, colorOnlyTarget, edgeLimits, edgePlan, resizeEdges } from './stable-edges.js?v=20261226-13';
+import { buildGalleryEnvironment } from './shaders.js?v=20261226-13';
 import {
   WINGS,
   ROOM_META_MAP,
@@ -25,15 +27,15 @@ import {
   isProductWithinMaxPrice,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261226-12';
-import { setTextureAnisotropy } from './pbr-textures.js?v=20261226-12';
+} from './catalog.js?v=20261226-13';
+import { setTextureAnisotropy } from './pbr-textures.js?v=20261226-13';
 import {
   buildGalleryRoom,
   WALL_THICK,
   prewarmRoomLabelMaterials,
   disposeLabelMaterialsExcept,
   areArchPbrTexturesLoaded,
-} from './gallery.js?v=20261226-12';
+} from './gallery.js?v=20261226-13';
 import {
   buildSculptureForProduct,
   buildNeighborSculptureForProduct,
@@ -56,20 +58,20 @@ import {
   getGlbMemoryStats,
   getMemoryProfile,
   setModelAnisotropy,
-} from './models/index.js?v=20261226-12';
-import { FirstPersonWalkthrough, PLAYER_EYE_HEIGHT } from './walkthrough.js?v=20261226-12';
-import { ProductFolioModal } from './product-folio.js?v=20261226-12';
-import { initPomSystem, getPomStatus, setPomMode } from './pom-shader.js?v=20261226-12';
+} from './models/index.js?v=20261226-13';
+import { FirstPersonWalkthrough, PLAYER_EYE_HEIGHT } from './walkthrough.js?v=20261226-13';
+import { ProductFolioModal } from './product-folio.js?v=20261226-13';
+import { initPomSystem, getPomStatus, setPomMode } from './pom-shader.js?v=20261226-13';
 import {
   configureProductImagePrefetch,
   prefetchRoomProductImages,
   prefetchProductImmediate,
   evictProductImagesExcept,
   getProductImagePrefetchStats,
-} from './product-image-prefetch.js?v=20261226-12';
-import { AssetReviewController } from './asset-review.js?v=20261226-12';
+} from './product-image-prefetch.js?v=20261226-13';
+import { AssetReviewController } from './asset-review.js?v=20261226-13';
 
-export const ASSET_VERSION = '20261226-12';
+export const ASSET_VERSION = '20261226-13';
 
 const ORDERED_ROOM_IDS = Array.from(ROOM_META_MAP.keys());
 
@@ -369,6 +371,8 @@ class FrankMeislerGalleryApp {
       mode: this.composer ? 'WebGL2-MSAA+SMAA' : 'WebGL-MSAA',
       msaaSamples: this._msaaSamples || 0,
       smaaActive: Boolean(this.smaaPass && this.smaaPass.enabled),
+      areaResolveActive: Boolean(this.composer && this.areaPass?.enabled),
+      sceneScale: this.composer && this.areaPass?.enabled ? 2 : 1,
       dpr: this.renderer ? this.renderer.getPixelRatio() : 1,
       maxAnisotropy: this._maxAnisotropy || 8,
     };
@@ -488,30 +492,36 @@ class FrankMeislerGalleryApp {
     // Multi-stage anti-aliasing pipeline:
     //  1) WebGL2 HalfFloatType MSAA render target (up to 8x desktop / 4x mobile) resolves geometric edges in linear HDR
     //  2) OutputPass applies exact ACESFilmic tone mapping + sRGB conversion
-    //  3) SMAAPass (edge-only subpixel morphological AA — never blurs interior textures or plaque lettering!)
-    //     eliminates post-tonemap high-contrast specular aliasing on gold trim, sphere rims & thin silhouettes
+    //  3) SMAA, detail transition, then optional 2x area resolve
     this.composer = null;
     this.smaaPass = null;
     this._msaaSamples = 0;
     try {
       const isWebGL2 = Boolean(this.renderer.capabilities.isWebGL2);
-      const maxSamples = isWebGL2 ? (this.renderer.capabilities.maxSamples || 4) : 0;
-      const samples = isWebGL2 ? Math.min(maxSamples, profile.isMobile ? 4 : 8) : 0;
+      this.edgeLimits = edgeLimits(this.renderer.getContext(), this.renderer.capabilities);
+      const {width, height} = this.canvas;
+      const {samples, scale} = edgePlan(width, height, profile, this.edgeLimits);
       this._msaaSamples = samples;
-      const rtW = Math.max(1, Math.floor(window.innerWidth * dpr));
-      const rtH = Math.max(1, Math.floor(window.innerHeight * dpr));
+      const rtW = width * scale;
+      const rtH = height * scale;
       const rt = new THREE.WebGLRenderTarget(rtW, rtH, {
         type: isWebGL2 ? THREE.HalfFloatType : THREE.UnsignedByteType,
         samples,
       });
       const composer = new EffectComposer(this.renderer, rt);
-      composer.setPixelRatio(dpr);
-      composer.setSize(window.innerWidth, window.innerHeight);
+      composer.setPixelRatio(1);
+      colorOnlyTarget(composer);
       composer.addPass(new RenderPass(this.scene, this.camera));
       composer.addPass(new OutputPass());
       const smaaPass = new SMAAPass(rtW, rtH);
       composer.addPass(smaaPass);
       this.detailTransition = new DetailTransition(composer);
+      // DetailTransition captures the old surface at full internal
+      // resolution. Apply the same resolve once, after both surfaces mix.
+      this.areaPass = new ShaderPass(areaResolve);
+      this.areaPass.material.depthTest = this.areaPass.material.depthWrite = false;
+      this.areaPass.enabled = scale === 2;
+      composer.addPass(this.areaPass);
       this.composer = composer;
       this.smaaPass = smaaPass;
     } catch (err) {
@@ -1006,7 +1016,8 @@ class FrankMeislerGalleryApp {
       assetVersion: ASSET_VERSION,
       isMobile: Boolean(memProfile?.isMobile),
       isWebGL2,
-      msaaSamples: this._msaaSamples || 4,
+      // Mirror resolution is fixed and independent of the drawing buffer.
+      msaaSamples: Math.min(this.edgeLimits?.maxSamples || 4, 4),
       isNeighbor: true,
       onTextureReady: () => this.requestRender(),
       buildModelFn: (p) => buildNeighborSculptureForProduct(targetMeta.id, p, ASSET_VERSION),
@@ -1463,7 +1474,8 @@ class FrankMeislerGalleryApp {
       assetVersion: ASSET_VERSION,
       isMobile: Boolean(memProfile?.isMobile),
       isWebGL2,
-      msaaSamples: this._msaaSamples || 4,
+      // Mirror resolution is fixed and independent of the drawing buffer.
+      msaaSamples: Math.min(this.edgeLimits?.maxSamples || 4, 4),
       isNeighbor: false,
       onTextureReady: () => this.requestRender(),
       buildModelFn: (p, opts = {}) => buildSculptureForProduct(roomId, p, ASSET_VERSION, {
@@ -2050,8 +2062,14 @@ class FrankMeislerGalleryApp {
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(window.innerWidth, window.innerHeight);
       if (this.composer) {
-        this.composer.setPixelRatio(dpr);
-        this.composer.setSize(window.innerWidth, window.innerHeight);
+        const {width, height} = this.canvas;
+        const plan = edgePlan(width, height, getMemoryProfile(), this.edgeLimits);
+        resizeEdges(this.composer, this.areaPass, plan, width, height);
+        // The previous surface lives outside the composer. Release its
+        // old allocation on resize even while detail transitions are idle.
+        const scene = this.composer.readBuffer;
+        this.detailTransition?.target?.setSize(scene.width, scene.height);
+        this._msaaSamples = plan.samples;
       }
       this.reviewMode?.onResize();
       this.requestRender();

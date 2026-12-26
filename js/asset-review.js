@@ -17,20 +17,20 @@ import {
   ROOM_META_MAP,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261226-12';
+} from './catalog.js?v=20261226-13';
 import {
   getArchMaterials,
   createClassicalRoundColumnGeos,
   createBeveledBoxGeometry,
-} from './gallery.js?v=20261226-12';
+} from './gallery.js?v=20261226-13';
 import {
   reviewSkuKey,
   loadReviewFullResSculpture,
   prefetchReviewSculpture,
   pruneReviewCacheExcept,
   disposeReviewAssets,
-} from './models/index.js?v=20261226-12';
-import { prefetchProductImmediate } from './product-image-prefetch.js?v=20261226-12';
+} from './models/index.js?v=20261226-13';
+import { prefetchProductImmediate } from './product-image-prefetch.js?v=20261226-13';
 
 const STAND_Y = 0.92;
 const DEFAULT_AZIMUTH = 0.24;

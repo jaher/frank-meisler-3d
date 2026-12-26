@@ -30,6 +30,7 @@ jobs:
           node --test scripts/test_focus_lifecycle.cjs
           node --test scripts/test_framing.cjs
           node --test scripts/test_pom_budget.cjs
+          node --test scripts/test_stable_edges.cjs
           python3 scripts/verify_imports.py
       - name: Setup Pages
         uses: actions/configure-pages@v5

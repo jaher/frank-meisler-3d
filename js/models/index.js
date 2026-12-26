@@ -31,7 +31,7 @@ import {
   prefetchReviewSculpture,
   pruneReviewCacheExcept,
   disposeReviewAssets,
-} from './glb-loader.js?v=20261226-12';
+} from './glb-loader.js?v=20261226-13';
 
 export {
   buildNeighborGlbSculpture,
