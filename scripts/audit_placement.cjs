@@ -137,9 +137,7 @@ async function test({ roomFilter, lod, boundsOnly, navigation, portrait, landsca
       errors,
       bestHorizontalErrorPct: points ? horizontalFit(points, d) : null,
       centerCm: cm(
-        mode === 'wall'
-          ? Math.abs(full.x)
-          : Math.hypot(...(mode === 'support' ? [base.x, base.z] : [full.x, full.z]))
+        mode === 'wall' ? Math.abs(full.x) : Math.hypot(...(mode === 'support' ? [base.x, base.z] : [full.x, full.z]))
       ),
       footprintCm: cm(Math.hypot(base.x, base.z)),
       bottomCm: cm(box.min.y - s.position.y),
@@ -200,6 +198,12 @@ async function test({ roomFilter, lod, boundsOnly, navigation, portrait, landsca
     ];
     for (const [view, pose, focus, glide] of views) {
       camera.fov = focus === undefined ? 54 : app.getZoomFovForEntry(objects[focus]);
+      if (focus === undefined) app.focusPan = app.focusRise = 0;
+      app.updateFocusOffset();
+      if (focus !== undefined) {
+        rows[focus].shift = app.focusRise;
+        rows[focus].pan = app.focusPan;
+      }
       camera.updateProjectionMatrix();
       if (glide) {
         walkthrough.walkTo(pose.pos, pose.target);
@@ -222,6 +226,32 @@ async function test({ roomFilter, lod, boundsOnly, navigation, portrait, landsca
         // Project the actual settled endpoint independently of the zoom
         // calculation. Non-zero visible pixels alone miss partial clipping.
         camera.updateMatrixWorld();
+        const card = objects[focus].labelMesh.parent;
+        const corners = new T.Box3();
+        card.updateWorldMatrix(true, true);
+        card.traverse((part) => {
+          if (!part.isMesh) return;
+          const coords = part.geometry.attributes.position;
+          for (let j = 0; j < coords.count; j++) {
+            v.fromBufferAttribute(coords, j).applyMatrix4(part.matrixWorld).project(camera);
+            corners.expandByPoint(v);
+          }
+        });
+        const live =
+          shown[focus] &&
+          corners.min.z < 1 &&
+          corners.max.z > -1 &&
+          corners.max.x > -1 &&
+          corners.min.x < 1 &&
+          corners.min.y < 1 &&
+          corners.max.y > -1;
+        const name = glide ? 'glideSign' : 'directSign';
+        rows[focus][name] = {
+          live,
+          min: corners.min.toArray().map(round),
+          max: corners.max.toArray().map(round),
+          partial: live && Math.max(-corners.min.y, corners.max.y, -corners.min.x, corners.max.x) > 1,
+        };
         const product = objects[focus].sculpture;
         const extents = new T.Box3();
         product.traverseVisible((o) => {
@@ -324,7 +354,9 @@ async function test({ roomFilter, lod, boundsOnly, navigation, portrait, landsca
       const landscape = process.argv.includes('--landscape');
       const viewport = portrait
         ? { width: 390, height: 844 }
-        : landscape ? { width: 844, height: 390 } : { width: 1280, height: 800 };
+        : landscape
+          ? { width: 844, height: 390 }
+          : { width: 1280, height: 800 };
       const page = await browser.newPage({ viewport });
       page.on('console', (m) => {
         if (['error', 'info'].includes(m.type())) console.error(m.text());
@@ -371,6 +403,7 @@ async function test({ roomFilter, lod, boundsOnly, navigation, portrait, landsca
               Math.abs(row.bottomCm) > 0.01 ||
               row.plaqueGapCm <= 0 ||
               row.clipped ||
+              (process.argv.includes('--navigation') && (row.directSign?.partial || row.glideSign?.partial)) ||
               row.focusClearance < 0 ||
               row.glideClearance < 0 ||
               row.focusPixels === 0 ||

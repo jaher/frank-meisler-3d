@@ -17,20 +17,20 @@ import {
   ROOM_META_MAP,
   formatPrice,
   formatDims,
-} from './catalog.js?v=20261226-07';
+} from './catalog.js?v=20261226-08';
 import {
   getArchMaterials,
   createClassicalRoundColumnGeos,
   createBeveledBoxGeometry,
-} from './gallery.js?v=20261226-07';
+} from './gallery.js?v=20261226-08';
 import {
   reviewSkuKey,
   loadReviewFullResSculpture,
   prefetchReviewSculpture,
   pruneReviewCacheExcept,
   disposeReviewAssets,
-} from './models/index.js?v=20261226-07';
-import { prefetchProductImmediate } from './product-image-prefetch.js?v=20261226-07';
+} from './models/index.js?v=20261226-08';
+import { prefetchProductImmediate } from './product-image-prefetch.js?v=20261226-08';
 
 const STAND_Y = 0.92;
 const DEFAULT_AZIMUTH = 0.24;
@@ -524,6 +524,9 @@ export class AssetReviewController {
     // Save current walkthrough camera pose so Exit returns seamlessly to exact gallery spot
     this._savedCamState = {
       pos: this.app.camera.position.clone(),
+      width: window.innerWidth,
+      height: window.innerHeight,
+      view: this.app.camera.view?.enabled ? { ...this.app.camera.view } : null,
       fov: this.app.camera.fov,
       targetFov: this.app.targetFov,
       yaw: this.app.walkthrough.yaw,
@@ -546,6 +549,7 @@ export class AssetReviewController {
     this.active = true;
     this._applyStudioLights();
 
+    this.app.camera.clearViewOffset();
     this.app.camera.fov = REVIEW_FOV;
     this.app.camera.updateProjectionMatrix();
     this.app.targetFov = REVIEW_FOV;
@@ -615,7 +619,22 @@ export class AssetReviewController {
       // The device may have rotated in the studio.
       const entry = this.app.focusedEntry;
       const focusedFov = entry && this.app.getZoomFovForEntry(entry);
-      this.app.camera.fov = focusedFov || this._savedCamState.fov || this.app.defaultFov;
+      const { width, height, view, fov } = this._savedCamState;
+      if (width === window.innerWidth && height === window.innerHeight) {
+        // A glide may still be in progress. Resume at the actual lens
+        // position, then continue towards the newly calculated target.
+        this.app.camera.fov = fov;
+        if (view) {
+          this.app.camera.setViewOffset(
+            view.fullWidth, view.fullHeight, view.offsetX, view.offsetY, view.width, view.height
+          );
+        } else {
+          this.app.camera.clearViewOffset();
+        }
+      } else {
+        this.app.updateFocusOffset();
+        this.app.camera.fov = focusedFov || fov || this.app.defaultFov;
+      }
       this.app.camera.updateProjectionMatrix();
       this.app.targetFov = focusedFov || this._savedCamState.targetFov || this.app.defaultFov;
       this.app.walkthrough.pos.copy(this._savedCamState.pos);
@@ -823,6 +842,59 @@ export class AssetReviewController {
     }
   }
 
+  _fitReviewControls() {
+    const slot = this.activeSlot;
+    if (!slot?.sculpture || !this.hud) return;
+    // Use the actual controls after the caption wraps or the device rotates.
+    // In landscape the available stage can start a third down the screen.
+    const top = this.hud.querySelector('.review-topbar').getBoundingClientRect().bottom;
+    const bottom = this.captionEl.getBoundingClientRect().top;
+    const left = this.prevBtn.getBoundingClientRect().right;
+    const right = this.nextBtn.getBoundingClientRect().left;
+    const { innerWidth: w, innerHeight: h } = window;
+    const tan = Math.tan(THREE.MathUtils.degToRad(REVIEW_FOV / 2));
+    const up = tan * Math.max(0.08, 1 - 2 * (top + 9) / h);
+    const down = tan * Math.max(0.08, 2 * (bottom - 9) / h - 1);
+    const side = tan * Math.max(0.1, (w - 2 * (Math.max(left, w - right) + 9)) / h);
+
+    // For a point at height y and radius r, camera depth towards the eye
+    // is y*cos(polar) + z*sin(polar). Maximize each frustum constraint
+    // over the circle x² + z² = r². The resulting distance bounds are
+    // linear in focus height and remain valid throughout a full spin.
+    const sin = Math.sin(DEFAULT_POLAR), cos = Math.cos(DEFAULT_POLAR);
+    const upperSlope = cos + sin / up, lowerSlope = cos - sin / down;
+    const upperRadius = Math.abs(sin - cos / up);
+    const lowerRadius = sin + cos / down;
+    const sideRadius = Math.hypot(sin, 1 / side);
+    let upper = -Infinity, lower = -Infinity, horizontal = -Infinity;
+    slot.group.updateWorldMatrix(true, true);
+    const inv = slot.group.matrixWorld.clone().invert();
+    const transform = new THREE.Matrix4();
+    const point = new THREE.Vector3();
+    slot.sculpture.traverseVisible(mesh => {
+      if (!mesh.isMesh) return;
+      const positions = mesh.geometry.attributes.position;
+      transform.multiplyMatrices(inv, mesh.matrixWorld);
+      for (let i = 0; i < positions.count; i++) {
+        point.fromBufferAttribute(positions, i).applyMatrix4(transform);
+        const radius = Math.hypot(point.x, point.z);
+        upper = Math.max(upper, upperSlope * point.y + upperRadius * radius);
+        lower = Math.max(lower, lowerSlope * point.y + lowerRadius * radius);
+        horizontal = Math.max(horizontal, cos * point.y + sideRadius * radius);
+      }
+    });
+    if (!Number.isFinite(upper)) return;
+    // Keep the current composition when it fits. Otherwise raise the
+    // aim just enough to clear the toolbar, allowing for the caption.
+    const minimum = (upper * -lowerSlope + lower * upperSlope) / (upperSlope - lowerSlope);
+    const distance = Math.max(this.targetBaseDist, minimum);
+    const aim = THREE.MathUtils.clamp(
+      this.targetFocusY - STAND_Y, (upper - distance) / upperSlope, (lower - distance) / lowerSlope
+    );
+    this.targetFocusY = STAND_Y + aim;
+    this.targetBaseDist = Math.max(distance, horizontal - cos * aim);
+  }
+
   _fitStandAndCameraToProduct(product, actualSize) {
     const h = Math.max(actualSize?.y || ((product.dimensions_cm?.height || 18) / 100), 0.035);
     const w = Math.max(actualSize?.x || ((product.dimensions_cm?.width || 14) / 100), 0.035);
@@ -861,6 +933,8 @@ export class AssetReviewController {
 
     this.targetBaseDist = dist;
     this.targetFocusY = STAND_Y + Math.max(h * 0.41, 0.018);
+
+    this._fitReviewControls();
 
     // Snap immediately on first load in Review Mode (no dizzy zoom-in from old room)
     if (this.activeSlot?.t >= 1) {

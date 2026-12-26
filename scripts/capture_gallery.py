@@ -34,6 +34,7 @@ def capture(page, target, sku=None):
         if(e.sculpture.userData.lodLevel!==0) throw Error('No full model: '+sku);
         app.walkthrough.teleportTo(e.focusPos,e.focusTarget);
         app.camera.fov=app.targetFov=app.getZoomFovForEntry(e);
+        app.updateFocusOffset();
         app.camera.updateProjectionMatrix();
       }
       app.renderer.shadowMap.needsUpdate=true;

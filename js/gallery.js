@@ -16,7 +16,7 @@
  */
 
 import * as THREE from 'three';
-import { formatPrice, formatDims } from './catalog.js?v=20261226-07';
+import { formatPrice, formatDims } from './catalog.js?v=20261226-08';
 import {
   getPhotoPBRTextures,
   areArchPbrTexturesLoaded,
@@ -28,8 +28,8 @@ import {
   getPatinatedBronzeTextures,
   getEbonizedWalnutTextures,
   getTextureAnisotropy,
-} from './pbr-textures.js?v=20261226-07';
-import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261226-07';
+} from './pbr-textures.js?v=20261226-08';
+import { applyParallaxOcclusionMapping } from './pom-shader.js?v=20261226-08';
 
 export { areArchPbrTexturesLoaded };
 
@@ -5572,7 +5572,7 @@ export function buildGalleryRoom({
     const lateralView = cornerPlinth ? 0.58 : product.sku === 'D280' ? 0.55 : product.sku === 'F080-S' ? 0.45 : 0.10;
     // See the base clear of its reflection, including the two globes
     // on the Jerusalem sill. Look down over the west window rail.
-    const offset = { K200: -0.83, M03B: 0.56, C021: -0.28, A260: -0.75 };
+    const offset = { K200: -0.83, M03B: 0.56, C021: -0.28, A260: -0.82 };
     const mirrorView = kind === 'alcove-sill' || kind === 'alcove-glass';
     const across = transverseLoop ? -.225 : mirrorView ? offset[product.sku] ?? lateralView : lateralView;
     const raised = product.sku === 'M03A' && kind === 'window-lower' ? 0.41 : mirrorView && product.sku === 'C021' ? 0.065 : 0;

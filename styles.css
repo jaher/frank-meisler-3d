@@ -1694,7 +1694,7 @@ body.review-mode-active #btn-reset-view {
   flex: 1;
   min-height: 0;
   position: relative;
-  z-index: 24;
+  z-index: 36;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -2207,3 +2207,68 @@ body:not(.review-mode-active) .hud.is-focused > :is(
 ) {
   display: none;
 }
+
+/* Keep every stand action accessible on short landscape displays. The
+   compact header leaves space for the scope and two rows of tools. */
+@media (orientation: landscape) and (max-height: 400px) and (max-width: 860px) {
+  body.review-mode-active .gallery-header {
+    flex-wrap: nowrap;
+    padding: calc(4px + var(--safe-top)) 8px 4px;
+    gap: 6px;
+  }
+  body.review-mode-active .brand-tag {
+    display: none;
+  }
+  body.review-mode-active .brand-wordmark {
+    font-size: 13px;
+    letter-spacing: 0.08em;
+  }
+  body.review-mode-active .hdr-btn {
+    padding: 5px;
+  }
+  .review-topbar {
+    gap: 3px;
+    padding: 4px 7px;
+  }
+  .review-topbar-actions {
+    justify-content: center;
+    gap: 3px;
+  }
+  .review-tool-btn {
+    padding: 5px 4px;
+    letter-spacing: 0.035em;
+  }
+  .review-caption-card {
+    padding: 4px 7px;
+  }
+  .review-caption-main {
+    margin-top: 2px;
+    gap: 3px 10px;
+  }
+  .review-asset-title {
+    font-size: 13px;
+  }
+  .review-bottom-dock {
+    padding-bottom: calc(4px + var(--safe-bottom));
+  }
+}
+
+/* Reserve the longest flag state and a three-digit count so toggling
+   feedback never rewraps the toolbar over a stationary sculpture. */
+#review-flag,
+#review-flagged-filter {
+  justify-content: center;
+  min-width: 18em;
+  font-variant-numeric: tabular-nums;
+}
+.review-toast {
+  position: fixed;
+  top: calc(2px + var(--safe-top));
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 96vw;
+  text-align: center;
+  z-index: 26;
+}
+
+#review-flag { min-width: 20em; }

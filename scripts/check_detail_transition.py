@@ -100,6 +100,7 @@ CAPTURE = """async sku => {
   camera.position.copy(app.walkthrough.resolveEndPosition(entry.focusPos, false));
   camera.lookAt(entry.focusTarget);
   camera.fov = app.getZoomFovForEntry(entry);
+  app.updateFocusOffset();
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld(true);
 
